@@ -5,7 +5,7 @@ DSHT 程序式人物卡的独立后续仓库，用于重新建立产品边界、
 ## 当前状态
 
 > **阶段：隔离真实宿主验收基线。**
-> 插件入口、GameMode、Host RPC、浏览器管理客户端、442 项 Node 核心测试和 51 项 fixture 测试已建立，3B 已在隔离 DSH 克隆中通过，3C 已归档旧插件和探针并形成唯一产品插件基线。当前仍没有获批 production Profile，入口默认关闭并 fail closed；仓库不是可发布或可生产使用的插件。
+> 插件入口、GameMode、Host RPC、浏览器管理客户端、442 项 Node 核心测试和 51 项 fixture 测试已建立，3B 已在隔离 DSH 克隆中通过，3C/3D 已完成克隆与主隔离环境的旧插件退役。当前仍没有获批 production Profile，入口默认关闭并 fail closed；仓库不是可发布或可生产使用的插件。
 
 旧仓库 `molia1911/DSHT-Program-Card-Issue` 已转为私密，保持为历史来源，不再作为新开发的默认入口。审查与迁移基线为 `38e03270559ef3bbd0111d37c4c8f81491044b27`。
 
@@ -77,7 +77,7 @@ npm run build:acceptance -- \
   --force
 ```
 
-该包固定使用 `dsht-program-card`、版本 `0.0.0-test.1`、`private: true` 和 `journey-fixture` Provider，并包含合成 V3 测试卡 `acceptance-card.json`。它不是生产发行版。3B 已在隔离 DSH 克隆中完成安装、入口、绑定、Profile 初始化、真实模型普通回合、刷新重入和进程重启重入验收；详见 [`docs/migrations/0003b-isolated-host-acceptance.md`](./docs/migrations/0003b-isolated-host-acceptance.md)。3C 随后归档旧插件与探针，并验证干净重启、同局重入和退役后真实模型推进；详见 [`docs/migrations/0003c-plugin-retirement.md`](./docs/migrations/0003c-plugin-retirement.md)。
+该包固定使用 `dsht-program-card`、版本 `0.0.0-test.1`、`private: true` 和 `journey-fixture` Provider，并包含合成 V3 测试卡 `acceptance-card.json`。它不是生产发行版。3B 已在隔离 DSH 克隆中完成安装、入口、绑定、Profile 初始化、真实模型普通回合、刷新重入和进程重启重入验收；详见 [`docs/migrations/0003b-isolated-host-acceptance.md`](./docs/migrations/0003b-isolated-host-acceptance.md)。3C 随后归档旧插件与探针，并验证干净重启、同局重入和退役后真实模型推进；详见 [`docs/migrations/0003c-plugin-retirement.md`](./docs/migrations/0003c-plugin-retirement.md)。3D 在完整冷备份后清理主隔离 DSH，详见 [`docs/migrations/0003d-production-retirement.md`](./docs/migrations/0003d-production-retirement.md)。
 
 ## 下一步
 

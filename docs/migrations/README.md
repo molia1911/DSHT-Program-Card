@@ -12,6 +12,7 @@
 - [`0003a-acceptance-package.md`](./0003a-acceptance-package.md)：最终身份的单插件验收包、路径封闭和合成测试卡。
 - [`0003b-isolated-host-acceptance.md`](./0003b-isolated-host-acceptance.md)：隔离 DSH 安装、真实模型回合、刷新重入和重启重入。
 - [`0003c-plugin-retirement.md`](./0003c-plugin-retirement.md)：隔离克隆中的旧插件归档、单插件活动目录和退役后重入验收。
+- [`0003d-production-retirement.md`](./0003d-production-retirement.md)：主隔离 DSH 的完整冷备份、旧插件归档、清理和回滚验证。
 
 新增迁移批次时：
 
