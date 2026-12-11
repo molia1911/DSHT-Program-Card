@@ -3,12 +3,14 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "DSHT program-card workspace with versioned Codex rule deployment",
+  "description": "DSHT program-card architecture, protocols, and versioned Codex rules",
   "engines": {
     "node": ">=24"
   },
   "scripts": {
-    "validate": "node scripts/validate-rules.mjs",
+    "validate:rules": "node scripts/validate-rules.mjs",
+    "validate:schemas": "node scripts/validate-schemas.mjs",
+    "validate": "npm run validate:rules && npm run validate:schemas",
     "test": "npm run validate"
   }
 }

@@ -1,0 +1,70 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dsht:initialization-request:v1",
+  "title": "DSHT Initialization Request",
+  "description": "Minimal server-created business request for initializing one frozen Opening Session snapshot. gameModeActionId is a stable product-side dispatch correlation key persisted for every business retry and copied into the Initialization Receipt; it is distinct from initializationRequestId. With the current public DSH GameMode view API it is not guaranteed to equal the host journal's outer actionId, because advance(input) does not expose that outer ID override and the Provider callback does not receive it. The Request intentionally excludes target card, Profile, module payloads, entity contents, and runtime entity IDs; those are reconstructed and verified from trusted server-side state.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schemaVersion",
+    "openingSessionId",
+    "initializationRequestId",
+    "gameModeActionId",
+    "resolvedSnapshotId",
+    "resolvedRevision",
+    "draftId",
+    "draftRevision",
+    "resolverVersion",
+    "resolvedDigest"
+  ],
+  "properties": {
+    "kind": {
+      "const": "initialize-opening-session"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "openingSessionId": {
+      "$ref": "#/$defs/opaqueId"
+    },
+    "initializationRequestId": {
+      "$ref": "#/$defs/opaqueId"
+    },
+    "resolvedSnapshotId": {
+      "$ref": "#/$defs/opaqueId"
+    },
+    "resolvedRevision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "draftId": {
+      "$ref": "#/$defs/opaqueId"
+    },
+    "draftRevision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "resolverVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "resolvedDigest": {
+      "$ref": "#/$defs/sha256Digest"
+    },
+    "gameModeActionId": {
+      "$ref": "#/$defs/opaqueId"
+    }
+  },
+  "$defs": {
+    "opaqueId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "sha256Digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

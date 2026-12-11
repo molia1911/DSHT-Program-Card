@@ -7,7 +7,7 @@
 ## 项目概览
 
 - 产品目标：为 DSH-Tavern 建立可复用的程序式人物卡能力，包括开局设定、目标卡能力声明、初始化交付、运行期状态和前端投影。
-- 当前阶段：干净仓库初始化；产品代码和权威设计文档尚未迁移。
+- 当前阶段：规范与协议基线；产品边界文档和六个生产 Schema 已迁入，生产代码和测试夹具尚未迁移。
 - 默认分支：`main`。
 - 运行时：Node.js 24 或更高版本。
 - 生产入口：尚未建立，不得描述为可安装或可发布。
@@ -24,14 +24,15 @@
 
 ## 黄金命令
 
-当前只有规则与仓库结构，不假设业务代码命令已经存在。
+当前只有规则、文档和 Schema 校验，不假设业务代码命令已经存在。
 
 ```bash
-# 规则、链接、来源与敏感信息检查
+# 规则、Schema、链接、来源与敏感信息检查
 npm test
 
-# 仅运行规则校验
-npm run validate
+# 分别运行规则和 Schema 校验
+npm run validate:rules
+npm run validate:schemas
 ```
 
 迁移产品代码后，必须根据实际脚本补充安装、单测、契约测试、浏览器测试和构建命令。无法确认的命令保留到代码落地时再填写。
@@ -44,6 +45,7 @@ npm run validate
 | `docs/contracts/` | 跨组件契约和协议说明 |
 | `docs/codex-rules/` | Codex 规则来源与不可变快照 |
 | `docs/decisions/` | 已确认的仓库与架构决策记录 |
+| `docs/migrations/` | 已执行迁移的来源、映射和验证记录 |
 | `schemas/` | JSON Schema 等机器可验证协议的单一来源 |
 | `packages/` | 生产插件及可交付代码 |
 | `fixtures/` | test-only Profile、测试卡和假宿主 |
@@ -52,14 +54,14 @@ npm run validate
 
 ## 架构边界
 
-- 产品一、产品二和运行期职责必须保持分离，具体边界以迁移后的权威产品文档为准。
+- 产品一、产品二和运行期职责必须保持分离，具体边界以 `docs/architecture/` 和 `docs/contracts/` 中的当前规范为准。
 - 目标卡能力声明、初始化 Request/Receipt 和 Resolved Configuration 必须版本化。
 - Schema 是机器协议事实来源；实现中的手写校验必须通过同一组契约样例。
 - `packages/` 不得依赖 `fixtures/` 中的测试数据或测试 Profile。
 - `fixtures/` 只用于隔离验证，不得打入生产安装包。
 - 生成文件必须由源文件和构建脚本产生，不手工修改。
 - 旧仓库的完整 Git 历史不得直接迁入本仓库。
-- 插件 package identity 在迁移产品代码前选定；不得在导入后无迁移方案地改名。
+- 插件最终 package identity 为 `dsht-program-card`；迁移代码时必须一次性全量替换旧身份。
 
 ## 安全与数据
 

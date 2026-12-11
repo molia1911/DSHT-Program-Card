@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dsht:program-card-capability:v1",
+  "title": "DSHT Program Card Capability Declaration",
+  "description": "Static capability declaration stored at data.extensions.dsht_program_card. This schema validates structure only; cross-object compatibility is checked by the runtime compatibility resolver.",
+  "type": "object",
+  "additionalProperties": true,
+  "required": [
+    "schemaVersion",
+    "kind",
+    "profiles",
+    "runtime"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "description": "Capability declaration schema version; independent of Profile, initialization, adapter, and GameMode versions."
+    },
+    "kind": {
+      "const": "program-driven-card"
+    },
+    "profiles": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": [
+          "id",
+          "version",
+          "modules",
+          "initialization"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9._-]{0,63}$"
+          },
+          "version": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$",
+            "description": "Semantic Version 2.0.0 syntax. Compatibility still uses exact Profile version matching in v1."
+          },
+          "modules": {
+            "type": "array",
+            "minItems": 1,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9._-]{0,95}$"
+            }
+          },
+          "initialization": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": [
+              "contractId",
+              "contractVersion"
+            ],
+            "properties": {
+              "contractId": {
+                "type": "string",
+                "pattern": "^[a-z][a-z0-9._-]{0,95}$"
+              },
+              "contractVersion": {
+                "type": "integer",
+                "minimum": 1
+              }
+            }
+          }
+        }
+      }
+    },
+    "runtime": {
+      "type": "object",
+      "additionalProperties": true,
+      "required": [
+        "kind",
+        "providerKey",
+        "adapterContract"
+      ],
+      "properties": {
+        "kind": {
+          "const": "dsh-game-mode"
+        },
+        "providerKey": {
+          "type": "string",
+          "pattern": "^[^\\s:]{1,128}:[a-z][a-z0-9._-]{0,63}$"
+        },
+        "adapterContract": {
+          "type": "object",
+          "additionalProperties": true,
+          "required": [
+            "id",
+            "version"
+          ],
+          "properties": {
+            "id": {
+              "type": "string",
+              "pattern": "^[a-z][a-z0-9._-]{0,95}$"
+            },
+            "version": {
+              "type": "integer",
+              "minimum": 1
+            }
+          }
+        }
+      }
+    }
+  }
+}

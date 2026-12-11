@@ -4,10 +4,20 @@ DSHT 程序式人物卡的独立后续仓库，用于重新建立产品边界、
 
 ## 当前状态
 
-> **阶段：仓库初始化。**
-> 规则库已部署并具备自动校验；旧仓库的产品代码和权威文档尚未迁入。当前仓库不是可安装、可发布或可生产使用的插件。
+> **阶段：规范与协议基线。**
+> 规则库、当前产品边界文档和六个生产 Schema 已部署并具备自动校验；生产代码与测试夹具尚未迁入。当前仓库不是可安装、可发布或可生产使用的插件。
 
-旧仓库 [DSHT-Program-Card-Issue](https://github.com/molia1911/DSHT-Program-Card-Issue) 保持为历史来源，不再作为新开发的默认入口。旧仓库当前基线为 `38e03270559ef3bbd0111d37c4c8f81491044b27`。
+旧仓库 `molia1911/DSHT-Program-Card-Issue` 已转为私密，保持为历史来源，不再作为新开发的默认入口。审查与迁移基线为 `38e03270559ef3bbd0111d37c4c8f81491044b27`。
+
+## 文档策略
+
+当前规范采用“重写正文、锁定协议、索引历史”的方式迁移：
+
+- 产品与架构正文按当前事实重新组织，不继承旧状态流水账；
+- JSON Schema 等机器协议逐字节迁移，并用来源提交和摘要锁定；
+- 旧仓库历史正文、真实卡内容、模型日志和未筛选实现不进入本仓库。
+
+具体来源和映射记录在 [`docs/migrations/`](./docs/migrations/)。
 
 ## 规则部署
 
@@ -27,6 +37,7 @@ docs/
   architecture/   当前有效的架构说明
   contracts/      跨组件协议与契约
   codex-rules/    Codex 规则来源与版本快照
+  migrations/     已执行迁移的来源与验证记录
 schemas/          JSON Schema 等机器可验证协议
 packages/         生产插件及可交付代码
 fixtures/         test-only Profile、测试卡和假宿主
@@ -34,7 +45,7 @@ tests/            跨包测试与仓库级验证
 scripts/          仓库级校验脚本
 ```
 
-当前只建立了结构入口，不包含从旧仓库复制来的业务实现。
+当前已包含重写后的产品边界文档和六个生产 Schema，不包含业务实现。
 
 ## 验证
 
@@ -45,16 +56,17 @@ npm test
 该命令检查：
 
 - `codex-rules@v1.0.0` 快照是否与 `rules.lock.json` 完全一致；
+- 六个生产 Schema 的文件集合、摘要、Draft 标识、`$id` 和本地 `$ref` 是否合法；
 - Markdown 相对链接是否有效；
 - 项目文本中是否出现常见密钥模式；
 - 根规则是否保留关键边界。
 
 ## 下一步
 
-1. 审查并迁移最小权威产品文档。
-2. 迁移协议 Schema 与契约测试。
-3. 建立生产包与 test-only fixture 的目录边界。
+1. 建立生产包与 test-only fixture 的边界。
+2. 迁移 `ordinary-life@1.0.0` 确定性回归基线和对应 test-only Schema。
+3. 迁移 `journey-minimal@1.2.0` 源码与脱敏证据，但不设为普通 CI 必过项。
 4. 只迁移已确认有效的运行期核心模块和测试。
-5. 建立迁入来源清单和新的首个可验证里程碑。
+5. 按最终身份 `dsht-program-card` 完成插件 package identity 全量替换。
 
 完整迁移计划见 [`ARCHIVE_INDEX.md`](./ARCHIVE_INDEX.md) 与 [`STATUS.md`](./STATUS.md)。

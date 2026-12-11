@@ -8,3 +8,7 @@
 - 新增规则快照、Markdown 链接和基础敏感信息自动校验。
 - 新仓库转为公开；旧仓库及其公开 Fork 转为私密。
 - 记录不继承旧 Git 历史、package identity 迁移时机和 fixture 保留原则。
+- 重写 AIRP、两条产品线职责边界和跨产品接入规范。
+- 逐字节迁入六个生产 JSON Schema，并新增来源锁和完整性校验。
+- 新增迁移批次记录，明确正文重写、协议迁移和历史保留的边界。
+- 确认最终插件 package identity 为 `dsht-program-card`。

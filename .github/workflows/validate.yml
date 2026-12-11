@@ -1,4 +1,4 @@
-name: Validate repository rules
+name: Validate repository assets
 
 on:
   push:
@@ -20,5 +20,5 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 24
-      - name: Validate rules, links, and sensitive text
+      - name: Validate rules, schemas, links, and sensitive text
         run: npm test
