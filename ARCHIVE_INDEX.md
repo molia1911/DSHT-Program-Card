@@ -29,6 +29,7 @@
 | `0002A` | 5 个 Python 契约测试与 1 个 test-only Profile Schema | 测试仅调整路径；Schema 逐字节迁移 |
 | `0002B` | 8 个纯决策、解析和兼容模块 | 源码逐字节迁移；Adapter 集成测试部分延后 |
 | `0002C` | Opening Session Repository、Lifecycle 与初始化准备 | 源码逐字节迁移；Profile 依赖进入 fixtures |
+| `0002D` | GameMode、Host RPC、Runtime Pack、插件入口与客户端 | 源码迁移；身份和浏览器构建边界适配 |
 
 未列入批次记录的文件不自动获得“当前规范”或“已迁移”地位。其他旧设计文档继续留在私密历史中，待按主题单独审查。
 

@@ -2,7 +2,7 @@
 
 ## 当前里程碑
 
-建立独立仓库的会话核心和验证基线。
+建立独立仓库的宿主适配、生产外壳和验证基线。
 
 ## 已完成
 
@@ -26,22 +26,27 @@
 - 逐字节迁入 Opening Session Repository、Lifecycle Service 和初始化准备模块。
 - 迁入 Repository／Lifecycle 的 80 项包内测试，Node 核心测试总数达到 208 项。
 - 将最小 `ordinary-life` 常量、配置校验器和 3 项初始化准备测试迁入 test-only fixture。
+- 迁入 GameMode create／advance／project、初始化 Adapter、Host RPC、目标卡上下文和 Runtime Pack。
+- 迁入插件入口、生产定义和管理型浏览器客户端。
+- 将插件身份、Host 方法、设置 handler、Provider key 和生成客户端统一为 `dsht-program-card`。
+- Node 核心测试增至 442 项，全部通过。
+- 生产入口默认关闭；没有获批 Profile 时保持 fail closed。
 
 ## 当前限制
 
-- 已迁入决策、解析和会话核心，但没有插件入口、宿主适配或完整测试夹具。
+- 已迁入完整生产外壳，但没有获批 Profile 或完整测试夹具。
 - 没有生产 Profile、Catalog 或可用插件入口。
-- 没有 GameMode、Host RPC 或浏览器专用页面注册。
+- 默认关闭时不会注册 GameMode、Host RPC 或浏览器专用页面。
 - 没有产品安装包或发行版本。
 - 没有批准 License 和最终发布策略。
 - 浏览器验收、真实模型和 DSH 重启回读尚未在新仓库重新执行。
-- 最终插件 package identity `dsht-program-card` 已确认，但代码迁移时仍需执行全量替换。
+- 插件 package identity、Host 方法、设置 handler 和 Provider key 已完成 `dsht-program-card` 替换。
 
 ## 下一阶段
 
-1. 执行 2D：迁入宿主适配与生产入口，完成插件身份替换。
-2. 执行 2E：分离 `ordinary-life` 和 `journey-minimal` 的剩余 test-only 资产。
-3. 在隔离 DSH 中重新执行真实卡、模型、刷新和重启回读验收。
+1. 执行 2E：分离 `ordinary-life` 和 `journey-minimal` 的剩余 test-only 资产。
+2. 在隔离 DSH 中重新执行安装、浏览器、真实卡、模型、刷新和重启回读验收。
+3. 建立获批 production Profile 与发布策略。
 4. 重新评估首个可发布里程碑。
 
 ## 禁止事项

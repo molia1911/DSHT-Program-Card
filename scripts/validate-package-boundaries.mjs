@@ -65,6 +65,35 @@ for (const absolute of sourceFiles) {
   if (sha256(content) !== lock.files[relative]) {
     fail("Production source checksum mismatch: " + relative);
   }
+}
+
+const entryFiles = [
+  "index.mjs",
+  "build-client.mjs",
+  "client.js",
+].map(file => path.join(packageRoot, file));
+const expectedEntryFiles = Object.keys(lock.entryFiles).sort();
+const actualEntryFiles = entryFiles
+  .map(file => path.relative(packageRoot, file).split(path.sep).join("/"))
+  .sort();
+if (JSON.stringify(actualEntryFiles) !== JSON.stringify(expectedEntryFiles)) {
+  fail(
+    "Production entry file set differs from source-lock.json\n"
+    + "actual: " + actualEntryFiles.join(", ") + "\n"
+    + "expected: " + expectedEntryFiles.join(", "),
+  );
+}
+for (const absolute of entryFiles) {
+  const content = await readFile(absolute, "utf8");
+  const relative = path.relative(packageRoot, absolute).split(path.sep).join("/");
+  if (sha256(content) !== lock.entryFiles[relative]) {
+    fail("Production entry checksum mismatch: " + relative);
+  }
+}
+const scannedFiles = [...sourceFiles, ...entryFiles];
+for (const absolute of scannedFiles) {
+  const content = await readFile(absolute, "utf8");
+  const relative = path.relative(packageRoot, absolute).split(path.sep).join("/");
   for (const forbidden of [
     "fixtures/",
     "test-plugin",
@@ -86,5 +115,7 @@ for (const absolute of sourceFiles) {
 console.log(
   "Package boundary validation passed: "
   + sourceFiles.length
-  + " locked production source files",
+  + " locked production source files and "
+  + entryFiles.length
+  + " entry files",
 );

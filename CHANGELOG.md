@@ -21,3 +21,7 @@
 - 逐字节迁入 Opening Session Repository、Lifecycle Service 和初始化准备模块。
 - 新增 80 项包内核测试与 3 项 test-only fixture 集成测试。
 - 将最小 `ordinary-life` 常量、配置校验器和测试移入 fixtures，保持生产包边界。
+- 迁入 GameMode、初始化 Adapter、Host RPC、Runtime Pack、插件入口和浏览器管理客户端。
+- 完成 `dsht-program-card` 身份、Host 方法、设置 handler、Provider key 和生成客户端的全量替换。
+- 恢复 Adapter Registry 的 3 项宿主集成测试，Node 核心测试达到 442 项。
+- 生产入口保持默认关闭，无获批 Profile 时 fail closed。

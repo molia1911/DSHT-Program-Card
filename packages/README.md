@@ -4,9 +4,9 @@
 
 当前内容：
 
-- `dsht-program-card/`：最终插件包路径；当前包含决策、解析、兼容、Opening Session Repository 和 Lifecycle 核心。
+- `dsht-program-card/`：最终插件包路径；当前包含决策、解析、会话核心、GameMode、Host RPC、Runtime Pack、服务端入口和浏览器管理客户端。
 
-当前没有插件入口、GameMode 注册、浏览器包、Host RPC 或可用 Profile。后续必须保证：
+当前入口默认关闭，且没有获批 Profile。后续必须保证：
 
 - 不依赖 `fixtures/`；
 - 不把测试 Profile 打入生产包；

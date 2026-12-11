@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import { createAdapterCapabilityRegistry } from "../src/services/adapter-capability-registry.mjs";
+import { registerOpeningSessionGameModeProvider } from "../src/services/game-mode-provider.mjs";
 
 function manifest() {
   return {
@@ -19,6 +20,51 @@ function manifest() {
     }],
   };
 }
+
+function provider() {
+  return {
+    name: "life-simulation",
+    title: "Life Simulation",
+    version: 1,
+    create() {},
+    advance() {},
+    project() {},
+  };
+}
+
+test("a Manifest becomes trusted only after the DSH host registration returns", () => {
+  const registry = createAdapterCapabilityRegistry();
+  const order = [];
+  const ctx = {
+    tavern: {
+      capabilities: { gameMode: 1 },
+      gameMode() {
+        order.push("host-registered");
+        return () => order.push("host-unregistered");
+      },
+    },
+  };
+
+  const dispose = registerOpeningSessionGameModeProvider({
+    ctx,
+    provider: provider(),
+    providerKey: "dsht-program:life-simulation",
+    manifest: manifest(),
+    manifestRegistry: registry,
+  });
+
+  assert.deepEqual(order, ["host-registered"]);
+  assert.deepEqual(registry.list(), [{
+    providerKey: "dsht-program:life-simulation",
+    providerName: "life-simulation",
+    runtime: "dsh-game-mode",
+    gameModeVersion: 1,
+    manifestVersion: "1.0.0",
+  }]);
+  dispose();
+  assert.deepEqual(order, ["host-registered", "host-unregistered"]);
+  assert.deepEqual(registry.list(), []);
+});
 
 test("registry resolves a detached registered Manifest for compatibility checks", () => {
   const registry = createAdapterCapabilityRegistry();
@@ -113,3 +159,46 @@ test("registry cleanup is idempotent and removes only its own registration", () 
   assert.equal(registry.resolveRegisteredAdapter({ providerKey: "dsht-program:life-simulation" }), null);
 });
 
+test("Provider registration rolls back host registration when trusted Manifest registration fails", () => {
+  const order = [];
+  const ctx = {
+    tavern: {
+      capabilities: { gameMode: 1 },
+      gameMode() {
+        order.push("host-register");
+        return () => order.push("host-unregister");
+      },
+    },
+  };
+  const manifestRegistry = {
+    registerAfterHostSuccess() {
+      throw Object.assign(new Error("simulated trusted registry failure"), {
+        code: "SIMULATED_REGISTRY_FAILURE",
+      });
+    },
+  };
+
+  assert.throws(
+    () => registerOpeningSessionGameModeProvider({
+      ctx,
+      provider: provider(),
+      providerKey: "dsht-program:life-simulation",
+      manifest: manifest(),
+      manifestRegistry,
+    }),
+    error => error?.code === "SIMULATED_REGISTRY_FAILURE",
+  );
+  assert.deepEqual(order, ["host-register", "host-unregister"]);
+});
+
+test("Provider registration still supports host registration without publishing a trusted Manifest", () => {
+  const registry = createAdapterCapabilityRegistry();
+  const ctx = {
+    tavern: {
+      capabilities: { gameMode: 1 },
+      gameMode() { return () => {}; },
+    },
+  };
+  registerOpeningSessionGameModeProvider({ ctx, provider: provider() });
+  assert.deepEqual(registry.list(), []);
+});

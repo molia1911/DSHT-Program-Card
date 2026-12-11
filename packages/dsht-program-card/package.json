@@ -4,10 +4,29 @@
   "private": true,
   "type": "module",
   "description": "Deterministic DSHT program-card contracts and runtime core",
+  "files": [
+    "index.mjs",
+    "client.js",
+    "src/"
+  ],
+  "exports": {
+    ".": "./index.mjs",
+    "./client": "./client.js",
+    "./package.json": "./package.json"
+  },
+  "dsh": {
+    "client": {
+      "platform": "web",
+      "inject": [
+        "dsh-tavern-plugin"
+      ]
+    }
+  },
   "engines": {
     "node": ">=24"
   },
   "scripts": {
+    "build:client": "node build-client.mjs",
     "test": "node --test tests/*.test.mjs"
   }
 }

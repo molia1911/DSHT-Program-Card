@@ -1,6 +1,6 @@
 # 0002：契约与确定性核心迁移计划
 
-- 状态：2A–2C 已完成；2D–2E 待执行
+- 状态：2A–2D 已完成；2E 待执行
 - 制定日期：2026-12-11
 - 来源仓库：`molia1911/DSHT-Program-Card-Issue`（私密）
 - 来源提交：`38e03270559ef3bbd0111d37c4c8f81491044b27`
@@ -126,6 +126,8 @@ src/services/opening-session-initialization-preparation.mjs
 
 ### 2D：宿主适配与生产外壳
 
+状态：已完成。执行记录见 [`0002d-production-shell.md`](./0002d-production-shell.md)。
+
 核心稳定后再迁入 GameMode Provider、create／advance／project 适配器、Host RPC、初始化对齐、目标卡上下文、Runtime Pack 和插件入口。
 
 本批必须同时完成最终身份替换：
@@ -140,7 +142,7 @@ src/services/opening-session-initialization-preparation.mjs
 
 出口条件：
 
-- 全仓搜索不到旧身份 `dsht-program-card-v3`；
+- 生产包源码、测试、入口和生成客户端搜索不到旧身份 `dsht-program-card-v3`；
 - 默认关闭时不注册 GameMode、RPC 或浏览器专用页面；
 - 没有获批 Runtime Pack 时不暴露可用开局入口；
 - fake-host、构建和包清单测试通过；

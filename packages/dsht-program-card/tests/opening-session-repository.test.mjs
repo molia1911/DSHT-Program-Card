@@ -7,7 +7,7 @@ import {
   DEFAULT_OPENING_DATA_MAX_BYTES,
 } from "../src/storage/opening-session-repository.mjs";
 
-const PRODUCT_OWNER = "dsht-program-card-v3";
+const PRODUCT_OWNER = "dsht-program-card";
 const GAME_MODE_OWNER = "@tavern/game-mode";
 
 function clone(value) {

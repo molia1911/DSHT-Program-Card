@@ -1,6 +1,6 @@
 # DSHT Program Card 包
 
-本目录是最终插件包 `dsht-program-card` 的生产代码路径。当前包含纯决策、解析、兼容和 Opening Session 会话核心，不包含 DSH 插件入口、浏览器包、Profile 或测试夹具。
+本目录是最终插件包 `dsht-program-card` 的生产代码路径。当前包含完整服务端装配、GameMode、Host RPC、Runtime Pack、服务端入口和浏览器管理客户端；不包含获批 Profile 或测试夹具。
 
 当前模块：
 
@@ -16,14 +16,23 @@ src/services/
   profile-runtime-builder-registry.mjs
   resolved-opening-configuration-builder.mjs
   resolved-opening-configuration-resolver.mjs
+  ...
+src/client/
+  opening-session-stage1-controller.mjs
+  opening-session-stage1-view.mjs
+  opening-setup-gate-view.mjs
+src/contracts/
+  opening-session-host-methods.mjs
 src/storage/
   opening-session-repository.mjs
+index.mjs
+client.js
 ```
 
 ## 边界
 
 - 不依赖 `fixtures/`、`test-plugin/`、浏览器或真实 DSH；
-- 不注册 GameMode、RPC 或插件入口；
+- 默认关闭时不注册 GameMode、RPC 或浏览器专用页面；
 - 不包含任何 Profile 定义；
 - 不因本包测试通过而声称产品可安装或已完成。
 
@@ -33,5 +42,4 @@ src/storage/
 npm run test:core
 ```
 
-Adapter Registry 的 3 项宿主注册集成测试延后到 2D，与 GameMode Provider 一起迁移。
-当前 Node 核心测试为 208 项；test-only fixture 集成测试为 3 项，由根目录 `npm run test:fixtures` 执行。
+当前 Node 核心测试为 442 项；test-only fixture 集成测试为 3 项，由根目录 `npm run test:fixtures` 执行。`client.js` 由 `npm --prefix packages/dsht-program-card run build:client` 生成。

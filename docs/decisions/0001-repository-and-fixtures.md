@@ -42,7 +42,7 @@ Package identity 不只等于 package.json 中的显示名称，还可能决定�
 - GameMode Provider key；
 - Opening Session 的 Runtime Link、兼容快照和已保存游戏引用。
 
-当前旧身份为 `dsht-program-card-v3`。它没有可读语义，但已散布在源码、生成客户端、测试和运行时契约中。
+旧身份为 `dsht-program-card-v3`。该名称只保留在迁移与决策历史中，生产包源码、测试、入口和生成客户端已完成替换。
 
 选择 `dsht-program-card` 的原因：
 
@@ -62,7 +62,7 @@ Package identity 不只等于 package.json 中的显示名称，还可能决定�
 - 测试和生成客户端；
 - 文档中的示例输出。
 
-在插件 manifest 实际迁入并改名完成前，不得声称旧身份已经迁移。npm registry 的可用性也不等于名称已保留，发布前必须重新复核。
+2D 已完成 package manifest、服务端和浏览器入口、Host handler、Provider key、设置 endpoint、测试与生成客户端的全量替换。npm registry 的可用性仍不等于名称已保留，发布前必须重新复核。
 
 ## 4. 测试 fixtures
 
