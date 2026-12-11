@@ -4,7 +4,7 @@
 
 当前内容：
 
-- `ordinary-life/`：`ordinary-life@1.0.0` 的 test-only Schema 片段；完整 Profile Pack 和确定性回归代码待后续迁入。
+- `ordinary-life/`：`ordinary-life@1.0.0` 的 Schema、最小常量、配置校验器和初始化准备集成测试；完整 Profile Pack 和运行期代码待后续迁入。
 
 夹具可以从旧仓库迁入，但必须明确：
 

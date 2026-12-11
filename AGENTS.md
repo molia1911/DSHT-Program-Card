@@ -7,7 +7,7 @@
 ## 项目概览
 
 - 产品目标：为 DSH-Tavern 建立可复用的程序式人物卡能力，包括开局设定、目标卡能力声明、初始化交付、运行期状态和前端投影。
-- 当前阶段：确定性核心基线；文档、六个生产 Schema、188 项 Python 契约测试和 128 项 Node 核心测试已迁入，插件入口、宿主适配及完整测试夹具尚未迁移。
+- 当前阶段：会话核心基线；文档、Schema、Python 契约测试、208 项 Node 核心测试和 3 项 fixture 集成测试已迁入，插件入口、宿主适配及完整测试夹具尚未迁移。
 - 默认分支：`main`。
 - 运行时：Node.js 24 或更高版本。
 - 契约测试运行时：Python 3.13，依赖固定于 `requirements-test.txt`。
@@ -39,6 +39,9 @@ npm run check
 
 # 仅运行 Node 核心测试
 npm run test:core
+
+# 仅运行 test-only fixture 测试
+npm run test:fixtures
 
 # 分别运行规则和 Schema 校验
 npm run validate:rules

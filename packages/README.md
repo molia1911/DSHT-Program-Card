@@ -4,7 +4,7 @@
 
 当前内容：
 
-- `dsht-program-card/`：最终插件包路径；当前只有 2B 迁移的纯决策、解析和兼容核心。
+- `dsht-program-card/`：最终插件包路径；当前包含决策、解析、兼容、Opening Session Repository 和 Lifecycle 核心。
 
 当前没有插件入口、GameMode 注册、浏览器包、Host RPC 或可用 Profile。后续必须保证：
 

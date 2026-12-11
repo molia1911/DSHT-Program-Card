@@ -18,3 +18,6 @@
 - 建立最终包 `packages/dsht-program-card/`，使用 package identity `dsht-program-card`。
 - 逐字节迁入 8 个纯决策、解析和兼容核心模块，并新增源码摘要锁。
 - 迁入 128 项 Node 核心测试，并新增生产包边界 CI。
+- 逐字节迁入 Opening Session Repository、Lifecycle Service 和初始化准备模块。
+- 新增 80 项包内核测试与 3 项 test-only fixture 集成测试。
+- 将最小 `ordinary-life` 常量、配置校验器和测试移入 fixtures，保持生产包边界。

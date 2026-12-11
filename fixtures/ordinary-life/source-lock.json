@@ -8,6 +8,8 @@
   "migrationMode": "verbatim",
   "classification": "test-only",
   "files": {
+    "profile/configuration-validator.mjs": "9284f31065ba563dc382d17bdf592a17eafe2e91b5ca96c4a5ed3647134c947f",
+    "profile/constants.mjs": "ff3315cb2ea0a57a7973f5f6b7056014d17cbe5833514ad26dc04769b6349f26",
     "schema/dsht-life-simulation-sample-profile-v1.schema.json": "005e65d2584ffe17be06846ff21663897d53b3412acd1dd43799147b2cc12fc4"
   }
 }

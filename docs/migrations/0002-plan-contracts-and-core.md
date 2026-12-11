@@ -1,6 +1,6 @@
 # 0002：契约与确定性核心迁移计划
 
-- 状态：2A–2B 已完成；2C–2E 待执行
+- 状态：2A–2C 已完成；2D–2E 待执行
 - 制定日期：2026-12-11
 - 来源仓库：`molia1911/DSHT-Program-Card-Issue`（私密）
 - 来源提交：`38e03270559ef3bbd0111d37c4c8f81491044b27`
@@ -96,6 +96,8 @@ src/services/opening-session-client-projection.mjs
 - 旧测试数量只作为定位参考，以新仓库实际结果为唯一证据。
 
 ### 2C：Opening Session 持久化与生命周期
+
+状态：已完成。执行记录见 [`0002c-session-core.md`](./0002c-session-core.md)。
 
 在 2B 稳定后迁入：
 

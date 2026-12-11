@@ -50,3 +50,15 @@ jobs:
           node-version: 24
       - name: Run deterministic core tests
         run: npm run test:core
+
+  fixture-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - name: Run test-only fixture tests
+        run: npm run test:fixtures

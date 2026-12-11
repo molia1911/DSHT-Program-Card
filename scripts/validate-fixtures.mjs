@@ -16,15 +16,22 @@ function sha256(value) {
   return createHash("sha256").update(value).digest("hex");
 }
 
-async function listSchemaFiles(directory, base) {
+async function listFixtureFiles(directory, base) {
   const entries = await readdir(directory, { withFileTypes: true });
   const files = [];
   for (const entry of entries) {
     const absolute = path.join(directory, entry.name);
     if (entry.isDirectory()) {
-      files.push(...await listSchemaFiles(absolute, base));
-    } else if (entry.isFile() && entry.name.endsWith(".schema.json")) {
-      files.push(path.relative(base, absolute).split(path.sep).join("/"));
+      files.push(...await listFixtureFiles(absolute, base));
+    } else if (entry.isFile()) {
+      const relative = path.relative(base, absolute).split(path.sep).join("/");
+      if (
+        relative !== "README.md"
+        && relative !== "source-lock.json"
+        && !relative.startsWith("tests/")
+      ) {
+        files.push(relative);
+      }
     }
   }
   return files.sort();
@@ -44,10 +51,10 @@ for (const lockPath of lockPaths) {
   }
 
   const expectedFiles = Object.keys(lock.files).sort();
-  const actualFiles = await listSchemaFiles(fixtureRoot, fixtureRoot);
+  const actualFiles = await listFixtureFiles(fixtureRoot, fixtureRoot);
   if (JSON.stringify(actualFiles) !== JSON.stringify(expectedFiles)) {
     fail(
-      "Fixture schema file set differs from source lock: " + lockPath + "\n"
+      "Fixture file set differs from source lock: " + lockPath + "\n"
       + "actual: " + actualFiles.join(", ") + "\n"
       + "expected: " + expectedFiles.join(", "),
     );
@@ -56,21 +63,23 @@ for (const lockPath of lockPaths) {
   for (const filename of expectedFiles) {
     const bytes = await readFile(path.join(fixtureRoot, filename));
     if (sha256(bytes) !== lock.files[filename]) {
-      fail("Fixture schema checksum mismatch: " + filename);
+      fail("Fixture asset checksum mismatch: " + filename);
     }
-    const schema = JSON.parse(bytes.toString("utf8"));
-    if (schema.$schema !== "https://json-schema.org/draft/2020-12/schema") {
-      fail("Fixture schema must use Draft 2020-12: " + filename);
-    }
-    if (typeof schema.$id !== "string" || !schema.$id.startsWith("urn:dsht:")) {
-      fail("Fixture schema requires a DSHT URN $id: " + filename);
+    if (filename.endsWith(".schema.json")) {
+      const schema = JSON.parse(bytes.toString("utf8"));
+      if (schema.$schema !== "https://json-schema.org/draft/2020-12/schema") {
+        fail("Fixture schema must use Draft 2020-12: " + filename);
+      }
+      if (typeof schema.$id !== "string" || !schema.$id.startsWith("urn:dsht:")) {
+        fail("Fixture schema requires a DSHT URN $id: " + filename);
+      }
     }
   }
 
   console.log(
     "Fixture validation passed: "
     + expectedFiles.length
-    + " test-only schema(s) in "
+    + " locked test-only asset(s) in "
     + path.relative(root, fixtureRoot),
   );
 }
