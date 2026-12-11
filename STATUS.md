@@ -2,7 +2,7 @@
 
 ## 当前里程碑
 
-建立独立仓库的生产外壳、test-only fixture 和隔离真实宿主验收基线。
+建立独立仓库的生产外壳、test-only fixture、隔离真实宿主验收基线和单插件退役基线。
 
 ## 已完成
 
@@ -40,6 +40,8 @@
 - fixture 测试增至 51 项，全部通过。
 - 3B 在隔离 DSH 克隆中完成 ZIP 安装、单 Profile 卡绑定、真实模型普通回合、刷新重入和进程重启重入验收。
 - 验收包修正为唯一基线 `journey-minimal@1.2.0`，消除未打包 Profile 导致的浏览器端未定义渲染函数。
+- 3C 在隔离 DSH 克隆中归档 13 个旧插件或历史目录、旧插件缓存和三份配置快照，活动目录最终只保留 `dsht-program-card`。
+- 退役后隔离宿主干净重启，无旧插件导入或重复加载；显式重入恢复同一验收局，并通过一次真实模型普通推进。
 
 ## 当前限制
 
@@ -49,13 +51,13 @@
 - 没有生产安装包或发行版本。
 - 没有批准 License 和最终发布策略。
 - 专用游戏页在刷新或重启后需要从“通用开局入口”显式重入；重入读取同一局，不重复初始化。
-- 旧插件和探针仍存在于隔离克隆，尚未按单插件决策归档。
+- 旧卡片、会话和 `plugin-data` 中的历史 Provider 或 GameMode 引用仍保留；它们不是活动插件注册。
 - 插件 package identity、Host 方法、设置 handler 和 Provider key 已完成 `dsht-program-card` 替换。
 
 ## 下一阶段
 
-1. 归档旧插件和探针，保留备份与脱敏清单，最终只保留 `dsht-program-card`。
-2. 建立获批 production Profile、公开 Catalog 与发布策略。
+1. 建立获批 production Profile、公开 Catalog 与发布策略。
+2. 设计旧历史 Provider 或 GameMode 引用的兼容或迁移方案。
 3. 重新评估首个可发布里程碑。
 
 ## 禁止事项
