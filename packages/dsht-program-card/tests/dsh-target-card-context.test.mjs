@@ -102,9 +102,9 @@ test("reader exposes bounded narrative identity for the opening workspace", asyn
   raw.data.description = "A detailed character description";
   raw.data.personality = "Patient and observant";
   raw.data.scenario = "A summer journey";
-  raw.data.first_mes = "午后的店是你的。\r\n\r\n她推门进来。";
+  raw.data.first_mes = "Fixture primary opening.\r\n\r\nFixture primary body.";
   raw.data.alternate_greetings = [
-    "出发是下午两点的航班。\n\n她在窗边醒来。",
+    "Fixture alternate opening.\n\nFixture alternate body.",
   ];
   raw.data.character_book = {
     entries: [{
@@ -132,13 +132,13 @@ test("reader exposes bounded narrative identity for the opening workspace", asyn
     openingOptions: [{
       id: "primary",
       index: 0,
-      label: "午后的店是你的。",
-      preview: "午后的店是你的。\n\n她推门进来。",
+      label: "Fixture primary opening.",
+      preview: "Fixture primary opening.\n\nFixture primary body.",
     }, {
       id: "alternate-1",
       index: 1,
-      label: "出发是下午两点的航班。",
-      preview: "出发是下午两点的航班。\n\n她在窗边醒来。",
+      label: "Fixture alternate opening.",
+      preview: "Fixture alternate opening.\n\nFixture alternate body.",
     }],
   });
   assert.equal(JSON.stringify(result.targetCard).includes("private full text"), false);

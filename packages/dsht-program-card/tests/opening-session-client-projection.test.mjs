@@ -124,13 +124,13 @@ test("projects only bounded narrative identity fields for the opening workspace"
             openingOptions: [{
               id: "primary",
               index: 0,
-              label: "午后的店是你的。",
-              preview: "午后的店是你的。\n\n她推门进来。",
+              label: "Fixture primary opening.",
+              preview: "Fixture primary opening.\n\nFixture primary body.",
             }, {
               id: "alternate-1",
               index: 1,
-              label: "出发是下午两点的航班。",
-              preview: "出发是下午两点的航班。",
+              label: "Fixture alternate opening.",
+              preview: "Fixture alternate opening.",
             }],
             privateWorldbookBody: "must not leak",
           },
@@ -151,13 +151,13 @@ test("projects only bounded narrative identity fields for the opening workspace"
       openingOptions: [{
         id: "primary",
         index: 0,
-        label: "午后的店是你的。",
-        preview: "午后的店是你的。\n\n她推门进来。",
+        label: "Fixture primary opening.",
+        preview: "Fixture primary opening.\n\nFixture primary body.",
       }, {
         id: "alternate-1",
         index: 1,
-        label: "出发是下午两点的航班。",
-        preview: "出发是下午两点的航班。",
+        label: "Fixture alternate opening.",
+        preview: "Fixture alternate opening.",
       }],
     },
   });

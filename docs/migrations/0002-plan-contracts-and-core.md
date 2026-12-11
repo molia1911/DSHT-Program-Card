@@ -1,6 +1,6 @@
 # 0002：契约与确定性核心迁移计划
 
-- 状态：2A–2D 已完成；2E 待执行
+- 状态：2A–2E 已完成
 - 制定日期：2026-12-11
 - 来源仓库：`molia1911/DSHT-Program-Card-Issue`（私密）
 - 来源提交：`38e03270559ef3bbd0111d37c4c8f81491044b27`
@@ -150,6 +150,8 @@ src/services/opening-session-initialization-preparation.mjs
 
 ### 2E：测试夹具与真实卡证据
 
+状态：已完成。执行记录见 [`0002e-test-fixtures.md`](./0002e-test-fixtures.md)。
+
 最后迁入两个 test-only 资产：
 
 ```text
@@ -181,7 +183,7 @@ fixtures/journey-minimal/
 - V3 补遗链和早期研究正文；
 - 真实 `.dshcard`、Worldbook、模型日志和测试截图；
 - 没有对应测试或文档解释的生成产物；
-- 旧 `test-plugin/card.json`，直到完成内容审查和脱敏。
+- 旧 `test-plugin/card.json` 原文件；只迁入人工合成、无卡片正文的声明样例。
 
 ## 每批验证门槛
 

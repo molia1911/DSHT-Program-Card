@@ -146,8 +146,8 @@ test("card reader marks explicit test fixtures as hidden from the product panel"
     },
     "cards/journey-isolated.json": {
       data: {
-        name: "未婚妻的旅行 · 程序式隔离测试",
-        description: "The original card copied for isolated browser work",
+        name: "Fixture Journey Test Card",
+        description: "Isolated end-to-end test card",
         extensions: supportedRaw().data.extensions,
       },
     },

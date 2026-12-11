@@ -4,8 +4,8 @@ DSHT 程序式人物卡的独立后续仓库，用于重新建立产品边界、
 
 ## 当前状态
 
-> **阶段：宿主适配与生产外壳基线。**
-> 插件入口、GameMode、Host RPC、浏览器管理客户端和 442 项 Node 核心测试已迁入；当前没有获批 Profile，入口默认关闭并 fail closed。仓库仍不是可发布或可生产使用的插件。
+> **阶段：生产外壳与 test-only fixture 基线。**
+> 插件入口、GameMode、Host RPC、浏览器管理客户端、442 项 Node 核心测试和 48 项 fixture 测试已建立；当前没有获批 production Profile，入口默认关闭并 fail closed。仓库仍不是可发布或可生产使用的插件。
 
 旧仓库 `molia1911/DSHT-Program-Card-Issue` 已转为私密，保持为历史来源，不再作为新开发的默认入口。审查与迁移基线为 `38e03270559ef3bbd0111d37c4c8f81491044b27`。
 
@@ -45,7 +45,7 @@ tests/            跨包测试与仓库级验证
 scripts/          仓库级校验脚本
 ```
 
-当前已包含产品边界文档、六个生产 Schema、Python 契约测试、`ordinary-life` test-only 资产，以及 `packages/dsht-program-card/` 下的完整生产外壳、GameMode 适配、Host RPC 和浏览器管理客户端。尚无获批 Profile，因此开启功能时仍会 fail closed。
+当前已包含产品边界文档、六个生产 Schema、Python 契约测试、`ordinary-life` 与脱敏后的 `journey-minimal` test-only 资产，以及 `packages/dsht-program-card/` 下的完整生产外壳、GameMode 适配、Host RPC 和浏览器管理客户端。尚无获批 production Profile，因此开启功能时仍会 fail closed。
 
 ## 验证
 
@@ -60,17 +60,17 @@ npm run check
 - test-only Schema 的文件集合和摘要是否与独立来源锁一致；
 - 生产核心源码是否与来源锁一致，且没有引用 fixtures、test-plugin 或旧身份；
 - Markdown 相对链接是否有效；
+- 两个 fixture 的逐文件来源与摘要模式是否合法；
 - 项目文本中是否出现常见密钥模式；
 - 根规则是否保留关键边界；
-- 188 项 Python 契约测试、442 项 Node 核心测试和 3 项 fixture 集成测试是否全部通过。
+- 188 项 Python 契约测试、442 项 Node 核心测试和 48 项 fixture 测试是否全部通过。
 
 仅运行 Node 侧的仓库校验可执行 `npm test`；Python 测试单独执行 `npm run test:python`。
 
 ## 下一步
 
-1. 完成 2E：分离 `ordinary-life` 与 `journey-minimal` 的剩余 test-only 资产。
-2. 在隔离 DSH 中重新执行安装、浏览器、真实卡、模型、刷新和重启回读验收。
-3. 建立获批 production Profile 与发布策略。
-4. 重新评估首个可发布里程碑。
+1. 在隔离 DSH 中重新执行安装、浏览器、真实卡、模型、刷新和重启回读验收。
+2. 建立获批 production Profile、Catalog 与发布策略。
+3. 重新评估首个可发布里程碑。
 
 完整迁移计划见 [`docs/migrations/0002-plan-contracts-and-core.md`](./docs/migrations/0002-plan-contracts-and-core.md)。

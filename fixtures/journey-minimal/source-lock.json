@@ -1,0 +1,38 @@
+{
+  "schemaVersion": 2,
+  "source": {
+    "repository": "https://github.com/molia1911/DSHT-Program-Card-Issue",
+    "commit": "38e03270559ef3bbd0111d37c4c8f81491044b27"
+  },
+  "classification": "test-only",
+  "files": {
+    "card-declaration.json": {
+      "sha256": "d1c91bf9717e9abb5d56fe62017d998665d1ad0092c960446c3995aaf9e5cf4b",
+      "mode": "fixture-authored"
+    },
+    "index.mjs": {
+      "sha256": "2aa008dbd47ec6503af643442cad928095a85532e8bcf7ba45eb4145de828973",
+      "mode": "refactored",
+      "sourcePath": "v3-program-card-plugin/test-plugin/index.mjs"
+    },
+    "journey-minimal-profile-view.mjs": {
+      "sha256": "40f9f8e5f95f37f73378bed0d2f6bc80905dcbdd334b678e5c6774a89daf105c",
+      "mode": "verbatim",
+      "sourcePath": "v3-program-card-plugin/test-plugin/journey-minimal-profile-view.mjs"
+    },
+    "journey-minimal-profile.mjs": {
+      "sha256": "6a59335b3f744dc36a7a1b04cbf43e134904ded1165c687ce4da1adb53436546",
+      "mode": "refactored",
+      "sourcePath": "v3-program-card-plugin/test-plugin/journey-minimal-profile.mjs"
+    },
+    "journey-narrative-context.mjs": {
+      "sha256": "4334a86b8cb0ec60e91b47825442e0b77671e9c90a67f57c2689f9c2de636cd4",
+      "mode": "path-adapted",
+      "sourcePath": "v3-program-card-plugin/test-plugin/journey-narrative-context.mjs"
+    },
+    "package.json": {
+      "sha256": "a12f8e1ec62c64281a362533ee16fa6e322c8ea44875007484d0c75f6e307b1a",
+      "mode": "fixture-authored"
+    }
+  }
+}

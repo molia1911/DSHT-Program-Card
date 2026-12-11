@@ -3,11 +3,12 @@
 本目录保存已经执行的迁移批次。每条记录说明旧仓库来源、路径映射、迁移模式和验证结果，不承担当前规范职责。
 
 - [`0001-docs-and-schemas.md`](./0001-docs-and-schemas.md)：三份规范正文重写与六个生产 Schema 精确迁移。
-- [`0002-plan-contracts-and-core.md`](./0002-plan-contracts-and-core.md)：契约与确定性核心的迁移顺序；2A–2D 已完成，2E 待执行。
+- [`0002-plan-contracts-and-core.md`](./0002-plan-contracts-and-core.md)：契约、确定性核心和 test-only 资产的迁移顺序；2A–2E 已完成。
 - [`0002a-contract-tests.md`](./0002a-contract-tests.md)：5 个 Python 契约测试和 test-only Profile Schema 的已执行迁移。
 - [`0002b-core-modules.md`](./0002b-core-modules.md)：8 个纯核心模块和 128 项 Node 测试的已执行迁移。
 - [`0002c-session-core.md`](./0002c-session-core.md)：Opening Session 持久化、生命周期、初始化准备和 fixture 拆分。
 - [`0002d-production-shell.md`](./0002d-production-shell.md)：GameMode、Host RPC、Runtime Pack、插件入口、客户端和身份替换。
+- [`0002e-test-fixtures.md`](./0002e-test-fixtures.md)：`ordinary-life` 完整夹具和 `journey-minimal` 脱敏逻辑证据。
 
 新增迁移批次时：
 

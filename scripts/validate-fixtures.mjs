@@ -4,9 +4,11 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const lockPaths = [
-  path.join(root, "fixtures", "ordinary-life", "source-lock.json"),
-];
+const fixtureRoot = path.join(root, "fixtures");
+const lockPaths = (await readdir(fixtureRoot, { withFileTypes: true }))
+  .filter(entry => entry.isDirectory())
+  .map(entry => path.join(fixtureRoot, entry.name, "source-lock.json"))
+  .sort();
 
 function fail(message) {
   throw new Error(message);
@@ -38,20 +40,23 @@ async function listFixtureFiles(directory, base) {
 }
 
 for (const lockPath of lockPaths) {
-  const fixtureRoot = path.dirname(lockPath);
+  const fixtureDirectory = path.dirname(lockPath);
   const lock = JSON.parse(await readFile(lockPath, "utf8"));
-  if (lock.schemaVersion !== 1) {
-    fail("Fixture source lock schemaVersion must be 1: " + lockPath);
+  if (lock.schemaVersion !== 2) {
+    fail("Fixture source lock schemaVersion must be 2: " + lockPath);
   }
   if (!/^[0-9a-f]{40}$/.test(lock.source?.commit ?? "")) {
     fail("Fixture source lock requires a full Git commit: " + lockPath);
   }
-  if (lock.migrationMode !== "verbatim") {
-    fail("Fixture schema migration mode must be verbatim: " + lockPath);
+  if (lock.source?.repository !== "https://github.com/molia1911/DSHT-Program-Card-Issue") {
+    fail("Fixture source lock repository is not the reviewed private source: " + lockPath);
+  }
+  if (lock.classification !== "test-only") {
+    fail("Fixture source lock classification must be test-only: " + lockPath);
   }
 
   const expectedFiles = Object.keys(lock.files).sort();
-  const actualFiles = await listFixtureFiles(fixtureRoot, fixtureRoot);
+  const actualFiles = await listFixtureFiles(fixtureDirectory, fixtureDirectory);
   if (JSON.stringify(actualFiles) !== JSON.stringify(expectedFiles)) {
     fail(
       "Fixture file set differs from source lock: " + lockPath + "\n"
@@ -61,8 +66,22 @@ for (const lockPath of lockPaths) {
   }
 
   for (const filename of expectedFiles) {
-    const bytes = await readFile(path.join(fixtureRoot, filename));
-    if (sha256(bytes) !== lock.files[filename]) {
+    const entry = lock.files[filename];
+    if (!entry
+      || typeof entry !== "object"
+      || !["verbatim", "path-adapted", "refactored", "fixture-authored"]
+        .includes(entry.mode)
+      || !/^[0-9a-f]{64}$/.test(entry.sha256 ?? "")
+      || (entry.mode !== "fixture-authored"
+        && (typeof entry.sourcePath !== "string"
+          || !entry.sourcePath.trim()
+          || path.isAbsolute(entry.sourcePath)
+          || entry.sourcePath.startsWith("../")
+          || /^[A-Za-z]:[\\/]/.test(entry.sourcePath)))) {
+      fail("Fixture file lock entry is invalid: " + filename);
+    }
+    const bytes = await readFile(path.join(fixtureDirectory, filename));
+    if (sha256(bytes) !== entry.sha256) {
       fail("Fixture asset checksum mismatch: " + filename);
     }
     if (filename.endsWith(".schema.json")) {
@@ -80,6 +99,6 @@ for (const lockPath of lockPaths) {
     "Fixture validation passed: "
     + expectedFiles.length
     + " locked test-only asset(s) in "
-    + path.relative(root, fixtureRoot),
+    + path.relative(root, fixtureDirectory),
   );
 }

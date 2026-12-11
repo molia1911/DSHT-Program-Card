@@ -30,6 +30,7 @@
 | `0002B` | 8 个纯决策、解析和兼容模块 | 源码逐字节迁移；Adapter 集成测试部分延后 |
 | `0002C` | Opening Session Repository、Lifecycle 与初始化准备 | 源码逐字节迁移；Profile 依赖进入 fixtures |
 | `0002D` | GameMode、Host RPC、Runtime Pack、插件入口与客户端 | 源码迁移；身份和浏览器构建边界适配 |
+| `0002E` | `ordinary-life` 与 `journey-minimal` test-only 资产 | 确定性 fixture 精确迁移；真实卡证据脱敏与路径适配 |
 
 未列入批次记录的文件不自动获得“当前规范”或“已迁移”地位。其他旧设计文档继续留在私密历史中，待按主题单独审查。
 

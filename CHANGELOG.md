@@ -25,3 +25,8 @@
 - 完成 `dsht-program-card` 身份、Host 方法、设置 handler、Provider key 和生成客户端的全量替换。
 - 恢复 Adapter Registry 的 3 项宿主集成测试，Node 核心测试达到 442 项。
 - 生产入口保持默认关闭，无获批 Profile 时 fail closed。
+- 迁入 `ordinary-life` 完整 Profile Pack、Runtime Builder、Playable Engine、Projector、视图和回归测试。
+- 迁入 `journey-minimal` 脱敏 Profile、叙事上下文读取器、视图和确定性逻辑测试。
+- 将 fixture 来源锁升级为逐文件摘要与迁移模式，并动态校验所有 fixture 目录。
+- fixture 测试达到 48 项；完整浏览器旅程仍只允许在隔离 DSH 中手工执行。
+- 清除生产测试中遗留的旧卡名、开场和备用开场示例，统一改为合成 fixture 文本。

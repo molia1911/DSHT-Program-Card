@@ -2,7 +2,7 @@
 
 ## 当前里程碑
 
-建立独立仓库的宿主适配、生产外壳和验证基线。
+建立独立仓库的生产外壳、test-only fixture 和验证基线。
 
 ## 已完成
 
@@ -31,23 +31,26 @@
 - 将插件身份、Host 方法、设置 handler、Provider key 和生成客户端统一为 `dsht-program-card`。
 - Node 核心测试增至 442 项，全部通过。
 - 生产入口默认关闭；没有获批 Profile 时保持 fail closed。
+- 迁入 `ordinary-life` 完整 Profile Pack、Runtime Builder、Playable Engine、Projector 和浏览器视图。
+- 迁入脱敏后的 `journey-minimal` Profile、叙事上下文读取器、视图和确定性逻辑测试。
+- 两个 fixture 改为逐文件来源锁；测试数据、身份和导入路径显式适配。
+- fixture 测试增至 48 项，全部通过。
 
 ## 当前限制
 
-- 已迁入完整生产外壳，但没有获批 Profile 或完整测试夹具。
-- 没有生产 Profile、Catalog 或可用插件入口。
+- 已迁入完整生产外壳和测试夹具，但没有获批 production Profile。
+- 没有生产 Profile、公开 Catalog 或可用插件入口。
 - 默认关闭时不会注册 GameMode、Host RPC 或浏览器专用页面。
 - 没有产品安装包或发行版本。
 - 没有批准 License 和最终发布策略。
-- 浏览器验收、真实模型和 DSH 重启回读尚未在新仓库重新执行。
+- 完整浏览器旅程、真实模型和 DSH 重启回读尚未在新仓库重新执行。
 - 插件 package identity、Host 方法、设置 handler 和 Provider key 已完成 `dsht-program-card` 替换。
 
 ## 下一阶段
 
-1. 执行 2E：分离 `ordinary-life` 和 `journey-minimal` 的剩余 test-only 资产。
-2. 在隔离 DSH 中重新执行安装、浏览器、真实卡、模型、刷新和重启回读验收。
-3. 建立获批 production Profile 与发布策略。
-4. 重新评估首个可发布里程碑。
+1. 在隔离 DSH 中重新执行安装、浏览器、真实卡、模型、刷新和重启回读验收。
+2. 建立获批 production Profile、公开 Catalog 与发布策略。
+3. 重新评估首个可发布里程碑。
 
 ## 禁止事项
 

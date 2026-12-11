@@ -14,7 +14,7 @@
     "validate:package": "node scripts/validate-package-boundaries.mjs",
     "validate": "npm run validate:rules && npm run validate:schemas && npm run validate:fixtures && npm run validate:package",
     "test:core": "npm --prefix packages/dsht-program-card test",
-    "test:fixtures": "node --test fixtures/ordinary-life/tests/*.test.mjs",
+    "test:fixtures": "node --test fixtures/ordinary-life/tests/*.test.mjs fixtures/journey-minimal/tests/*.test.mjs",
     "test:python": "python3 -m unittest discover -s tests/contracts/python -p 'test_*.py'",
     "check": "npm test && npm run test:core && npm run test:fixtures && npm run test:python",
     "test": "npm run validate"
