@@ -17,6 +17,18 @@
 - 手工证据不得包含卡正文、世界书正文、模型日志或访问 token；
 - `npm run test:fixtures` 只验证本地 fixture，不证明真实卡集成完成。
 
+## 验收包
+
+3A 可以把生产源码、本目录 Profile、生成客户端和合成 V3 测试卡组合到仓库外：
+
+```bash
+npm run build:acceptance -- \
+  --output=/tmp/dsht-program-card-3a-acceptance \
+  --force
+```
+
+输出包名固定为 `dsht-program-card`，版本为 `0.0.0-test.1`，标记 `private: true`。3B 起验收包只声明并打包唯一基线 Profile `journey-minimal@1.2.0`。合成卡 `acceptance-card.json` 只包含显式 fixture 文本，不是真实人物卡。
+
 ## 来源
 
 | 项目 | 记录 |

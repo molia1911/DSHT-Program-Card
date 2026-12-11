@@ -1,15 +1,21 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
+import {
+  buildJourneyAcceptancePackage,
+} from "../build-install-package.mjs";
 import {
   buildOpeningSessionBrowserClient,
 } from "../../../packages/dsht-program-card/build-client.mjs";
 import definition, {
   FIXTURE_GAME_MODE_NAME,
-  FIXTURE_PROFILE_REF,
   FIXTURE_PROVIDER_KEY,
   createJourneyFixturePluginDefinition,
+  createJourneyFixtureProfilePack,
   JOURNEY_MINIMAL_MODULE,
   JOURNEY_MINIMAL_PROFILE_REF,
   fixtureManifestSnapshot,
@@ -24,6 +30,15 @@ import {
   isAdapterCapabilityManifestValid,
   isProfileCatalogValid,
 } from "../../../packages/dsht-program-card/src/services/profile-compatibility-resolver.mjs";
+import {
+  createRuntimeProfilePackOptions,
+} from "../../../packages/dsht-program-card/src/runtime-profile-pack.mjs";
+import {
+  createDSHTargetCardContextReader,
+} from "../../../packages/dsht-program-card/src/services/dsh-target-card-context.mjs";
+import {
+  createOpeningSetupCardReader,
+} from "../../../packages/dsht-program-card/src/services/opening-setup-card-links.mjs";
 import {
   renderTestProfilePlayableView,
   renderTestProfileDraftWorkspace,
@@ -79,11 +94,7 @@ test("journey fixture exposes a unique GameMode and explicit test Profile", () =
   assert.deepEqual(definition.inject, ["tavern"]);
   assert.equal(typeof definition.apply, "function");
   assert.equal(FIXTURE_GAME_MODE_NAME, "journey-fixture");
-  assert.equal(FIXTURE_PROVIDER_KEY, "fixture-owner:journey-fixture");
-  assert.deepEqual(FIXTURE_PROFILE_REF, {
-    id: "fixture-profile",
-    version: "1.0.0",
-  });
+  assert.equal(FIXTURE_PROVIDER_KEY, "dsht-program-card:journey-fixture");
   assert.deepEqual(JOURNEY_MINIMAL_PROFILE_REF, {
     id: "journey-minimal",
     version: "1.2.0",
@@ -97,8 +108,35 @@ test("journey fixture exposes a unique GameMode and explicit test Profile", () =
       id: profile.id,
       version: profile.version,
     })),
-    [FIXTURE_PROFILE_REF, JOURNEY_MINIMAL_PROFILE_REF],
+    [JOURNEY_MINIMAL_PROFILE_REF],
   );
+});
+
+test("journey fixture Profile Pack passes production install validation", () => {
+  const pack = createJourneyFixtureProfilePack({
+    packageName: "dsht-program-card",
+    ctx: {
+      tavern: {
+        async getGameCardId() {
+          return "cards/acceptance-card.json";
+        },
+        async cardRevision() {
+          return 1;
+        },
+        async readCardRaw() {
+          return { data: {} };
+        },
+      },
+    },
+  });
+  const options = createRuntimeProfilePackOptions({
+    packageName: "dsht-program-card",
+    pack,
+  });
+  assert.equal(options.gameModeName, "journey-fixture");
+  assert.equal(options.providerKey, "dsht-program-card:journey-fixture");
+  assert.equal(typeof options.advancePlayableState, "function");
+  assert.equal(typeof options.projectPlayableState, "function");
 });
 
 test("journey fixture package remains private and identifies its test runtime", async () => {
@@ -146,21 +184,166 @@ test("generated journey fixture client targets the exact fixture GameMode", asyn
   assert.doesNotMatch(source, /from "\.\.\//);
 });
 
-test("fixture card declaration binds the fixture Profile, module, Provider and adapter", async () => {
+test("acceptance package is self-contained and loadable from an external directory", async (t) => {
+  const output = await mkdtemp(path.join(os.tmpdir(), "dsht-program-card-3a-test-"));
+  t.after(() => rm(output, { recursive: true, force: true }));
+  const result = await buildJourneyAcceptancePackage({
+    outputDirectory: output,
+    force: true,
+  });
+  assert.equal(result.outputDirectory, output);
+  assert.equal(result.packageName, "dsht-program-card");
+  assert.equal(result.packageVersion, "0.0.0-test.1");
+  assert.equal(result.providerKey, "dsht-program-card:journey-fixture");
+
+  const packageJson = JSON.parse(await readFile(
+    path.join(output, "package.json"),
+    "utf8",
+  ));
+  assert.equal(packageJson.name, "dsht-program-card");
+  assert.equal(packageJson.private, true);
+  assert.deepEqual(packageJson.exports, {
+    ".": "./index.mjs",
+    "./client": "./client.js",
+    "./package.json": "./package.json",
+  });
+
+  const indexSource = await readFile(path.join(output, "index.mjs"), "utf8");
+  assert.match(indexSource, /from "\.\/src\/production-plugin\.mjs"/);
+  assert.doesNotMatch(indexSource, /\.\.\/\.\.\/packages/);
+
+  const profileSource = await readFile(
+    path.join(output, "journey-minimal-profile.mjs"),
+    "utf8",
+  );
+  assert.match(
+    profileSource,
+    /from "\.\/src\/services\/narrative-loop-contracts\.mjs"/,
+  );
+  assert.match(
+    profileSource,
+    /from "\.\/src\/services\/narrative-director\.mjs"/,
+  );
+  assert.doesNotMatch(profileSource, /\.\.\/\.\.\/packages/);
+
+  const clientSource = await readFile(path.join(output, "client.js"), "utf8");
+  assert.match(clientSource, /name: "dsht-program-card"/);
+  assert.match(clientSource, /gameModeName: "journey-fixture"/);
+  assert.match(clientSource, /defaultEnabled: true/);
+  assert.doesNotMatch(clientSource, /renderOrdinaryLifeDraftWorkspace/);
+  assert.doesNotMatch(
+    clientSource,
+    /dsht-wbmycri|stage5|fixture-owner|\{\{SECRET_/,
+  );
+
+  const generatedCard = JSON.parse(await readFile(
+    path.join(output, "acceptance-card.json"),
+    "utf8",
+  ));
+  assert.equal(generatedCard.spec, "chara_card_v3");
+  assert.equal(generatedCard.spec_version, "3.0");
+  assert.equal(generatedCard.data.name, "DSHT Acceptance Fixture Card");
+  assert.equal(generatedCard.data.alternate_greetings.length, 1);
+  assert.deepEqual(
+    generatedCard.data.character_book.entries.map(entry => entry.comment),
+    JOURNEY_WORLDBOOK_TITLES,
+  );
+  assert.deepEqual(
+    generatedCard.data.extensions.dsht_program_card.runtime,
+    {
+      kind: "dsh-game-mode",
+      providerKey: FIXTURE_PROVIDER_KEY,
+      adapterContract: {
+        id: "dsht.runtime-adapter",
+        version: 1,
+      },
+    },
+  );
+  assert.equal(
+    generatedCard.data.extensions.dsht_program_card.schemaVersion,
+    1,
+  );
+  assert.equal(
+    generatedCard.data.extensions.dsht_program_card.kind,
+    "program-driven-card",
+  );
+  assert.deepEqual(
+    generatedCard.data.extensions.dsht_program_card.profiles.map(profile => ({
+      id: profile.id,
+      version: profile.version,
+    })),
+    [JOURNEY_MINIMAL_PROFILE_REF],
+  );
+
+  const acceptanceTavern = {
+    capabilities: { scriptLibrary: 1 },
+    async getGameCardId() {
+      return "cards/acceptance-card.json";
+    },
+    async listCards() {
+      return [{
+        id: "cards/acceptance-card.json",
+        name: generatedCard.data.name,
+      }];
+    },
+    async cardRevision() {
+      return 1;
+    },
+    async readCardRaw() {
+      return structuredClone(generatedCard);
+    },
+  };
+  const targetContext = await createDSHTargetCardContextReader({
+    tavern: acceptanceTavern,
+  })({ gameId: "game-acceptance-test" });
+  assert.equal(targetContext.targetCard.name, "DSHT Acceptance Fixture Card");
+  assert.deepEqual(
+    targetContext.targetCard.identity.openingOptions.map(option => option.id),
+    ["primary", "alternate-1"],
+  );
+  assert.deepEqual(
+    targetContext.targetCard.identity.worldbookTitles,
+    JOURNEY_WORLDBOOK_TITLES,
+  );
+  const [cardSummary] = await createOpeningSetupCardReader({
+    tavern: acceptanceTavern,
+  }).list();
+  assert.equal(cardSummary.supported, true);
+  assert.equal(cardSummary.openingSetupState, "unlinked");
+  assert.notEqual(cardSummary.productVisible, false);
+
+  const generated = await import(pathToFileURL(path.join(output, "index.mjs")).href);
+  assert.equal(generated.default.name, "dsht-program-card");
+  assert.equal(generated.default.inject.includes("tavern"), true);
+});
+
+test("acceptance package refuses to replace the repository or its ancestors", async () => {
+  await assert.rejects(
+    buildJourneyAcceptancePackage({
+      outputDirectory: fileURLToPath(new URL("../../../", import.meta.url)),
+      force: true,
+    }),
+    /dedicated directory outside the repository/,
+  );
+});
+
+test("fixture card declaration binds only the journey Profile, module, Provider and adapter", async () => {
   const card = JSON.parse(await readFile(
     new URL("../card-declaration.json", import.meta.url),
     "utf8",
   ));
   const declaration = card.data.extensions.dsht_program_card;
-  assert.deepEqual(declaration.profiles[0], {
-    id: FIXTURE_PROFILE_REF.id,
-    version: FIXTURE_PROFILE_REF.version,
-    modules: ["fixture-opening-state"],
+  assert.equal(declaration.schemaVersion, 1);
+  assert.equal(declaration.kind, "program-driven-card");
+  assert.deepEqual(declaration.profiles, [{
+    id: JOURNEY_MINIMAL_PROFILE_REF.id,
+    version: JOURNEY_MINIMAL_PROFILE_REF.version,
+    modules: [JOURNEY_MINIMAL_MODULE],
     initialization: {
       contractId: "dsht.opening-config",
       contractVersion: 1,
     },
-  });
+  }]);
   assert.deepEqual(declaration.runtime, {
     kind: "dsh-game-mode",
     providerKey: FIXTURE_PROVIDER_KEY,

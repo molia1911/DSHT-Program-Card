@@ -4,8 +4,8 @@ DSHT 程序式人物卡的独立后续仓库，用于重新建立产品边界、
 
 ## 当前状态
 
-> **阶段：生产外壳与 test-only fixture 基线。**
-> 插件入口、GameMode、Host RPC、浏览器管理客户端、442 项 Node 核心测试和 48 项 fixture 测试已建立；当前没有获批 production Profile，入口默认关闭并 fail closed。仓库仍不是可发布或可生产使用的插件。
+> **阶段：隔离真实宿主验收基线。**
+> 插件入口、GameMode、Host RPC、浏览器管理客户端、442 项 Node 核心测试和 51 项 fixture 测试已建立，3B 已在隔离 DSH 克隆中通过。当前仍没有获批 production Profile，入口默认关闭并 fail closed；仓库不是可发布或可生产使用的插件。
 
 旧仓库 `molia1911/DSHT-Program-Card-Issue` 已转为私密，保持为历史来源，不再作为新开发的默认入口。审查与迁移基线为 `38e03270559ef3bbd0111d37c4c8f81491044b27`。
 
@@ -63,13 +63,25 @@ npm run check
 - 两个 fixture 的逐文件来源与摘要模式是否合法；
 - 项目文本中是否出现常见密钥模式；
 - 根规则是否保留关键边界；
-- 188 项 Python 契约测试、442 项 Node 核心测试和 48 项 fixture 测试是否全部通过。
+- 188 项 Python 契约测试、442 项 Node 核心测试和 51 项 fixture 测试是否全部通过。
 
 仅运行 Node 侧的仓库校验可执行 `npm test`；Python 测试单独执行 `npm run test:python`。
 
+## 隔离验收包
+
+3A 提供仓库外生成命令，把生产源码和唯一基线 `journey-minimal` test-only Profile 组合成一个可独立加载的单插件验收包：
+
+```bash
+npm run build:acceptance -- \
+  --output=/tmp/dsht-program-card-3a-acceptance \
+  --force
+```
+
+该包固定使用 `dsht-program-card`、版本 `0.0.0-test.1`、`private: true` 和 `journey-fixture` Provider，并包含合成 V3 测试卡 `acceptance-card.json`。它不是生产发行版。3B 已在隔离 DSH 克隆中完成安装、入口、绑定、Profile 初始化、真实模型普通回合、刷新重入和进程重启重入验收；详见 [`docs/migrations/0003b-isolated-host-acceptance.md`](./docs/migrations/0003b-isolated-host-acceptance.md)。
+
 ## 下一步
 
-1. 在隔离 DSH 中重新执行安装、浏览器、真实卡、模型、刷新和重启回读验收。
+1. 按单插件决策归档旧插件和探针，保留备份与脱敏清单。
 2. 建立获批 production Profile、Catalog 与发布策略。
 3. 重新评估首个可发布里程碑。
 

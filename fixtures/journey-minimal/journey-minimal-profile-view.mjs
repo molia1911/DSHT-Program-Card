@@ -410,7 +410,7 @@ function materialSourcesForDraft({ catalog, entriesBySource, selectedEntries }) 
 
 export function renderTestProfileDraftWorkspace(args) {
   if (args.selectedProfile?.id !== JOURNEY_PROFILE_ID) {
-    return renderOrdinaryLifeDraftWorkspace(args);
+    throw new Error("UNSUPPORTED_TEST_PROFILE");
   }
   const { React, draft, busy, saveDraft, startInitialization } = args;
   const h = React.createElement;

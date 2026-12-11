@@ -2,18 +2,9 @@
   "data": {
     "extensions": {
       "dsht_program_card": {
+        "schemaVersion": 1,
+        "kind": "program-driven-card",
         "profiles": [
-          {
-            "id": "fixture-profile",
-            "version": "1.0.0",
-            "modules": [
-              "fixture-opening-state"
-            ],
-            "initialization": {
-              "contractId": "dsht.opening-config",
-              "contractVersion": 1
-            }
-          },
           {
             "id": "journey-minimal",
             "version": "1.2.0",
@@ -28,7 +19,7 @@
         ],
         "runtime": {
           "kind": "dsh-game-mode",
-          "providerKey": "fixture-owner:journey-fixture",
+          "providerKey": "dsht-program-card:journey-fixture",
           "adapterContract": {
             "id": "dsht.runtime-adapter",
             "version": 1

@@ -9,6 +9,8 @@
 - [`0002c-session-core.md`](./0002c-session-core.md)：Opening Session 持久化、生命周期、初始化准备和 fixture 拆分。
 - [`0002d-production-shell.md`](./0002d-production-shell.md)：GameMode、Host RPC、Runtime Pack、插件入口、客户端和身份替换。
 - [`0002e-test-fixtures.md`](./0002e-test-fixtures.md)：`ordinary-life` 完整夹具和 `journey-minimal` 脱敏逻辑证据。
+- [`0003a-acceptance-package.md`](./0003a-acceptance-package.md)：最终身份的单插件验收包、路径封闭和合成测试卡。
+- [`0003b-isolated-host-acceptance.md`](./0003b-isolated-host-acceptance.md)：隔离 DSH 安装、真实模型回合、刷新重入和重启重入。
 
 新增迁移批次时：
 

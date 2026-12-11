@@ -2,7 +2,7 @@
 
 ## 当前里程碑
 
-建立独立仓库的生产外壳、test-only fixture 和验证基线。
+建立独立仓库的生产外壳、test-only fixture 和隔离真实宿主验收基线。
 
 ## 已完成
 
@@ -35,20 +35,26 @@
 - 迁入脱敏后的 `journey-minimal` Profile、叙事上下文读取器、视图和确定性逻辑测试。
 - 两个 fixture 改为逐文件来源锁；测试数据、身份和导入路径显式适配。
 - fixture 测试增至 48 项，全部通过。
+- 新增 3A 验收包生成器，把生产源码、`journey-minimal` Profile、客户端和合成 V3 测试卡组合为仓库外单插件构件。
+- 验收包固定最终 package identity、test-only 版本和测试 Provider，封闭 workspace 相对导入。
+- fixture 测试增至 51 项，全部通过。
+- 3B 在隔离 DSH 克隆中完成 ZIP 安装、单 Profile 卡绑定、真实模型普通回合、刷新重入和进程重启重入验收。
+- 验收包修正为唯一基线 `journey-minimal@1.2.0`，消除未打包 Profile 导致的浏览器端未定义渲染函数。
 
 ## 当前限制
 
 - 已迁入完整生产外壳和测试夹具，但没有获批 production Profile。
-- 没有生产 Profile、公开 Catalog 或可用插件入口。
+- 没有生产 Profile、公开 Catalog 或生产插件入口。
 - 默认关闭时不会注册 GameMode、Host RPC 或浏览器专用页面。
-- 没有产品安装包或发行版本。
+- 没有生产安装包或发行版本。
 - 没有批准 License 和最终发布策略。
-- 完整浏览器旅程、真实模型和 DSH 重启回读尚未在新仓库重新执行。
+- 专用游戏页在刷新或重启后需要从“通用开局入口”显式重入；重入读取同一局，不重复初始化。
+- 旧插件和探针仍存在于隔离克隆，尚未按单插件决策归档。
 - 插件 package identity、Host 方法、设置 handler 和 Provider key 已完成 `dsht-program-card` 替换。
 
 ## 下一阶段
 
-1. 在隔离 DSH 中重新执行安装、浏览器、真实卡、模型、刷新和重启回读验收。
+1. 归档旧插件和探针，保留备份与脱敏清单，最终只保留 `dsht-program-card`。
 2. 建立获批 production Profile、公开 Catalog 与发布策略。
 3. 重新评估首个可发布里程碑。
 

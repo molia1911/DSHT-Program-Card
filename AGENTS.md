@@ -7,11 +7,11 @@
 ## 项目概览
 
 - 产品目标：为 DSH-Tavern 建立可复用的程序式人物卡能力，包括开局设定、目标卡能力声明、初始化交付、运行期状态和前端投影。
-- 当前阶段：生产外壳与 test-only fixture 基线；生产入口、442 项 Node 核心测试和 48 项 fixture 测试已建立，但无获批 production Profile，真实 DSH 验收尚未重新执行。
+- 当前阶段：生产外壳、test-only fixture 与隔离真实宿主验收基线；插件入口、442 项 Node 核心测试和 51 项 fixture 测试已建立，3B 已在隔离 DSH 克隆中通过，但仍无获批 production Profile。
 - 默认分支：`main`。
 - 运行时：Node.js 24 或更高版本。
 - 契约测试运行时：Python 3.13，依赖固定于 `requirements-test.txt`。
-- 生产入口：尚未建立，不得描述为可安装或可发布。
+- 生产入口：test-only 验收包可以生成，但没有 production Profile 或生产发行版，不得描述为可发布。
 - test-only Profile：不得进入生产包，不得作为生产 Catalog 发布。
 
 本文件只写本项目的真实结构和约束。个人沟通偏好放在 Codex 客户端规则中，不在这里重复。
@@ -42,6 +42,9 @@ npm run test:core
 
 # 仅运行 test-only fixture 测试
 npm run test:fixtures
+
+# 生成仓库外 test-only 验收包
+npm run build:acceptance -- --output=/tmp/dsht-program-card-3a-acceptance --force
 
 # 分别运行规则和 Schema 校验
 npm run validate:rules
