@@ -1,0 +1,100 @@
+# 仓库边界与测试夹具决策
+
+- 状态：已确认；package identity 的最终名称待迁移代码时执行
+- 日期：2026-12-11
+- 决策者：项目所有者
+- 影响范围：仓库迁移、插件身份、测试 fixtures、发布边界
+
+## 1. Git 历史
+
+**决定：不保留旧仓库完整 Git 历史。**
+
+新仓库从全新根提交开始，只导入经过筛选的当前有效文件。旧仓库转为私密，仅作为历史追溯来源。
+
+这样做的原因：
+
+- 旧历史包含冗余文档、旧方案和需要进一步核查的敏感内容；
+- 新产品边界需要清晰的初始基线；
+- 测试和设计证据可以通过来源提交号与迁移索引追溯，不需要复制全部历史。
+
+## 2. 仓库可见性
+
+**决定：新仓库公开，旧仓库和旧 Fork 私密。**
+
+| 仓库 | 可见性 |
+|---|---|
+| `molia1911/DSHT-Program-Card` | Public |
+| `molia1911/DSHT-Program-Card-Issue` | Private |
+| `aratle2001-byte/DSHT-Program-Card-Issue` | Private |
+
+新仓库公开前不得迁入真实卡片正文、世界书正文、模型对话、token 或旧仓库完整历史。
+
+## 3. Package identity
+
+**决定：在迁移产品代码前选定最终身份，并一次性完成全量替换。**
+
+Package identity 不只等于 package.json 中的显示名称，还可能决定：
+
+- `readPluginData` / `savePluginData` 的数据归属；
+- `readGameData` / `saveGameData` 的插件 Owner；
+- 右侧栏设置 handler 名称；
+- Host RPC 方法名前缀；
+- GameMode Provider key；
+- Opening Session 的 Runtime Link、兼容快照和已保存游戏引用。
+
+当前旧身份为 `dsht-program-card-v3`。它没有可读语义，但已散布在源码、生成客户端、测试和运行时契约中。
+
+建议目标身份为 `dsht-program-card`：
+
+- 可读且与仓库产品名称一致；
+- 符合现有运行时对无 Scope、小写 package identity 的约束；
+- npm registry 当前未注册该名称，但尚未发布或保留名称。
+
+由于旧插件没有生产 Profile 或普通用户发行，当前数据都应视为隔离测试数据。迁移代码时应一次性替换身份，并接受旧测试数据需要重新关联或重建，而不是引入兼容层。
+
+最终改名必须同时覆盖：
+
+- package manifest；
+- 服务端和浏览器入口；
+- Host handler 名称；
+- Provider key；
+- 设置 endpoint；
+- 测试和生成客户端；
+- 文档中的示例输出。
+
+## 4. 测试 fixtures
+
+**决定：迁移阶段先保留两个 fixture，但只把 `ordinary-life` 作为确定性测试基线。**
+
+### `ordinary-life@1.0.0`
+
+可以作为确定性回归夹具保留：
+
+- Profile Pack、Runtime Builder、Playable Engine 和 Projector 均在仓库内；
+- Node 测试不依赖真实 DSH、真实卡或模型服务；
+- 适合验证 Repository、初始化、Receipt、GameMode 和状态投影；
+- 不进入生产入口，不代表批准 Profile。
+
+### `journey-minimal@1.2.0`
+
+应定位为“真实卡集成证据”，不是通用确定性基线：
+
+- Profile 代码和部分逻辑测试在仓库内，可以复现；
+- 完整浏览器旅程需要隔离 DSH、tokenized URL、DSH 根目录和 Playwright；
+- 当前默认测试卡是“未婚妻的旅行”，还依赖三个特定世界书标题；
+- 两轮真实模型输出不可确定性复现，只能验证流程和结果性质；
+- 仓库记录证明该切片曾通过，但新仓库必须重新执行后才能声称已复现。
+
+因此：
+
+1. 迁移时保留 `journey-minimal` 源码、测试和脱敏验证说明。
+2. 不把真实卡正文、世界书正文、模型日志或 token 提交到公开仓库。
+3. 在没有可提交的隔离卡 fixture 和自动启动脚本前，不把它列为 CI 必过测试。
+4. 完成真实宿主复验后，再决定继续保留还是移入历史 fixtures。
+
+## 不再需要讨论的问题
+
+- 不从旧仓库复制完整 Git 历史；
+- 不为旧仓库保留公开副本；
+- 不让两个 test-only Profile 进入生产包；
+- 不在迁移后继续沿用无说明的 package identity 变更。

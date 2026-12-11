@@ -43,6 +43,7 @@ npm run validate
 | `docs/architecture/` | 当前有效的架构说明和决策记录 |
 | `docs/contracts/` | 跨组件契约和协议说明 |
 | `docs/codex-rules/` | Codex 规则来源与不可变快照 |
+| `docs/decisions/` | 已确认的仓库与架构决策记录 |
 | `schemas/` | JSON Schema 等机器可验证协议的单一来源 |
 | `packages/` | 生产插件及可交付代码 |
 | `fixtures/` | test-only Profile、测试卡和假宿主 |
@@ -58,6 +59,7 @@ npm run validate
 - `fixtures/` 只用于隔离验证，不得打入生产安装包。
 - 生成文件必须由源文件和构建脚本产生，不手工修改。
 - 旧仓库的完整 Git 历史不得直接迁入本仓库。
+- 插件 package identity 在迁移产品代码前选定；不得在导入后无迁移方案地改名。
 
 ## 安全与数据
 
