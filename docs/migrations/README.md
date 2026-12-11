@@ -3,6 +3,7 @@
 本目录保存已经执行的迁移批次。每条记录说明旧仓库来源、路径映射、迁移模式和验证结果，不承担当前规范职责。
 
 - [`0001-docs-and-schemas.md`](./0001-docs-and-schemas.md)：三份规范正文重写与六个生产 Schema 精确迁移。
+- [`0002-plan-contracts-and-core.md`](./0002-plan-contracts-and-core.md)：下一阶段契约与确定性核心的迁移顺序，尚未执行。
 
 新增迁移批次时：
 
