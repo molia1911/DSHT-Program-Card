@@ -2,7 +2,25 @@
 
 本目录保存跨包测试和仓库级验证。
 
-当前迁移前只包含规则仓库校验。后续迁入代码时，应分别记录：
+当前内容：
+
+- `contracts/python/`：5 个 Python 契约参考测试，共 188 项；
+- 根目录规则、Schema、fixture 来源和 Markdown 校验由 `npm test` 执行。
+
+Python 测试需要：
+
+```bash
+python3 -m pip install -r requirements-test.txt
+npm run test:python
+```
+
+完整本地检查：
+
+```bash
+npm run check
+```
+
+后续迁入代码时，应分别记录：
 
 - 单元测试；
 - Schema 与契约测试；

@@ -13,7 +13,7 @@
 
 ## 迁移边界
 
-旧仓库中的 `dsht-life-simulation-sample-profile-v1.schema.json` 是 test-only fixture，不属于生产协议，本次未迁入。它会在迁移 `ordinary-life` fixture 时单独处理。
+旧仓库中的 `dsht-life-simulation-sample-profile-v1.schema.json` 是 test-only fixture，不属于生产协议。2A 已将它迁入 [`fixtures/ordinary-life/schema/`](../fixtures/ordinary-life/schema/)，由独立来源锁和 fixture 校验管理，不进入本目录的生产集合。
 
 Schema 结构合法不等于业务兼容。模块交集、实体引用、Digest、Provider 注册和运行期应用仍需服务端语义校验。
 

@@ -2,6 +2,10 @@
 
 本目录只存放 test-only Profile、测试卡、假宿主和浏览器夹具。
 
+当前内容：
+
+- `ordinary-life/`：`ordinary-life@1.0.0` 的 test-only Schema 片段；完整 Profile Pack 和确定性回归代码待后续迁入。
+
 夹具可以从旧仓库迁入，但必须明确：
 
 - 不进入生产安装包；

@@ -12,3 +12,6 @@
 - 逐字节迁入六个生产 JSON Schema，并新增来源锁和完整性校验。
 - 新增迁移批次记录，明确正文重写、协议迁移和历史保留的边界。
 - 确认最终插件 package identity 为 `dsht-program-card`。
+- 逐字节迁入 `ordinary-life` test-only Profile Schema。
+- 迁入 5 个 Python 契约测试和 188 项测试基线，并接入独立 Python CI。
+- 新增 test-only fixture 来源锁、完整性校验和 `npm run check`。

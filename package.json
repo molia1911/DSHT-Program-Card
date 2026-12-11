@@ -10,7 +10,10 @@
   "scripts": {
     "validate:rules": "node scripts/validate-rules.mjs",
     "validate:schemas": "node scripts/validate-schemas.mjs",
-    "validate": "npm run validate:rules && npm run validate:schemas",
+    "validate:fixtures": "node scripts/validate-fixtures.mjs",
+    "validate": "npm run validate:rules && npm run validate:schemas && npm run validate:fixtures",
+    "test:python": "python3 -m unittest discover -s tests/contracts/python -p 'test_*.py'",
+    "check": "npm test && npm run test:python",
     "test": "npm run validate"
   }
 }

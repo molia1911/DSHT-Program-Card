@@ -2,7 +2,7 @@
 
 ## 当前里程碑
 
-建立独立仓库的规范、协议和验证基线。
+建立独立仓库的契约一致性和验证基线。
 
 ## 已完成
 
@@ -16,10 +16,13 @@
 - 重写 AIRP、产品职责边界和跨产品接入规范。
 - 逐字节迁入六个生产 JSON Schema，并建立来源锁和完整性校验。
 - 建立迁移批次记录，区分正文重写、协议精确迁移和历史保留。
+- 逐字节迁入 `ordinary-life` test-only Profile Schema，并建立 fixture 来源锁。
+- 迁入 5 个 Python 契约测试，共 188 项；在固定 `jsonschema==4.26.0` 环境中全部通过。
+- 新增 Python CI 任务、test-only fixture 校验和统一本地检查命令 `npm run check`。
 
 ## 当前限制
 
-- 没有从旧仓库迁入生产代码或测试夹具。
+- 没有从旧仓库迁入生产代码或完整测试夹具。
 - 没有生产 Profile、Catalog 或可用插件入口。
 - 没有产品安装包或发行版本。
 - 没有批准 License 和最终发布策略。
@@ -28,10 +31,10 @@
 
 ## 下一阶段
 
-1. 迁移 `ordinary-life@1.0.0` 确定性回归基线和对应 test-only Schema。
-2. 迁移 `journey-minimal@1.2.0` 源码与脱敏验证说明，保持其非 CI 必过定位。
-3. 分离生产包与 test-only fixture。
-4. 迁入已验证的 Node 核心模块、Python 契约测试和假宿主测试。
+1. 执行 2B：在 `packages/dsht-program-card/` 建立纯决策、解析和兼容核心。
+2. 执行 2C：迁入 Opening Session 持久化、生命周期和初始化准备。
+3. 执行 2D：迁入宿主适配与生产入口，完成插件身份替换。
+4. 执行 2E：分离 `ordinary-life` 和 `journey-minimal` test-only 资产。
 5. 在隔离 DSH 中重新执行真实卡、模型、刷新和重启回读验收。
 
 ## 禁止事项

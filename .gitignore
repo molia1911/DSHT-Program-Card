@@ -1,8 +1,10 @@
 node_modules/
+__pycache__/
+*.py[cod]
+.venv/
 .DS_Store
 *.log
 coverage/
 test-results/
 playwright-report/
-v3-program-card-plugin/test-plugin/runtime/
 browser-test-reports/

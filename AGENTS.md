@@ -7,9 +7,10 @@
 ## 项目概览
 
 - 产品目标：为 DSH-Tavern 建立可复用的程序式人物卡能力，包括开局设定、目标卡能力声明、初始化交付、运行期状态和前端投影。
-- 当前阶段：规范与协议基线；产品边界文档和六个生产 Schema 已迁入，生产代码和测试夹具尚未迁移。
+- 当前阶段：契约一致性基线；产品边界文档、六个生产 Schema、188 项 Python 契约测试和 test-only Profile Schema 已迁入，生产代码及完整测试夹具尚未迁移。
 - 默认分支：`main`。
 - 运行时：Node.js 24 或更高版本。
+- 契约测试运行时：Python 3.13，依赖固定于 `requirements-test.txt`。
 - 生产入口：尚未建立，不得描述为可安装或可发布。
 - test-only Profile：不得进入生产包，不得作为生产 Catalog 发布。
 
@@ -24,15 +25,22 @@
 
 ## 黄金命令
 
-当前只有规则、文档和 Schema 校验，不假设业务代码命令已经存在。
+当前只有规则、Schema、fixture、文档和 Python 契约测试，不假设业务代码命令已经存在。
 
 ```bash
 # 规则、Schema、链接、来源与敏感信息检查
 npm test
 
+# Python 契约测试
+npm run test:python
+
+# 完整本地检查
+npm run check
+
 # 分别运行规则和 Schema 校验
 npm run validate:rules
 npm run validate:schemas
+npm run validate:fixtures
 ```
 
 迁移产品代码后，必须根据实际脚本补充安装、单测、契约测试、浏览器测试和构建命令。无法确认的命令保留到代码落地时再填写。

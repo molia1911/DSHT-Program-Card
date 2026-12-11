@@ -1,0 +1,99 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dsht:profile:life-simulation:sample:v1",
+  "title": "DSHT Life Simulation Sample Profile Contract Fragment",
+  "description": "TEST-ONLY sample Profile-specific constraints for the existing life-simulation@1.0.0 capability-contract fixture. It validates the Profile identity and current required/optional module IDs. It intentionally does not define final SFW Core field mappings or detailed module payload fields.",
+  "$comment": "This file is a test fixture, not an approved or published Life Simulation Profile. Its module IDs are taken from the current Phase 2 Catalog/Manifest test fixture (world-state, character-state, relationship, economy). They are not a finalized one-to-one mapping of the seven SFW Core content groups. Module field schemas and initialConditions semantics remain open.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "profile",
+    "modules",
+    "initialConditions"
+  ],
+  "properties": {
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "const": "life-simulation"
+        },
+        "version": {
+          "const": "1.0.0"
+        }
+      }
+    },
+    "modules": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enabled",
+        "data"
+      ],
+      "properties": {
+        "enabled": {
+          "type": "array",
+          "minItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "enum": [
+              "world-state",
+              "character-state",
+              "relationship",
+              "economy"
+            ]
+          },
+          "allOf": [
+            {
+              "contains": {
+                "const": "world-state"
+              },
+              "minContains": 1
+            },
+            {
+              "contains": {
+                "const": "character-state"
+              },
+              "minContains": 1
+            }
+          ]
+        },
+        "data": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "world-state",
+            "character-state"
+          ],
+          "properties": {
+            "world-state": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "character-state": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "relationship": {
+              "type": "object",
+              "additionalProperties": true
+            },
+            "economy": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        }
+      }
+    },
+    "initialConditions": {
+      "type": "object",
+      "additionalProperties": true
+    }
+  }
+}

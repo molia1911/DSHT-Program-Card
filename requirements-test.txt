@@ -1,0 +1,2 @@
+# Development-only dependencies for contract and fixture tests.
+jsonschema==4.26.0
