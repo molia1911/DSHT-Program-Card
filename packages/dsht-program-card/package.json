@@ -1,0 +1,13 @@
+{
+  "name": "dsht-program-card",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Deterministic DSHT program-card contracts and runtime core",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "test": "node --test tests/*.test.mjs"
+  }
+}

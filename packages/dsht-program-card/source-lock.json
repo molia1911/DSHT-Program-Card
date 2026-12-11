@@ -1,0 +1,19 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "repository": "https://github.com/molia1911/DSHT-Program-Card-Issue",
+    "commit": "38e03270559ef3bbd0111d37c4c8f81491044b27",
+    "path": "v3-program-card-plugin/src/services"
+  },
+  "migrationMode": "verbatim",
+  "files": {
+    "src/services/adapter-capability-registry.mjs": "b67f1581af964d61c7d7c6232e75fe3baf6dc59c9e871f082931b3c0e97c616a",
+    "src/services/initialization-decision.mjs": "71f9637d8e1819b551c7c85253c74bfe2aad19b51dfa01be674df684ba5cf70a",
+    "src/services/initialization-receipt-validation.mjs": "39901dacb75e797823bddca65bf89bcb1b853c1c1a41ee16edf0c030a783aebe",
+    "src/services/opening-session-client-projection.mjs": "929fc4c4ec4efaa4ac0da9e0f94c9938596fc219f2a72926eba29b8273ed25fa",
+    "src/services/profile-compatibility-resolver.mjs": "905520e4eb5182448a6a9faeda4ad0c98fb348ff80aa48d6d24e3dda097f9939",
+    "src/services/profile-runtime-builder-registry.mjs": "d14c8adedae3dc6703d61134106b5001ed9cc3d8cccc5ac728f1ee689adef987",
+    "src/services/resolved-opening-configuration-builder.mjs": "d03a7762a75f79a6555e4148c5051cd7a898ab8b942862e6f1b67174d32179b6",
+    "src/services/resolved-opening-configuration-resolver.mjs": "9cda82dd104683f9681e462d4f64c812a1098b22b958bdc7b8e8817d5c049e16"
+  }
+}

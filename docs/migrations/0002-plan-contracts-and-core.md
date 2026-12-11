@@ -1,6 +1,6 @@
 # 0002：契约与确定性核心迁移计划
 
-- 状态：2A 已完成；2B–2E 待执行
+- 状态：2A–2B 已完成；2C–2E 待执行
 - 制定日期：2026-12-11
 - 来源仓库：`molia1911/DSHT-Program-Card-Issue`（私密）
 - 来源提交：`38e03270559ef3bbd0111d37c4c8f81491044b27`
@@ -59,6 +59,8 @@ fixtures/ordinary-life/
 - 测试中的 `test-product-two` 等值只作为通用 fixture 身份，不出现真实卡、世界书或 token。
 
 ### 2B：纯决策与解析核心
+
+状态：已完成。执行记录见 [`0002b-core-modules.md`](./0002b-core-modules.md)。
 
 建立最终插件包路径 `packages/dsht-program-card/`，但暂不迁入 DSH 入口、浏览器包或任何测试 Profile。
 

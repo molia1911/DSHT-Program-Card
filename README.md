@@ -4,8 +4,8 @@ DSHT 程序式人物卡的独立后续仓库，用于重新建立产品边界、
 
 ## 当前状态
 
-> **阶段：契约一致性基线。**
-> 规则库、当前产品边界文档、六个生产 Schema、188 项 Python 契约测试和 test-only Profile Schema 已部署并具备自动校验；生产代码与完整测试夹具尚未迁入。当前仓库不是可安装、可发布或可生产使用的插件。
+> **阶段：确定性核心基线。**
+> 规则库、当前产品边界文档、六个生产 Schema、188 项 Python 契约测试、128 项 Node 核心测试和 test-only Profile Schema 已部署并具备自动校验；插件入口、宿主适配与完整测试夹具尚未迁入。当前仓库不是可安装、可发布或可生产使用的插件。
 
 旧仓库 `molia1911/DSHT-Program-Card-Issue` 已转为私密，保持为历史来源，不再作为新开发的默认入口。审查与迁移基线为 `38e03270559ef3bbd0111d37c4c8f81491044b27`。
 
@@ -45,7 +45,7 @@ tests/            跨包测试与仓库级验证
 scripts/          仓库级校验脚本
 ```
 
-当前已包含重写后的产品边界文档、六个生产 Schema、Python 契约测试和 `ordinary-life` 的 test-only Schema 片段，不包含业务实现。
+当前已包含重写后的产品边界文档、六个生产 Schema、Python 契约测试、`ordinary-life` test-only Schema 片段，以及 `packages/dsht-program-card/` 下的纯决策与解析核心。尚无插件入口、GameMode 注册或可用 Profile。
 
 ## 验证
 
@@ -58,19 +58,20 @@ npm run check
 - `codex-rules@v1.0.0` 快照是否与 `rules.lock.json` 完全一致；
 - 六个生产 Schema 的文件集合、摘要、Draft 标识、`$id` 和本地 `$ref` 是否合法；
 - test-only Schema 的文件集合和摘要是否与独立来源锁一致；
+- 生产核心源码是否与来源锁一致，且没有引用 fixtures、test-plugin 或旧身份；
 - Markdown 相对链接是否有效；
 - 项目文本中是否出现常见密钥模式；
 - 根规则是否保留关键边界；
-- 188 项 Python 契约测试是否全部通过。
+- 188 项 Python 契约测试和 128 项 Node 核心测试是否全部通过。
 
 仅运行 Node 侧的仓库校验可执行 `npm test`；Python 测试单独执行 `npm run test:python`。
 
 ## 下一步
 
-1. 完成 2B：迁入纯决策、解析和兼容核心。
-2. 完成 2C：迁入 Opening Session 持久化与生命周期。
-3. 完成 2D：迁入宿主适配与生产入口，并替换最终插件身份。
-4. 完成 2E：分离 `ordinary-life` 与 `journey-minimal` test-only 资产。
-5. 在隔离 DSH 中重新执行真实卡、模型、刷新和重启回读验收。
+1. 完成 2C：迁入 Opening Session 持久化与生命周期。
+2. 完成 2D：迁入宿主适配与生产入口，并替换最终插件身份。
+3. 完成 2E：分离 `ordinary-life` 与 `journey-minimal` test-only 资产。
+4. 在隔离 DSH 中重新执行真实卡、模型、刷新和重启回读验收。
+5. 重新评估首个可发布里程碑。
 
 完整迁移计划见 [`docs/migrations/0002-plan-contracts-and-core.md`](./docs/migrations/0002-plan-contracts-and-core.md)。

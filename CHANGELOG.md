@@ -15,3 +15,6 @@
 - 逐字节迁入 `ordinary-life` test-only Profile Schema。
 - 迁入 5 个 Python 契约测试和 188 项测试基线，并接入独立 Python CI。
 - 新增 test-only fixture 来源锁、完整性校验和 `npm run check`。
+- 建立最终包 `packages/dsht-program-card/`，使用 package identity `dsht-program-card`。
+- 逐字节迁入 8 个纯决策、解析和兼容核心模块，并新增源码摘要锁。
+- 迁入 128 项 Node 核心测试，并新增生产包边界 CI。
