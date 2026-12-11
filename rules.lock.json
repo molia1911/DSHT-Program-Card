@@ -1,0 +1,22 @@
+{
+  "schemaVersion": 1,
+  "source": {
+    "repository": "https://github.com/molia1911/codex-rules",
+    "tag": "v1.0.0",
+    "commit": "ea8adecfbb532f4366a3de524b77f480c13b3ea0"
+  },
+  "snapshot": "docs/codex-rules/v1.0.0",
+  "deployedAt": "2026-12-11",
+  "files": {
+    ".github/PULL_REQUEST_TEMPLATE.md": "69bae11d22ffafe596ca363fd96569ad877fbc75bbadf1a8ba63e2d6551b230a",
+    "AGENTS.md": "ee53cfbcc394adecb5a9468b4ba54b2432ff120827b1a4da1b9035861d4b7dac",
+    "CHANGELOG.md": "24ac5268f101a453716e803c4498193f306c7d08a99942ba19a18eb948e2ebbf",
+    "README.md": "b6c226041a8c68bff812d15bc5bbc1d98e90362a347b574b62083cf0c0fd6b81",
+    "global/AGENTS.md": "67b8252c1b108a9bb0261e1905478bb334fb9a8e34386cf13d95bb1cd44fba27",
+    "prompts/adopt-existing-repo.md": "c48c5b6122c8caede10e4b1c770ead4f23e7f2be16447ca26a110bccba6a78e7",
+    "prompts/new-project.md": "8a693f557b09cc7ffb8323bf722f32895cc51aacc7eeb5d70cf6bf80c6ad1a82",
+    "templates/backend-AGENTS.md": "80c8577a8491b996869df9c0e2619148528e5f21d7c68f2186baf3415328d8c7",
+    "templates/frontend-AGENTS.md": "f4ba7e5f18c16d513fb7e9c3437abf9cc3b24156b60c091922b5ffcd60a598ec",
+    "templates/project-AGENTS.md": "30246b5740a35af230ab5fae7c2cee76cd25fbb3f5a65209875c86bd6203f7de"
+  }
+}

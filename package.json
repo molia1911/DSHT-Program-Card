@@ -1,0 +1,14 @@
+{
+  "name": "dsht-program-card-workspace",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "DSHT program-card workspace with versioned Codex rule deployment",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "validate": "node scripts/validate-rules.mjs",
+    "test": "npm run validate"
+  }
+}
