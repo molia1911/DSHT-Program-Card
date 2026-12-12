@@ -151,12 +151,9 @@ export async function buildOpeningSessionBrowserClient({
 
 export async function buildDeclarativeOpeningBrowserClient({
   moduleId,
-  gameModeName = "opening",
   packageRoot = PACKAGE_ROOT,
   openingSetupEnabled = false,
-  includeCardManagement = true,
 } = {}) {
-  validateIdentifier(gameModeName, "gameModeName");
   if (typeof openingSetupEnabled !== "boolean") {
     throw new TypeError("openingSetupEnabled must be a boolean");
   }
@@ -164,54 +161,13 @@ export async function buildDeclarativeOpeningBrowserClient({
   const browserModuleId = moduleId ?? packageJson.name;
   validateIdentifier(browserModuleId, "moduleId");
 
-  const [
-    cardLinks,
-    cardManager,
-    jsonValue,
-    fieldEngine,
-    gate,
-    contract,
-    controller,
-    view,
-    client,
-  ] = await Promise.all([
-    includeCardManagement
-      ? readFile(new URL("src/services/opening-setup-card-links.mjs", packageRoot), "utf8")
-      : Promise.resolve(""),
-    includeCardManagement
-      ? readFile(new URL("src/client/opening-setup-gate-view.mjs", packageRoot), "utf8")
-      : Promise.resolve(""),
-    readFile(new URL("src/opening/json-value.mjs", packageRoot), "utf8"),
-    readFile(new URL("src/opening/field-engine.mjs", packageRoot), "utf8"),
-    readFile(new URL("src/opening/gate.mjs", packageRoot), "utf8"),
-    readFile(new URL("src/contracts/opening-workspace-host-methods.mjs", packageRoot), "utf8"),
-    readFile(new URL("src/client/opening-workspace-controller.mjs", packageRoot), "utf8"),
-    readFile(new URL("src/client/opening-workspace-view.mjs", packageRoot), "utf8"),
-    readFile(new URL("src/client/opening-workspace-client.mjs", packageRoot), "utf8"),
+  const [gateView, flowView] = await Promise.all([
+    readFile(new URL("src/client/opening-setup-gate-view.mjs", packageRoot), "utf8"),
+    readFile(new URL("src/client/opening-flow-view.mjs", packageRoot), "utf8"),
   ]);
-
   const sources = [
-    includeCardManagement ? removeLocalImports(cardLinks, []) : "",
-    includeCardManagement ? removeLocalImports(cardManager, []) : "",
-    removeLocalImports(jsonValue, []),
-    removeLocalImports(fieldEngine, [
-      /^import\s*\{[^}]*\}\s*from\s+["']\.\/json-value\.mjs["'];?\s*\n/m,
-    ]),
-    removeLocalImports(gate, []),
-    removeLocalImports(contract, []),
-    removeLocalImports(controller, [
-      /^import\s*\{[^}]*\}\s*from\s+["']\.\.\/contracts\/opening-workspace-host-methods\.mjs["'];?\s*\n/m,
-      /^import\s*\{[^}]*\}\s*from\s+["']\.\.\/opening\/json-value\.mjs["'];?\s*\n/m,
-    ]),
-    removeLocalImports(view, [
-      /^import\s*\{[^}]*\}\s*from\s+["']\.\/opening-workspace-controller\.mjs["'];?\s*\n/m,
-      /^import\s*\{[^}]*\}\s*from\s+["']\.\.\/opening\/field-engine\.mjs["'];?\s*\n/m,
-    ]),
-    includeCardManagement
-      ? ""
-      : removeLocalImports(client, [
-          /^import\s*\{[^}]*\}\s*from\s+["']\.\.\/opening\/gate\.mjs["'];?\s*\n/m,
-        ]),
+    removeLocalImports(gateView, []),
+    removeLocalImports(flowView, []),
   ];
 
   const source = [
@@ -233,20 +189,19 @@ export async function buildDeclarativeOpeningBrowserClient({
     "          throw new TypeError('openingSetupEnabled must be a boolean');",
     "        }",
     "        try {",
-    "          return " + (includeCardManagement
-      ? "registerOpeningSetupGateClient({"
-      : "registerOpeningWorkspaceClient({"),
+    "          return registerOpeningSetupGateClient({",
     "            tavernUi: ctx.tavernUi,",
     "            React,",
     "            pluginName: " + JSON.stringify(packageJson.name) + ",",
     "            defaultEnabled: " + JSON.stringify(openingSetupEnabled) + ",",
-    ...(includeCardManagement ? [
-      "            currentGameWatchIntervalMs: 50,",
-    ] : []),
-    "            registerGameModeView: () => registerOpeningWorkspaceView({",
+    "            currentGameWatchIntervalMs: 50,",
+    "            openGameplayView: ({ gameId, onClose, onDecisionChange }) => registerOpeningFlowOverlay({",
     "              tavernUi: ctx.tavernUi,",
     "              React,",
-    "              gameModeName: " + JSON.stringify(gameModeName) + ",",
+    "              pluginName: " + JSON.stringify(packageJson.name) + ",",
+    "              gameId,",
+    "              onClose,",
+    "              onDecisionChange,",
     "            }),",
     "          });",
     "        } catch (error) {",

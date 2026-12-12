@@ -3,12 +3,51 @@ import {
   createOpeningSetupCardReader,
   normalizeOpeningSetupCardLinks,
 } from "./opening-setup-card-links.mjs";
+import {
+  OPENING_DECISION_MODES,
+  OPENING_DECISION_SCHEMA_VERSION,
+  createOpeningSessionRepository,
+} from "../storage/opening-session-repository.mjs";
+import { createOpeningAnalysisService } from "./opening-analysis.mjs";
+import {
+  buildSceneDraftRecord,
+  sceneDraftSourceDigest,
+  sceneDraftStaleReason,
+} from "./opening-scene-draft.mjs";
+import {
+  buildOpeningDraftRecord,
+  openingDraftStaleReason,
+} from "./opening-draft.mjs";
+import {
+  OPENING_AI_CANDIDATE_LIMIT,
+  OPENING_AI_CANDIDATES_PER_SLOT_LIMIT,
+  OPENING_AI_INPUT_LIMIT,
+  OPENING_AI_OUTPUT_LIMIT,
+  OPENING_AI_PROMPT_VERSION,
+  OPENING_AI_SLOT_LIMIT,
+  OPENING_AI_SYSTEM_PROMPT,
+  buildOpeningAiCandidateSet,
+  buildOpeningAiRequest,
+  openingAiCandidateSetStaleReason,
+  updateOpeningAiCandidateStatus,
+} from "./opening-ai-candidates.mjs";
+import {
+  buildFrozenOpening,
+  buildOpeningReview,
+  frozenOpeningStaleReason,
+} from "./opening-review.mjs";
+import {
+  createOpeningEngineAdapterRegistry,
+  handoffFrozenOpening,
+  openingHandoffStaleReason,
+} from "./opening-engine-handoff.mjs";
 
 const HANDLER_NAME = /^[a-z0-9][a-z0-9._:/-]{0,95}$/;
 const SETTING_KEY = "openingSetupEnabled";
 const SETTING_VERSION_KEY = "openingSetupVersion";
 const CARD_LINKS_KEY = "openingSetupCardLinks";
 const SETTING_VERSION = 2;
+const AI_MEMBER_NAME = "opening-field-advisor";
 
 function gateError(code, message, cause) {
   const error = new Error(message || code, cause === undefined ? undefined : { cause });
@@ -47,6 +86,9 @@ export function createOpeningSetupGate({
   pluginName,
   defaultEnabled = false,
   cardDeclarationSchemaVersion = 1,
+  sandboxModeAvailable = false,
+  engineAdapterRegistry = null,
+  engineAdapters = [],
   startFeature,
   logger = console,
 } = {}) {
@@ -62,7 +104,22 @@ export function createOpeningSetupGate({
       "Opening setup gate cardDeclarationSchemaVersion must be a positive integer",
     );
   }
+  if (typeof sandboxModeAvailable !== "boolean") {
+    throw new TypeError("Opening setup gate sandboxModeAvailable must be a boolean");
+  }
   const handlerName = openingSetupSettingsHandlerName(pluginName);
+  if (engineAdapterRegistry !== null
+    && (!engineAdapterRegistry
+      || typeof engineAdapterRegistry.resolveAdapter !== "function")) {
+    throw new TypeError(
+      "Opening setup gate engineAdapterRegistry must expose resolveAdapter",
+    );
+  }
+  if (!Array.isArray(engineAdapters)) {
+    throw new TypeError("Opening setup gate engineAdapters must be an array");
+  }
+  const importedEngineAdapterRegistry = engineAdapterRegistry
+    ?? createOpeningEngineAdapterRegistry({ adapters: engineAdapters });
 
   return Object.freeze({
     async apply(ctx) {
@@ -93,6 +150,13 @@ export function createOpeningSetupGate({
       let linkedCards = [];
       let cardReader = null;
       let cardReaderError = null;
+      let decisionRepository = null;
+      let decisionRepositoryError = null;
+      let analysisService = null;
+      let analysisServiceError = null;
+      const activeAiRequests = new Map();
+      let aiMemberDispose = null;
+      let aiMemberRegistered = false;
       let serial = Promise.resolve();
 
       try {
@@ -102,6 +166,16 @@ export function createOpeningSetupGate({
         });
       } catch (error) {
         cardReaderError = error;
+      }
+      try {
+        decisionRepository = createOpeningSessionRepository({ tavern });
+      } catch (error) {
+        decisionRepositoryError = error;
+      }
+      try {
+        analysisService = createOpeningAnalysisService({ tavern });
+      } catch (error) {
+        analysisServiceError = error;
       }
 
       async function snapshot() {
@@ -129,6 +203,38 @@ export function createOpeningSetupGate({
         const dispose = featureDispose;
         featureDispose = null;
         dispose();
+      }
+
+      function ensureAiMember() {
+        if (aiMemberRegistered) return true;
+        if (typeof tavern.member !== "function") return false;
+        const dispose = tavern.member({
+          name: AI_MEMBER_NAME,
+          title: "开局字段补全",
+          system: OPENING_AI_SYSTEM_PROMPT,
+        });
+        if (typeof dispose !== "function") {
+          throw gateError(
+            "OPENING_AI_MEMBER_DISPOSE_MISSING",
+            "The Tavern host did not return a disposer for the AI member",
+          );
+        }
+        aiMemberDispose = dispose;
+        aiMemberRegistered = true;
+        return true;
+      }
+
+      function aiLimits() {
+        return {
+          inputChars: OPENING_AI_INPUT_LIMIT,
+          outputChars: OPENING_AI_OUTPUT_LIMIT,
+          slots: OPENING_AI_SLOT_LIMIT,
+          candidates: OPENING_AI_CANDIDATE_LIMIT,
+          candidatesPerSlot: OPENING_AI_CANDIDATES_PER_SLOT_LIMIT,
+          promptVersion: OPENING_AI_PROMPT_VERSION,
+          concurrency: 1,
+          automaticRetry: false,
+        };
       }
 
       function isCardLinked(cardId) {
@@ -222,6 +328,7 @@ export function createOpeningSetupGate({
           const dispose = await startFeature({
             linkedCards: normalizeOpeningSetupCardLinks(linkedCards),
             isCardLinked,
+            repository: decisionRepository,
           });
           if (typeof dispose !== "function") {
             throw gateError(
@@ -318,13 +425,10 @@ export function createOpeningSetupGate({
               "The selected card is not present in the DSH card library",
             );
           }
-          if (![
-            OPENING_SETUP_CARD_STATES.UNLINKED,
-            OPENING_SETUP_CARD_STATES.CHANGED,
-          ].includes(card.openingSetupState)) {
+          if (card.available === false) {
             throw gateError(
               card.error?.code || "OPENING_SETUP_CARD_UNSUPPORTED",
-              card.error?.message || "The selected card does not declare program-driven-card support",
+              card.error?.message || "The selected card cannot be read from the DSH card library",
             );
           }
           const nextLinks = [
@@ -405,6 +509,7 @@ export function createOpeningSetupGate({
             cardId: null,
             linked: false,
             openingSetupState: OPENING_SETUP_CARD_STATES.MISSING,
+            supported: false,
           };
         }
         if (typeof cardId !== "string" || !cardId.trim()) {
@@ -421,6 +526,7 @@ export function createOpeningSetupGate({
             cardId: cardId.trim(),
             linked: false,
             openingSetupState: OPENING_SETUP_CARD_STATES.MISSING,
+            supported: false,
           };
         }
         return {
@@ -429,7 +535,966 @@ export function createOpeningSetupGate({
           linked: card.linked === true
             && card.openingSetupState === OPENING_SETUP_CARD_STATES.READY,
           openingSetupState: card.openingSetupState,
+          supported: card.supported === true,
         };
+      }
+
+      function requireDecisionRepository() {
+        if (decisionRepository) return decisionRepository;
+        throw decisionRepositoryError || gateError(
+          "OPENING_SETUP_GAME_DATA_UNAVAILABLE",
+          "This Tavern version cannot persist an opening decision for the current game",
+        );
+      }
+
+      function requireAnalysisService() {
+        if (analysisService) return analysisService;
+        throw analysisServiceError || gateError(
+          "OPENING_ANALYSIS_UNAVAILABLE",
+          "This Tavern version cannot analyze the current card for an opening",
+        );
+      }
+
+      async function analyzeOpening(args) {
+        if (typeof args.gameId !== "string" || !args.gameId.trim()) {
+          throw gateError(
+            "OPENING_SETUP_GAME_ID_INVALID",
+            "Opening analysis requires a non-empty gameId",
+          );
+        }
+        const current = await currentCard({ gameId: args.gameId });
+        if (current.linked !== true
+          || current.openingSetupState !== OPENING_SETUP_CARD_STATES.READY) {
+          throw gateError(
+            "OPENING_SETUP_CARD_NOT_READY",
+            "A linked and readable card is required before analyzing an opening",
+          );
+        }
+        const selectedSourceIds = args.selectedSourceIds;
+        if (selectedSourceIds !== undefined
+          && (!Array.isArray(selectedSourceIds)
+            || selectedSourceIds.length > 6
+            || selectedSourceIds.some(sourceId =>
+              typeof sourceId !== "string" || !sourceId.trim()))) {
+          throw gateError(
+            "OPENING_ANALYSIS_SOURCE_INVALID",
+            "selectedSourceIds must contain at most six non-empty source identifiers",
+          );
+        }
+        return requireAnalysisService().analyzeOpening({
+          gameId: args.gameId.trim(),
+          ...(selectedSourceIds === undefined
+            ? {}
+            : { selectedSourceIds }),
+        });
+      }
+
+      async function requireSceneOpening(args) {
+        const gameId = typeof args.gameId === "string" ? args.gameId.trim() : "";
+        if (!gameId) {
+          throw gateError(
+            "OPENING_SETUP_GAME_ID_INVALID",
+            "Scene draft operations require a non-empty gameId",
+          );
+        }
+        const current = await currentCard({ gameId });
+        if (current.linked !== true
+          || current.openingSetupState !== OPENING_SETUP_CARD_STATES.READY
+          || !current.cardId) {
+          throw gateError(
+            "OPENING_SETUP_CARD_NOT_READY",
+            "A linked and readable card is required for a scene draft",
+          );
+        }
+        const decision = await requireDecisionRepository().readOpeningDecision({ gameId });
+        if (decision === null
+          || decision.mode !== OPENING_DECISION_MODES.SCENE
+          || decision.cardId !== current.cardId) {
+          throw gateError(
+            "OPENING_SETUP_SCENE_DECISION_REQUIRED",
+            "This game has no active scene opening decision",
+          );
+        }
+        return { gameId, current, decision };
+      }
+
+      async function sceneDraftContext({ gameId, analysis, draft }) {
+        return {
+          schemaVersion: 1,
+          gameId,
+          analysisId: analysis.analysisId,
+          sourceDigest: sceneDraftSourceDigest(analysis),
+          card: analysis.card,
+          draft,
+          staleReason: draft ? sceneDraftStaleReason(draft, analysis) : null,
+          selectedSources: analysis.sourceScope.selectedSources.map(source => ({
+            sourceId: source.sourceId,
+            kind: source.kind,
+            name: source.name,
+            entryCount: source.entryCount,
+          })),
+          slotCandidates: analysis.slotCandidates,
+          capabilityHypothesis: analysis.capabilityHypothesis,
+        };
+      }
+
+      async function readSceneDraft(args) {
+        const { gameId, current, decision } = await requireSceneOpening(args);
+        if (typeof args.analysisId !== "string" || !args.analysisId.trim()) {
+          throw gateError(
+            "OPENING_ANALYSIS_ID_REQUIRED",
+            "Reading a scene draft requires the current analysisId",
+          );
+        }
+        const analysis = await analyzeOpening({
+          gameId,
+          ...(args.selectedSourceIds === undefined
+            ? {}
+            : { selectedSourceIds: args.selectedSourceIds }),
+        });
+        if (analysis.analysisId !== args.analysisId.trim()) {
+          throw gateError(
+            "OPENING_SETUP_SCENE_DRAFT_STALE",
+            "人物卡或资料范围已变化；请回到资料检测页重新确认后再继续。",
+          );
+        }
+        if (analysis.card.cardId !== current.cardId
+          || analysis.card.revision !== decision.cardRevision) {
+          throw gateError(
+            "OPENING_SETUP_SCENE_DRAFT_STALE",
+            "The card changed after this scene opening was selected",
+          );
+        }
+        const draft = await requireDecisionRepository().readSceneDraft({ gameId });
+        return sceneDraftContext({ gameId, analysis, draft });
+      }
+
+      async function saveSceneDraft(args) {
+        const { gameId, current, decision } = await requireSceneOpening(args);
+        if (typeof args.analysisId !== "string" || !args.analysisId.trim()) {
+          throw gateError(
+            "OPENING_ANALYSIS_ID_REQUIRED",
+            "Saving a scene draft requires the current analysisId",
+          );
+        }
+        if (args.expectedRevision !== null
+          && (!Number.isSafeInteger(args.expectedRevision)
+            || args.expectedRevision < 1)) {
+          throw gateError(
+            "SCENE_DRAFT_REVISION_INVALID",
+            "expectedRevision must be null or a positive integer",
+          );
+        }
+        const analysis = await analyzeOpening({
+          gameId,
+          ...(args.selectedSourceIds === undefined
+            ? {}
+            : { selectedSourceIds: args.selectedSourceIds }),
+        });
+        if (analysis.analysisId !== args.analysisId.trim()) {
+          throw gateError(
+            "OPENING_SETUP_SCENE_DRAFT_STALE",
+            "人物卡或资料范围已变化；请回到资料检测页重新确认后再保存。",
+          );
+        }
+        if (analysis.card.cardId !== current.cardId
+          || analysis.card.revision !== decision.cardRevision) {
+          throw gateError(
+            "OPENING_SETUP_SCENE_DRAFT_STALE",
+            "The card changed after this scene opening was selected",
+          );
+        }
+        const repository = requireDecisionRepository();
+        const existing = await repository.readSceneDraft({ gameId });
+        const draft = buildSceneDraftRecord({
+          gameId,
+          cardId: current.cardId,
+          existing,
+          analysis,
+          values: args.values,
+        });
+        const saved = await repository.saveSceneDraft({
+          gameId,
+          draft,
+          expectedRevision: args.expectedRevision,
+        });
+        return sceneDraftContext({ gameId, analysis, draft: saved });
+      }
+
+      function requireCompleteSceneDraft(sceneDraft) {
+        if (sceneDraft === null) {
+          throw gateError(
+            "OPENING_SETUP_SCENE_DRAFT_REQUIRED",
+            "请先保存场景起始包，再编排开场白。",
+          );
+        }
+        const values = sceneDraft.values;
+        if (!values.protagonist.displayName.trim()
+          || !values.scene.location.trim()
+          || !values.scene.situation.trim()) {
+          throw gateError(
+            "OPENING_SETUP_SCENE_DRAFT_INCOMPLETE",
+            "请先补全起始包中的玩家称呼、开场地点和开局情境。",
+          );
+        }
+        return sceneDraft;
+      }
+
+      async function openingDraftContext({
+        gameId,
+        analysis,
+        sceneDraft,
+        draft,
+      }) {
+        return {
+          schemaVersion: 1,
+          gameId,
+          analysisId: analysis.analysisId,
+          sourceDigest: sceneDraftSourceDigest(analysis),
+          card: analysis.card,
+          sceneDraft: {
+            draftId: sceneDraft.draftId,
+            revision: sceneDraft.revision,
+            values: sceneDraft.values,
+          },
+          openings: analysis.openings,
+          draft,
+          staleReason: draft
+            ? openingDraftStaleReason(draft, analysis, sceneDraft)
+            : null,
+        };
+      }
+
+      async function readOpeningDraft(args) {
+        const { gameId, current, decision } = await requireSceneOpening(args);
+        if (typeof args.analysisId !== "string" || !args.analysisId.trim()) {
+          throw gateError(
+            "OPENING_ANALYSIS_ID_REQUIRED",
+            "Reading an opening draft requires the current analysisId",
+          );
+        }
+        const analysis = await analyzeOpening({
+          gameId,
+          ...(args.selectedSourceIds === undefined
+            ? {}
+            : { selectedSourceIds: args.selectedSourceIds }),
+        });
+        if (analysis.analysisId !== args.analysisId.trim()) {
+          throw gateError(
+            "OPENING_SETUP_OPENING_DRAFT_STALE",
+            "人物卡或资料范围已变化；请回到资料检测页重新确认后再继续。",
+          );
+        }
+        if (analysis.card.cardId !== current.cardId
+          || analysis.card.revision !== decision.cardRevision) {
+          throw gateError(
+            "OPENING_SETUP_OPENING_DRAFT_STALE",
+            "The card changed after this scene opening was selected",
+          );
+        }
+        const repository = requireDecisionRepository();
+        const sceneDraft = requireCompleteSceneDraft(
+          await repository.readSceneDraft({ gameId }),
+        );
+        const draft = await repository.readOpeningDraft({ gameId });
+        return openingDraftContext({
+          gameId,
+          analysis,
+          sceneDraft,
+          draft,
+        });
+      }
+
+      async function saveOpeningDraft(args) {
+        const { gameId, current, decision } = await requireSceneOpening(args);
+        if (typeof args.analysisId !== "string" || !args.analysisId.trim()) {
+          throw gateError(
+            "OPENING_ANALYSIS_ID_REQUIRED",
+            "Saving an opening draft requires the current analysisId",
+          );
+        }
+        if (args.expectedRevision !== null
+          && (!Number.isSafeInteger(args.expectedRevision)
+            || args.expectedRevision < 1)) {
+          throw gateError(
+            "OPENING_DRAFT_REVISION_INVALID",
+            "expectedRevision must be null or a positive integer",
+          );
+        }
+        const analysis = await analyzeOpening({
+          gameId,
+          ...(args.selectedSourceIds === undefined
+            ? {}
+            : { selectedSourceIds: args.selectedSourceIds }),
+        });
+        if (analysis.analysisId !== args.analysisId.trim()) {
+          throw gateError(
+            "OPENING_SETUP_OPENING_DRAFT_STALE",
+            "人物卡或资料范围已变化；请回到资料检测页重新确认后再保存。",
+          );
+        }
+        if (analysis.card.cardId !== current.cardId
+          || analysis.card.revision !== decision.cardRevision) {
+          throw gateError(
+            "OPENING_SETUP_OPENING_DRAFT_STALE",
+            "The card changed after this scene opening was selected",
+          );
+        }
+        const repository = requireDecisionRepository();
+        const sceneDraft = requireCompleteSceneDraft(
+          await repository.readSceneDraft({ gameId }),
+        );
+        const existing = await repository.readOpeningDraft({ gameId });
+        const draft = buildOpeningDraftRecord({
+          gameId,
+          cardId: current.cardId,
+          existing,
+          analysis,
+          sceneDraft,
+          values: args.values,
+        });
+        const saved = await repository.saveOpeningDraft({
+          gameId,
+          draft,
+          expectedRevision: args.expectedRevision,
+        });
+        return openingDraftContext({
+          gameId,
+          analysis,
+          sceneDraft,
+          draft: saved,
+        });
+      }
+
+      function aiCandidateContext({
+        gameId,
+        analysis,
+        sceneDraft,
+        candidateSet,
+        cached = false,
+        noResidualReason = null,
+      }) {
+        return {
+          schemaVersion: 1,
+          gameId,
+          analysisId: analysis.analysisId,
+          sourceDigest: sceneDraftSourceDigest(analysis),
+          card: analysis.card,
+          sceneDraftRevision: sceneDraft?.revision ?? null,
+          candidateSet,
+          staleReason: openingAiCandidateSetStaleReason(candidateSet, {
+            analysis,
+            sceneDraft,
+          }),
+          cached,
+          noResidualReason,
+          limits: aiLimits(),
+        };
+      }
+
+      async function requireAiAnalysis(args) {
+        if (typeof args.gameId !== "string" || !args.gameId.trim()) {
+          throw gateError(
+            "OPENING_SETUP_GAME_ID_INVALID",
+            "AI residual candidates require a non-empty gameId",
+          );
+        }
+        if (typeof args.analysisId !== "string" || !args.analysisId.trim()) {
+          throw gateError(
+            "OPENING_ANALYSIS_ID_REQUIRED",
+            "AI residual candidates require the current analysisId",
+          );
+        }
+        const analysis = await analyzeOpening({
+          gameId: args.gameId.trim(),
+          ...(args.selectedSourceIds === undefined
+            ? {}
+            : { selectedSourceIds: args.selectedSourceIds }),
+        });
+        if (analysis.analysisId !== args.analysisId.trim()) {
+          throw gateError(
+            "OPENING_AI_ANALYSIS_STALE",
+            "人物卡或资料范围已变化；请重新检测后再请求 AI 候选。",
+          );
+        }
+        const repository = requireDecisionRepository();
+        const sceneDraft = await repository.readSceneDraft({
+          gameId: args.gameId.trim(),
+        });
+        return { gameId: args.gameId.trim(), analysis, sceneDraft, repository };
+      }
+
+      async function readResidualCandidates(args) {
+        const { gameId, analysis, sceneDraft, repository } =
+          await requireAiAnalysis(args);
+        return aiCandidateContext({
+          gameId,
+          analysis,
+          sceneDraft,
+          candidateSet: await repository.readAiCandidateSet({ gameId }),
+        });
+      }
+
+      async function generateResidualCandidates(args) {
+        const { gameId, analysis, sceneDraft, repository } =
+          await requireAiAnalysis(args);
+        const request = buildOpeningAiRequest({ analysis, sceneDraft });
+        if (request.neededSlotIds.length === 0) {
+          return aiCandidateContext({
+            gameId,
+            analysis,
+            sceneDraft,
+            candidateSet: null,
+            noResidualReason: "NO_RESIDUAL_FIELDS",
+          });
+        }
+        const existing = await repository.readAiCandidateSet({ gameId });
+        if (existing
+          && existing.inputDigest === request.inputDigest
+          && existing.promptVersion === request.promptVersion
+          && existing.analysisId === analysis.analysisId
+          && existing.sceneDraftRevision === (sceneDraft?.revision ?? null)
+          && openingAiCandidateSetStaleReason(existing, {
+            analysis,
+            sceneDraft,
+          }) === null) {
+          return aiCandidateContext({
+            gameId,
+            analysis,
+            sceneDraft,
+            candidateSet: existing,
+            cached: true,
+          });
+        }
+        if (activeAiRequests.has(gameId)) {
+          throw gateError(
+            "OPENING_AI_BUSY",
+            "同一局已有 AI 残差请求正在进行；请等待完成或先中止。",
+          );
+        }
+        if (typeof tavern.runTask !== "function") {
+          throw gateError(
+            "OPENING_AI_AGENT_UNAVAILABLE",
+            "当前酒馆版本没有向插件公开运行中模型的后台任务接口。",
+          );
+        }
+        const memberAvailable = ensureAiMember();
+        const controller = new AbortController();
+        const token = Object.freeze({
+          requestId: request.requestId,
+          controller,
+        });
+        activeAiRequests.set(gameId, token);
+        try {
+          const response = await tavern.runTask({
+            gameId,
+            prompt: request.prompt,
+            taskName: "opening-residual-fields",
+            title: "补全开局字段",
+            signal: controller.signal,
+            ...(memberAvailable
+              ? { member: AI_MEMBER_NAME }
+              : { system: OPENING_AI_SYSTEM_PROMPT }),
+          });
+          if (activeAiRequests.get(gameId) !== token
+            || controller.signal.aborted) {
+            throw gateError(
+              "OPENING_AI_CANCELLED",
+              "AI 残差候选请求已取消，迟到结果不会写入。",
+            );
+          }
+          const text = typeof response === "string"
+            ? response.trim()
+            : typeof response?.text === "string"
+              ? response.text.trim()
+              : "";
+          const builtCandidateSet = buildOpeningAiCandidateSet({
+            request,
+            responseText: text,
+          });
+          const candidateRevision = (existing?.revision ?? 0) + 1;
+          const candidateSet = builtCandidateSet.revision === candidateRevision
+            ? builtCandidateSet
+            : {
+                ...builtCandidateSet,
+                revision: candidateRevision,
+              };
+          const saved = await repository.saveAiCandidateSet({
+            gameId,
+            candidateSet,
+            expectedRevision: existing?.revision ?? null,
+          });
+          return aiCandidateContext({
+            gameId,
+            analysis,
+            sceneDraft,
+            candidateSet: saved,
+          });
+        } finally {
+          if (activeAiRequests.get(gameId) === token) {
+            activeAiRequests.delete(gameId);
+          }
+        }
+      }
+
+      async function cancelResidualCandidates(args) {
+        const gameId = typeof args.gameId === "string" ? args.gameId.trim() : "";
+        if (!gameId) {
+          throw gateError(
+            "OPENING_SETUP_GAME_ID_INVALID",
+            "Cancelling AI residual candidates requires a non-empty gameId",
+          );
+        }
+        const active = activeAiRequests.get(gameId);
+        if (!active) return { cancelled: false };
+        activeAiRequests.delete(gameId);
+        active.controller.abort(
+          gateError("OPENING_AI_CANCELLED", "玩家取消了 AI 残差候选请求"),
+        );
+        return { cancelled: true, requestId: active.requestId };
+      }
+
+      async function updateResidualCandidate(args) {
+        const { gameId, analysis, sceneDraft, repository } =
+          await requireAiAnalysis(args);
+        if (typeof args.candidateId !== "string" || !args.candidateId.trim()) {
+          throw gateError(
+            "OPENING_AI_CANDIDATE_NOT_FOUND",
+            "Updating an AI candidate requires a candidateId",
+          );
+        }
+        const existing = await repository.readAiCandidateSet({ gameId });
+        if (!existing) {
+          throw gateError(
+            "OPENING_AI_CANDIDATE_SET_REQUIRED",
+            "No AI candidate set is available",
+          );
+        }
+        const staleReason = openingAiCandidateSetStaleReason(existing, {
+          analysis,
+          sceneDraft,
+        });
+        if (staleReason) {
+          throw gateError("OPENING_AI_CANDIDATES_STALE", staleReason);
+        }
+        const candidateSet = updateOpeningAiCandidateStatus({
+          candidateSet: existing,
+          candidateId: args.candidateId.trim(),
+          status: args.status,
+        });
+        const saved = await repository.saveAiCandidateSet({
+          gameId,
+          candidateSet,
+          expectedRevision: existing.revision,
+        });
+        return aiCandidateContext({
+          gameId,
+          analysis,
+          sceneDraft,
+          candidateSet: saved,
+        });
+      }
+
+      async function loadOpeningReviewContext(args) {
+        const { gameId, current, decision } = await requireSceneOpening(args);
+        if (typeof args.analysisId !== "string" || !args.analysisId.trim()) {
+          throw gateError(
+            "OPENING_ANALYSIS_ID_REQUIRED",
+            "Opening review requires the current analysisId",
+          );
+        }
+        const analysis = await analyzeOpening({
+          gameId,
+          ...(args.selectedSourceIds === undefined
+            ? {}
+            : { selectedSourceIds: args.selectedSourceIds }),
+        });
+        if (analysis.analysisId !== args.analysisId.trim()) {
+          throw gateError(
+            "OPENING_REVIEW_STALE",
+            "人物卡或资料范围已变化；请回到资料检测页重新确认。",
+          );
+        }
+        if (analysis.card.cardId !== current.cardId
+          || analysis.card.revision !== decision.cardRevision) {
+          throw gateError(
+            "OPENING_REVIEW_STALE",
+            "The card changed after this scene opening was selected",
+          );
+        }
+        const repository = requireDecisionRepository();
+        const [sceneDraft, openingDraft, aiCandidateSet, frozenOpening, openingHandoff] =
+          await Promise.all([
+            repository.readSceneDraft({ gameId }),
+            repository.readOpeningDraft({ gameId }),
+            repository.readAiCandidateSet({ gameId }),
+            repository.readFrozenOpening({ gameId }),
+            repository.readOpeningHandoff({ gameId }),
+          ]);
+        const aiStaleReason = openingAiCandidateSetStaleReason(aiCandidateSet, {
+          analysis,
+          sceneDraft,
+        });
+        const review = buildOpeningReview({
+          analysis,
+          sceneDraft,
+          openingDraft,
+          aiCandidateSet,
+        });
+        return {
+          gameId,
+          analysis,
+          sceneDraft,
+          openingDraft,
+          aiCandidateSet,
+          aiStaleReason,
+          frozenOpening,
+          frozenStaleReason: frozenOpeningStaleReason(frozenOpening, {
+            analysis,
+            sceneDraft,
+            openingDraft,
+            aiCandidateSet,
+          }),
+          openingHandoff,
+          openingHandoffStaleReason: openingHandoffStaleReason(openingHandoff, {
+            analysis,
+            frozenOpening,
+          }),
+          review,
+          repository,
+        };
+      }
+
+      function openingReviewContext(context) {
+        return {
+          schemaVersion: 1,
+          gameId: context.gameId,
+          analysisId: context.analysis.analysisId,
+          sourceDigest: sceneDraftSourceDigest(context.analysis),
+          card: context.analysis.card,
+          sceneDraft: context.sceneDraft
+            ? {
+                draftId: context.sceneDraft.draftId,
+                revision: context.sceneDraft.revision,
+                values: context.sceneDraft.values,
+                origins: context.sceneDraft.origins,
+                sourceRefs: context.sceneDraft.sourceRefs,
+                entryRefs: context.sceneDraft.entryRefs,
+                staleReason: sceneDraftStaleReason(
+                  context.sceneDraft,
+                  context.analysis,
+                ),
+              }
+            : null,
+          openingDraft: context.openingDraft,
+          aiCandidateSet: context.aiCandidateSet,
+          aiStaleReason: context.aiStaleReason,
+          openingReview: context.review,
+          frozenOpening: context.frozenOpening,
+          frozenStaleReason: context.frozenStaleReason,
+          openingHandoff: context.openingHandoff,
+          openingHandoffStaleReason: context.openingHandoffStaleReason,
+          limits: aiLimits(),
+        };
+      }
+
+      async function readOpeningReview(args) {
+        return openingReviewContext(await loadOpeningReviewContext(args));
+      }
+
+      async function freezeOpeningSetup(args) {
+        const context = await loadOpeningReviewContext(args);
+        if (!context.review.canFreeze) {
+          throw gateError(
+            "OPENING_FREEZE_BLOCKED",
+            context.review.summary,
+          );
+        }
+        if (context.frozenOpening && context.frozenStaleReason === null) {
+          return openingReviewContext(context);
+        }
+        if (args.expectedFrozenRevision !== null
+          && args.expectedFrozenRevision !== undefined
+          && (!Number.isSafeInteger(args.expectedFrozenRevision)
+            || args.expectedFrozenRevision < 1)) {
+          throw gateError(
+            "OPENING_FROZEN_REVISION_INVALID",
+            "expectedFrozenRevision must be null or a positive integer",
+          );
+        }
+        const expectedFrozenRevision = args.expectedFrozenRevision === undefined
+          ? (context.frozenOpening?.frozenRevision ?? null)
+          : args.expectedFrozenRevision;
+        const freezeAiStaleReason = openingAiCandidateSetStaleReason(
+          context.aiCandidateSet,
+          {
+            analysis: context.analysis,
+            sceneDraft: context.sceneDraft,
+            allowSceneDraftAdvance: true,
+          },
+        );
+        const frozenOpening = buildFrozenOpening({
+          gameId: context.gameId,
+          analysis: context.analysis,
+          sceneDraft: context.sceneDraft,
+          openingDraft: context.openingDraft,
+          review: context.review,
+          aiCandidateSet: freezeAiStaleReason === null
+            ? context.aiCandidateSet
+            : null,
+          existing: context.frozenOpening,
+        });
+        context.frozenOpening = await context.repository.saveFrozenOpening({
+          gameId: context.gameId,
+          frozenOpening,
+          expectedFrozenRevision,
+        });
+        context.frozenStaleReason = null;
+        return openingReviewContext(context);
+      }
+
+      function openingHandoffContext(context, {
+        status,
+        reason = null,
+        adapter = null,
+      }) {
+        return {
+          schemaVersion: 1,
+          gameId: context.gameId,
+          analysisId: context.analysis.analysisId,
+          frozenOpening: context.frozenOpening,
+          frozenStaleReason: context.frozenStaleReason,
+          receipt: context.openingHandoff,
+          receiptStaleReason: context.openingHandoffStaleReason,
+          status,
+          reason,
+          adapter,
+          availableAdapters: importedEngineAdapterRegistry.list
+            ? importedEngineAdapterRegistry.list()
+            : [],
+        };
+      }
+
+      async function readOpeningHandoff(args) {
+        const context = await loadOpeningReviewContext(args);
+        if (!context.frozenOpening) {
+          return openingHandoffContext(context, {
+            status: "blocked",
+            reason: "请先在 Page 5 完成审核和冻结。",
+          });
+        }
+        if (context.frozenStaleReason) {
+          return openingHandoffContext(context, {
+            status: "stale",
+            reason: context.frozenStaleReason,
+          });
+        }
+        if (context.openingHandoff
+          && context.openingHandoffStaleReason === null) {
+          return openingHandoffContext(context, {
+            status: "consumed",
+            adapter: context.openingHandoff.adapter,
+          });
+        }
+        const selected = await importedEngineAdapterRegistry.resolveAdapter({
+          analysis: context.analysis,
+          frozenOpening: context.frozenOpening,
+        });
+        if (!selected) {
+          return openingHandoffContext(context, {
+            status: "unavailable",
+            reason: "当前宿主没有公开跨插件 GameMode 调用/读回接口，"
+              + "也没有为目标卡注册显式引擎适配器。冻结快照已保留，"
+              + "但不会伪造接收成功的 Receipt。",
+          });
+        }
+        return openingHandoffContext(context, {
+          status: "ready",
+          adapter: {
+            adapterId: selected.adapterId,
+            version: selected.version,
+          },
+        });
+      }
+
+      async function handoffOpeningSetup(args) {
+        const context = await loadOpeningReviewContext(args);
+        if (!context.frozenOpening) {
+          throw gateError(
+            "OPENING_HANDOFF_BLOCKED",
+            "请先在 Page 5 完成审核和冻结。",
+          );
+        }
+        if (context.frozenStaleReason) {
+          throw gateError(
+            "OPENING_HANDOFF_STALE",
+            context.frozenStaleReason,
+          );
+        }
+        if (context.openingHandoff
+          && context.openingHandoffStaleReason === null) {
+          return openingHandoffContext(context, {
+            status: "consumed",
+            adapter: context.openingHandoff.adapter,
+          });
+        }
+        const selected = await importedEngineAdapterRegistry.resolveAdapter({
+          analysis: context.analysis,
+          frozenOpening: context.frozenOpening,
+        });
+        if (!selected) {
+          throw gateError(
+            "OPENING_HANDOFF_UNAVAILABLE",
+            "当前宿主没有公开跨插件 GameMode 调用/读回接口，"
+              + "也没有为目标卡注册显式引擎适配器。冻结快照已保留，"
+              + "但不会伪造接收成功的 Receipt。",
+          );
+        }
+        const handoffRevision =
+          (context.openingHandoff?.handoffRevision ?? 0) + 1;
+        const receipt = await handoffFrozenOpening({
+          registry: importedEngineAdapterRegistry,
+          gameId: context.gameId,
+          analysis: context.analysis,
+          frozenOpening: context.frozenOpening,
+          handoffRevision,
+        });
+        context.openingHandoff = await context.repository.saveOpeningHandoff({
+          gameId: context.gameId,
+          receipt,
+        });
+        context.openingHandoffStaleReason = openingHandoffStaleReason(
+          context.openingHandoff,
+          {
+            analysis: context.analysis,
+            frozenOpening: context.frozenOpening,
+          },
+        );
+        return openingHandoffContext(context, {
+          status: "consumed",
+          adapter: context.openingHandoff.adapter,
+        });
+      }
+
+      function requireMode(value) {
+        if (!Object.values(OPENING_DECISION_MODES).includes(value)) {
+          throw gateError(
+            "OPENING_SETUP_MODE_INVALID",
+            "Opening setup mode must be native, scene, or sandbox",
+          );
+        }
+      }
+
+      function modeOptions() {
+        return [
+          {
+            mode: OPENING_DECISION_MODES.NATIVE,
+            label: "使用宿主原生开局",
+            available: true,
+            reason: null,
+          },
+          {
+            mode: OPENING_DECISION_MODES.SCENE,
+            label: "使用场景开局",
+            available: true,
+            reason: null,
+          },
+          {
+            mode: OPENING_DECISION_MODES.SANDBOX,
+            label: "使用沙盘开局",
+            available: sandboxModeAvailable,
+            reason: sandboxModeAvailable
+              ? null
+              : "沙盘配置尚未接通；当前可先选择场景开局或宿主原生开局。",
+          },
+        ];
+      }
+
+      async function openingEntry(args) {
+        const current = await currentCard(args);
+        const storedDecision = await requireDecisionRepository().readOpeningDecision({
+          gameId: current.gameId,
+        });
+        let decision = storedDecision;
+        let decisionStale = false;
+        if (storedDecision
+          && storedDecision.mode !== OPENING_DECISION_MODES.NATIVE
+          && current.linked === true
+          && current.openingSetupState === OPENING_SETUP_CARD_STATES.READY
+          && cardReader) {
+          const cards = await cardReader.list({ linkedCards });
+          const card = cards.find(item => item.cardId === current.cardId);
+          decisionStale = !card || card.revision !== storedDecision.cardRevision;
+          if (decisionStale) decision = null;
+        }
+        const nativeOptedOut = decision?.status === "native-opt-out";
+        const eligible = current.linked === true
+          && current.openingSetupState === OPENING_SETUP_CARD_STATES.READY
+          && !nativeOptedOut;
+        return {
+          ...current,
+          decision,
+          decisionStale,
+          analysisAvailable: analysisService !== null,
+          entryVisible: eligible,
+          entryState: nativeOptedOut
+            ? "native-opt-out"
+            : !eligible
+              ? "hidden"
+              : decision === null
+                ? "choose"
+                : "resume",
+          modeOptions: modeOptions(),
+        };
+      }
+
+      async function selectOpeningMode(args) {
+        const gameId = typeof args.gameId === "string" ? args.gameId.trim() : "";
+        if (!gameId) {
+          throw gateError(
+            "OPENING_SETUP_GAME_ID_INVALID",
+            "Opening setup mode selection requires a non-empty gameId",
+          );
+        }
+        const mode = args.mode;
+        requireMode(mode);
+        if (mode === OPENING_DECISION_MODES.SANDBOX && !sandboxModeAvailable) {
+          throw gateError(
+            "OPENING_SETUP_SANDBOX_UNAVAILABLE",
+            "沙盘开局尚未接通，当前不会保存虚假的沙盘配置",
+          );
+        }
+        const current = await currentCard({ gameId });
+        if (current.linked !== true
+          || current.openingSetupState !== OPENING_SETUP_CARD_STATES.READY
+          || !current.cardId
+          || !cardReader) {
+          throw gateError(
+            "OPENING_SETUP_CARD_NOT_READY",
+            "A linked and readable card is required before choosing an opening mode",
+          );
+        }
+        const cards = await cardReader.list({ linkedCards });
+        const card = cards.find(item => item.cardId === current.cardId);
+        if (!card || card.revision === null) {
+          throw gateError(
+            "OPENING_SETUP_CARD_NOT_READY",
+            "The current card revision is unavailable",
+          );
+        }
+        await requireDecisionRepository().setOpeningDecision({
+          gameId,
+          decision: {
+            schemaVersion: OPENING_DECISION_SCHEMA_VERSION,
+            mode,
+            status: mode === OPENING_DECISION_MODES.NATIVE
+              ? "native-opt-out"
+              : "draft",
+            cardId: current.cardId,
+            cardRevision: card.revision,
+          },
+        });
+        return openingEntry({ gameId });
       }
 
       async function settings(args = {}) {
@@ -442,6 +1507,21 @@ export function createOpeningSetupGate({
         const operation = args.op ?? "get";
         if (operation === "get") return snapshot();
         if (operation === "currentCard") return currentCard(args);
+        if (operation === "openingEntry") return openingEntry(args);
+        if (operation === "analyzeOpening") return analyzeOpening(args);
+        if (operation === "readSceneDraft") return readSceneDraft(args);
+        if (operation === "saveSceneDraft") return saveSceneDraft(args);
+        if (operation === "readOpeningDraft") return readOpeningDraft(args);
+        if (operation === "saveOpeningDraft") return saveOpeningDraft(args);
+        if (operation === "readResidualCandidates") return readResidualCandidates(args);
+        if (operation === "generateResidualCandidates") return generateResidualCandidates(args);
+        if (operation === "cancelResidualCandidates") return cancelResidualCandidates(args);
+        if (operation === "updateResidualCandidate") return updateResidualCandidate(args);
+        if (operation === "readOpeningReview") return readOpeningReview(args);
+        if (operation === "freezeOpeningSetup") return freezeOpeningSetup(args);
+        if (operation === "readOpeningHandoff") return readOpeningHandoff(args);
+        if (operation === "handoffOpeningSetup") return handoffOpeningSetup(args);
+        if (operation === "selectOpeningMode") return selectOpeningMode(args);
         if (operation === "set") {
           return setEnabled(args.openingSetupEnabled);
         }
@@ -457,9 +1537,24 @@ export function createOpeningSetupGate({
         if (disposed) return;
         disposed = true;
         try {
-          disposeFeature();
+          for (const active of activeAiRequests.values()) {
+            active.controller.abort(
+              gateError("OPENING_AI_CANCELLED", "Opening setup plugin was disposed"),
+            );
+          }
+          activeAiRequests.clear();
         } finally {
-          disposeHandler?.();
+          try {
+            aiMemberDispose?.();
+          } finally {
+            aiMemberDispose = null;
+            aiMemberRegistered = false;
+            try {
+              disposeFeature();
+            } finally {
+              disposeHandler?.();
+            }
+          }
         }
       }
 

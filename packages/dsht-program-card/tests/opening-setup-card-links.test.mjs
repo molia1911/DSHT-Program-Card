@@ -97,7 +97,7 @@ test("card reader lists imported cards, support state and missing links", async 
     linked: false,
     available: true,
     supported: false,
-    openingSetupState: OPENING_SETUP_CARD_STATES.UNSUPPORTED,
+    openingSetupState: OPENING_SETUP_CARD_STATES.UNLINKED,
   }]);
   assert.equal(calls.filter(call => call.method === "cardRevision").length, 4);
 });
@@ -177,7 +177,7 @@ test("card reader marks explicit test fixtures as hidden from the product panel"
   assert.equal(visibility["cards/product.json"], undefined);
 });
 
-test("card reader derives all six product-owned opening setup states", async () => {
+test("card reader derives association state independently of capability metadata", async () => {
   const rawCards = {
     "cards/ready.json": supportedRaw("Ready"),
     "cards/unlinked.json": supportedRaw("Unlinked"),
@@ -215,11 +215,13 @@ test("card reader derives all six product-owned opening setup states", async () 
   const states = Object.fromEntries(cards.map(card => [card.cardId, card.openingSetupState]));
 
   assert.deepEqual(states, {
-    "cards/bad.json": OPENING_SETUP_CARD_STATES.INCOMPATIBLE,
+    "cards/bad.json": OPENING_SETUP_CARD_STATES.UNLINKED,
     "cards/changed.json": OPENING_SETUP_CARD_STATES.CHANGED,
     "cards/missing.json": OPENING_SETUP_CARD_STATES.MISSING,
-    "cards/plain.json": OPENING_SETUP_CARD_STATES.UNSUPPORTED,
+    "cards/plain.json": OPENING_SETUP_CARD_STATES.UNLINKED,
     "cards/ready.json": OPENING_SETUP_CARD_STATES.READY,
     "cards/unlinked.json": OPENING_SETUP_CARD_STATES.UNLINKED,
   });
+  assert.equal(cards.find(card => card.cardId === "cards/plain.json").supported, false);
+  assert.equal(cards.find(card => card.cardId === "cards/bad.json").supported, false);
 });

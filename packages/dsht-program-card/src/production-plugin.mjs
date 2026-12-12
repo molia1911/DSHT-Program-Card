@@ -24,6 +24,8 @@ export function createProgramCardPluginDefinition({
   createProfilePack,
   runtimeOptions = {},
   packageName = DSHT_PROGRAM_CARD_PACKAGE_NAME,
+  engineAdapterRegistry = null,
+  engineAdapters = [],
 } = {}) {
   if (!runtimeOptions || typeof runtimeOptions !== "object" || Array.isArray(runtimeOptions)) {
     throw new TypeError("Program Card plugin runtimeOptions must be an object");
@@ -51,8 +53,10 @@ export function createProgramCardPluginDefinition({
           tavern: ctx?.tavern,
           pluginName: DSHT_PROGRAM_CARD_PACKAGE_NAME,
           defaultEnabled,
+          engineAdapterRegistry,
+          engineAdapters,
           logger: ctx?.logger,
-          startFeature({ isCardLinked } = {}) {
+          startFeature({ isCardLinked, repository } = {}) {
             if (runtime) return runtime.apply();
             if (runtimeStart) return runtimeStart;
             runtimeStart = Promise.resolve()
@@ -73,6 +77,7 @@ export function createProgramCardPluginDefinition({
                   ...runtimeOptions,
                   tavern: ctx?.tavern,
                   isOpeningSetupCardLinked: isCardLinked,
+                  repository,
                 });
                 return runtime.apply();
               })

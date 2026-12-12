@@ -46,6 +46,7 @@ export function registerOpeningSetupGateClient({
   defaultEnabled = false,
   currentGameWatchIntervalMs = 50,
   registerGameModeView,
+  openGameplayView,
   broadcastChannelFactory = globalThis.BroadcastChannel,
 } = {}) {
   if (!tavernUi || typeof tavernUi.callHost !== "function") {
@@ -73,8 +74,12 @@ export function registerOpeningSetupGateClient({
     || currentGameWatchIntervalMs < 0) {
     throw new TypeError("Opening setup currentGameWatchIntervalMs must be a non-negative integer");
   }
-  if (typeof registerGameModeView !== "function") {
-    throw new TypeError("Opening setup panel requires registerGameModeView");
+  if (typeof registerGameModeView !== "function"
+    && typeof openGameplayView !== "function") {
+    throw new TypeError("Opening setup panel requires registerGameModeView or openGameplayView");
+  }
+  if (openGameplayView !== undefined && typeof openGameplayView !== "function") {
+    throw new TypeError("Opening setup openGameplayView must be a function");
   }
   if (broadcastChannelFactory !== undefined
     && broadcastChannelFactory !== null
@@ -143,7 +148,20 @@ export function registerOpeningSetupGateClient({
     if (featureDispose && activatedGameId === gameId.trim()) return true;
     disposeGameplayView();
     try {
-      const dispose = registerGameModeView();
+      const dispose = typeof openGameplayView === "function"
+        ? openGameplayView({
+            gameId: gameId.trim(),
+            onDecisionChange() {
+              publish({});
+            },
+            onClose() {
+              if (activatedGameId !== gameId.trim()) return;
+              featureDispose = null;
+              activatedGameId = null;
+              publish({ error: null });
+            },
+          })
+        : registerGameModeView();
       featureDispose = typeof dispose === "function" ? dispose : () => {};
       activatedGameId = gameId.trim();
       publish({ error: null });
@@ -163,21 +181,7 @@ export function registerOpeningSetupGateClient({
       : null;
   }
 
-  function validateCurrentCard(current, gameId) {
-    if (!current
-      || typeof current !== "object"
-      || current.gameId !== gameId
-      || typeof current.linked !== "boolean"
-      || typeof current.openingSetupState !== "string") {
-      throw clientError(
-        "OPENING_SETUP_CURRENT_CARD_RESPONSE_INVALID",
-        "当前人物卡关联状态返回无效结果",
-      );
-    }
-    return current;
-  }
-
-  async function readCurrentCard(gameId) {
+  async function readOpeningEntry(gameId) {
     if (disposed) {
       throw clientError("OPENING_SETUP_GATE_DISPOSED", "通用开局设置已关闭");
     }
@@ -188,11 +192,27 @@ export function registerOpeningSetupGateClient({
       && currentGameIdValue() !== gameId) {
       return null;
     }
-    const current = await tavernUi.callHost(handlerName, {
-      op: "currentCard",
+    const entry = await tavernUi.callHost(handlerName, {
+      op: "openingEntry",
       gameId,
     });
-    return validateCurrentCard(current, gameId);
+    if (!entry
+      || typeof entry !== "object"
+      || entry.gameId !== gameId
+      || typeof entry.linked !== "boolean"
+      || typeof entry.entryVisible !== "boolean"
+      || typeof entry.entryState !== "string"
+      || !Array.isArray(entry.modeOptions)
+      || (entry.decision !== null
+        && (typeof entry.decision !== "object"
+          || typeof entry.decision.mode !== "string"
+          || typeof entry.decision.status !== "string"))) {
+      throw clientError(
+        "OPENING_SETUP_ENTRY_RESPONSE_INVALID",
+        "当前对局的开局状态返回无效结果",
+      );
+    }
+    return entry;
   }
 
   function watchCurrentGameChange() {
@@ -288,6 +308,11 @@ export function registerOpeningSetupGateClient({
       visible: false,
       inspecting: true,
       cardName: "",
+      decision: null,
+      modeOptions: [],
+      supported: false,
+      analysisAvailable: false,
+      notice: "",
       error: null,
     });
     const [opening, setOpening] = React.useState(false);
@@ -301,7 +326,17 @@ export function registerOpeningSetupGateClient({
           || typeof gameId !== "string"
           || !gameId) {
           if (active) {
-            setEntryState({ visible: false, inspecting: false, cardName: "", error: null });
+            setEntryState({
+              visible: false,
+              inspecting: false,
+              cardName: "",
+              decision: null,
+              modeOptions: [],
+              supported: false,
+              analysisAvailable: false,
+              notice: "",
+              error: null,
+            });
           }
           return;
         }
@@ -309,18 +344,37 @@ export function registerOpeningSetupGateClient({
           setEntryState(previous => ({ ...previous, inspecting: true, error: null }));
         }
         try {
-          const current = await readCurrentCard(gameId);
+          const entry = await readOpeningEntry(gameId);
           if (!active) return;
-          if (!current || current.linked !== true || current.openingSetupState !== "ready") {
+          if (!entry || entry.entryVisible !== true) {
             if (featureDispose && activatedGameId === gameId) disposeGameplayView();
-            setEntryState({ visible: false, inspecting: false, cardName: "", error: null });
+            setEntryState({
+              visible: false,
+              inspecting: false,
+              cardName: "",
+              decision: entry?.decision ?? null,
+              modeOptions: entry?.modeOptions ?? [],
+              supported: entry?.supported === true,
+              analysisAvailable: entry?.analysisAvailable === true,
+              notice: entry?.decisionStale === true
+                ? "人物卡已更新，原开局决定已失效；请重新选择本局开局方式。"
+                : "",
+              error: null,
+            });
             return;
           }
-          const card = state.cards.find(item => item.cardId === current.cardId);
+          const card = state.cards.find(item => item.cardId === entry.cardId);
           setEntryState({
             visible: true,
             inspecting: false,
             cardName: card?.name || "",
+            decision: entry.decision,
+            modeOptions: entry.modeOptions,
+            supported: entry.supported === true,
+            analysisAvailable: entry.analysisAvailable === true,
+            notice: entry.decisionStale === true
+              ? "人物卡已更新，原开局决定已失效；请重新选择本局开局方式。"
+              : "",
             error: null,
           });
         } catch (error) {
@@ -330,6 +384,11 @@ export function registerOpeningSetupGateClient({
             visible: false,
             inspecting: false,
             cardName: "",
+            decision: null,
+            modeOptions: [],
+            supported: false,
+            analysisAvailable: false,
+            notice: "",
             error: settingsError(error),
           });
         }
@@ -344,9 +403,26 @@ export function registerOpeningSetupGateClient({
 
     if (!entryState.visible || disposed) return null;
     const disabled = opening || state.busy;
+    const decisionMode = entryState.decision?.mode;
+    const resumeLabel = "继续开局设定";
+
+    function openWorkspace() {
+      if (disabled) return;
+      if (!activateGameplayView(gameId)) {
+        setEntryState(previous => ({
+          ...previous,
+          error: settingsError(clientError(
+            "OPENING_SETUP_ENTRY_UNAVAILABLE",
+            "当前人物卡暂时不能打开开局配置",
+          )),
+        }));
+      }
+    }
+
     return h("section", {
       className: "dsht-opening-native-entry",
       "data-opening-setup-native-entry": "ready",
+      "data-opening-setup-entry-state": entryState.decision ? "resume" : "choose",
       "aria-label": "通用开局入口",
       style: {
         width: "100%",
@@ -354,6 +430,7 @@ export function registerOpeningSetupGateClient({
         display: "flex",
         alignItems: "center",
         gap: "12px",
+        flexDirection: "row",
         margin: "2px 0 8px",
         padding: "11px 12px",
         border: "1px solid color-mix(in srgb, #d9b77a 28%, var(--dsw-alias-border-l2, rgba(128,128,128,.28)))",
@@ -362,96 +439,100 @@ export function registerOpeningSetupGateClient({
         background: "linear-gradient(110deg, color-mix(in srgb, #d9b77a 9%, transparent), var(--dsw-alias-bg-layer-2, rgba(128,128,128,.06)))",
       },
     },
-      h("span", {
-        "aria-hidden": "true",
+      h("div", {
         style: {
-          width: "32px",
-          height: "32px",
-          display: "grid",
-          placeItems: "center",
-          flex: "none",
-          border: "1px solid color-mix(in srgb, #d9b77a 34%, transparent)",
-          borderRadius: "10px",
-          color: "#c49c5c",
-          background: "color-mix(in srgb, #d9b77a 10%, transparent)",
-          fontFamily: "Georgia, serif",
-          fontSize: "16px",
+          display: "flex",
+          alignItems: "center",
+          gap: "12px",
+          width: "100%",
         },
-      }, "✧"),
-      h("div", { style: { minWidth: 0, flex: 1 } },
-        h("strong", {
-          style: {
-            display: "block",
-            overflow: "hidden",
-            color: "var(--dsw-alias-label-primary, inherit)",
-            fontSize: "12px",
-            lineHeight: 1.45,
-            textOverflow: "ellipsis",
-            whiteSpace: "nowrap",
-          },
-        }, entryState.cardName
-          ? "为《" + entryState.cardName + "》定制这一次开局"
-          : "为这张人物卡定制这一次开局"),
+      },
         h("span", {
+          "aria-hidden": "true",
           style: {
-            display: "block",
-            marginTop: "2px",
-            color: "var(--dsw-alias-label-secondary, rgba(128,128,128,.86))",
-            fontSize: "10.5px",
-            lineHeight: 1.5,
+            width: "32px",
+            height: "32px",
+            display: "grid",
+            placeItems: "center",
+            flex: "none",
+            border: "1px solid color-mix(in srgb, #d9b77a 34%, transparent)",
+            borderRadius: "10px",
+            color: "#c49c5c",
+            background: "color-mix(in srgb, #d9b77a 10%, transparent)",
+            fontFamily: "Georgia, serif",
+            fontSize: "16px",
           },
-        }, "不点击时仍按宿主原来的方式游玩。"),
-        entryState.error
-          ? h("span", {
-              role: "alert",
-              style: {
-                display: "block",
-                marginTop: "3px",
-                color: "#b84c3d",
-                fontSize: "10px",
-              },
-            }, entryState.error.message)
-          : null,
+        }, "✧"),
+        h("div", { style: { minWidth: 0, flex: 1 } },
+          h("strong", {
+            style: {
+              display: "block",
+              overflow: "hidden",
+              color: "var(--dsw-alias-label-primary, inherit)",
+              fontSize: "12px",
+              lineHeight: 1.45,
+              textOverflow: "ellipsis",
+              whiteSpace: "nowrap",
+            },
+          }, entryState.cardName
+            ? "《" + entryState.cardName + "》的开局工作台"
+            : "当前人物卡的开局工作台"),
+          h("span", {
+            style: {
+              display: "block",
+              marginTop: "2px",
+              color: "var(--dsw-alias-label-secondary, rgba(128,128,128,.86))",
+              fontSize: "10.5px",
+              lineHeight: 1.5,
+            },
+          }, entryState.decision
+            ? "从上次离开的阶段继续。所有步骤都在同一个工作台里。"
+            : "选择开局方式、读取资料并编排起始包，不会自动开始游戏。"),
+          entryState.error
+            ? h("span", {
+                role: "alert",
+                style: {
+                  display: "block",
+                  marginTop: "3px",
+                  color: "#b84c3d",
+                  fontSize: "10px",
+                },
+              }, entryState.error.message)
+            : null,
+          entryState.notice
+            ? h("span", {
+                role: "status",
+                style: {
+                  display: "block",
+                  marginTop: "3px",
+                  color: "var(--dsw-alias-label-secondary, rgba(128,128,128,.9))",
+                  fontSize: "10px",
+                },
+              }, entryState.notice)
+            : null,
+        ),
+        h("button", {
+          type: "button",
+          disabled,
+          onClick: openWorkspace,
+          style: {
+            minHeight: "36px",
+            flex: "none",
+            padding: "0 14px",
+            border: "1px solid color-mix(in srgb, #d9b77a 44%, transparent)",
+            borderRadius: "10px",
+            color: "var(--dsw-alias-label-primary, inherit)",
+            background: "color-mix(in srgb, #d9b77a 13%, transparent)",
+            fontSize: "11.5px",
+            fontWeight: 700,
+            cursor: disabled ? "wait" : "pointer",
+          },
+        }, opening
+          ? "正在打开…"
+          : entryState.decision
+            ? resumeLabel
+            : "进入开局设定"),
       ),
-      h("button", {
-        type: "button",
-        disabled,
-        onClick: async () => {
-          if (disabled) return;
-          setOpening(true);
-          try {
-            const current = await readCurrentCard(gameId);
-            if (!current
-              || current.linked !== true
-              || current.openingSetupState !== "ready"
-              || !activateGameplayView(gameId)) {
-              throw clientError(
-                "OPENING_SETUP_ENTRY_UNAVAILABLE",
-                "当前人物卡暂时不能打开通用开局",
-              );
-            }
-          } catch (error) {
-            setEntryState(previous => ({
-              ...previous,
-              error: settingsError(error),
-            }));
-          } finally {
-            setOpening(false);
-          }
-        },
-        style: {
-          minHeight: "34px",
-          flex: "none",
-          padding: "0 13px",
-          border: "1px solid color-mix(in srgb, #d9b77a 44%, transparent)",
-          borderRadius: "10px",
-          color: "var(--dsw-alias-label-primary, inherit)",
-          background: "color-mix(in srgb, #d9b77a 13%, transparent)",
-          fontSize: "11px",
-          fontWeight: 700,
-          cursor: disabled ? "wait" : "pointer",
-        },
-      }, opening ? "正在打开…" : "进入开局设定"),
     );
   }
 
@@ -585,11 +666,11 @@ export function registerOpeningSetupGateClient({
           ? h("p", { role: "alert", style: { color: "#b54a3a" } },
               snapshot.cardsError.message,
             )
-          : cardRows.length > 0
-            ? cardRows
-            : h("p", { style: { opacity: 0.68 } },
-                "还没有可管理的人物卡。声明程序式开局能力的卡会出现在这里。",
-              ),
+            : cardRows.length > 0
+              ? cardRows
+              : h("p", { style: { opacity: 0.68 } },
+                  "还没有可管理的人物卡。宿主已导入且可读取的卡会出现在这里。",
+                ),
       ),
     );
   }

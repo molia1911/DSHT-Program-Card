@@ -2,7 +2,7 @@
 
 ## 当前里程碑
 
-完成 4A–4E 技术预览与隔离宿主成果，并完成 5A 单卡关联入口隔离验收：未关联原流程、关联后专用入口、取消关联和重启持久化均已验证。
+保留 4A–4E 技术预览与隔离宿主成果；5A 的旧入口假设已被 5X 设计修订。5B 已批准，5C 基础入口已完成，5D 已完成 Page 1–4。6A 已实现本地 `openingExtraction`；6B 已接入 Page 2–4；6C 已接通宿主 AI 残差候选、预算、缓存、中止和人工审核；6D 已实现 Page 5 服务端审核、冻结与 stale；6E 已实现显式适配器、读回校验、持久化 Receipt 和无适配器失败关闭。`rc.24` 已在隔离 DSH 完成 Page 5 冻结/刷新和 Page 6 unavailable 验收；真实本地模型端点未监听，真实 `.dshcard` 初始化仍因宿主缺少跨插件 GameMode 调用/读回接口而阻塞。
 
 ## 已完成
 
@@ -76,7 +76,82 @@
 - 修复声明式运行期 gate 名称不一致，并为通用开局补充 v2 卡片声明支持。
 - 修复首次关联后宿主尚未观察到新 Provider 时的临时页面错误，页面会自动重试一次。
 - 生成 `dsht-program-card@0.1.0-rc.4` 技术预览包，完成未关联、关联、取消关联和重启持久化验收。
-- 完整 `npm run check` 通过：10 个规则文件、10 个生产 Schema、两个 fixture、54 个生产源文件和 3 个入口文件、506 项 Node 核心测试、51 项 fixture 测试及 222 项 Python 契约测试。
+- 记录 8 类世界基底骨架；调研确认题材分类应保持软标签，条目类型、来源证据和 revision 才是解析主结构。
+- 完成沙盘开局比较调研：游戏作品普遍把世界条件、开局模板、角色创建、关系/队伍、落点、资源、世界状态和叙事入口分层；公开程序式卡多数仍是固定开场或单卡自定义表单。
+- 记录 5X 产品化路线和决策草案 `0005`：关联为唯一卡片管理动作；Page 2 先检测世界风格与资料范围；起始包、开场白和审核冻结分离；叙事冲突只提示，技术错误才阻止。
+- 完成 5B 设计产出：六阶段页面数据模型、5B 设计验收矩阵和宿主能力可行性检查；公开 API 可读取卡与世界书，但当前不能枚举任意 GameMode 的初始化和字段能力。
+- 修正 5X 引擎与变量边界：程序式引擎由 `.dshcard` 卡内 GameMode 提供；产品二只生成/交接引擎变量和扩展值，不写 MVU；通用前端可完全替换但不修改引擎；场景开局先于沙盘，沙盘 MVP 使用最小变量组。
+- 完整 `npm run check` 通过：10 个规则文件、10 个生产 Schema、两个 fixture、54 个生产源文件和 3 个入口文件、514 项 Node 核心测试、51 项 fixture 测试及 222 项 Python 契约测试。
+- 5C 实现关联任意可读卡，不再以旧 marker 作为关联前提；保留 `cardId / name / revision` 校验。
+- 5C 实现按 `gameId` 持久化的三选一开局决定：宿主原生、场景、沙盘。
+- 选择宿主原生后写入本局 `native-opt-out`，当前局入口消失，卡片关联保留，新局重新提供三选一。
+- 直接关闭三选一不写决定；场景决定在同一局刷新、重启和重入后恢复。
+- 沙盘选项保留但禁用并说明原因，不保存虚假沙盘配置。
+- 开局决定与 Opening Session 共用插件单局 Game Data 信封；旧存档自动补 `openingDecision: null`，避免新增第二份争写存储。
+- 普通卡选择场景方式时会保存本局决定，但不启动仍要求旧声明的技术预览工作台；Page 2–5 在 5D 接通。
+- 场景或沙盘决定绑定当前卡片 revision；卡片更新并重新关联后，旧决定失效并要求重新选择。
+- 5C 自动化验收见 [`docs/acceptance/5c-opening-entry.md`](./docs/acceptance/5c-opening-entry.md)。
+- 生成并安装 `dsht-program-card@0.1.0-rc.5` 到隔离 DSH `3382`，安装前完成整目录和插件设置备份。
+- 隔离宿主确认三选一、直接关闭、场景决定、刷新恢复和进程重启恢复；插件状态为 `ok: true`。
+- 5D Page 2 新增泛化分析服务，普通可读卡不再依赖程序卡 marker 即可分析当前卡和世界书。
+- Page 2 通过宿主 `openOverlay` 打开独立覆层，场景开局决定保存后直接进入资料检测，关闭后可从“继续场景开局”恢复。
+- Page 2 先展示世界基底、特征、语气和玩法重心，再展示资料范围与开局线索；题材只是软标签，不自动开放沙盘。
+- 服务端 `analyzeOpening` 只接受 `gameId` 和受限来源 ID；默认读取 4 个来源、总上限 6 个、每来源最多分析 120 个条目、输出最多 8 个相关条目。
+- Page 2 支持玩家取消来源并重新检测；空选择降级为卡内元数据与开场分析。
+- Page 2 在卡片 revision 变化、来源身份不符和未知来源时失败关闭；结果标记为不持久化，不复制完整卡或世界书。
+- 5D Page 2 验收见 [`docs/acceptance/5d-page-2-analysis.md`](./docs/acceptance/5d-page-2-analysis.md)。
+- 完整 Node 核心测试增至 526 项；生产包边界校验通过 56 个生产源文件和 3 个入口文件。
+- 生成 `dsht-program-card@0.1.0-rc.7`，备份后安装到隔离 DSH `3382`；Page 2 打开、来源取消与重检、关闭恢复、刷新和进程重启通过。
+- Page 3 已实现最小场景起始包、服务端重新验证的 `readSceneDraft` / `saveSceneDraft`、按局 revision 校验和刷新/重启恢复；设计仍明确不复制世界书正文、不提前编辑开场白、不伪造程序变量。
+- Page 3 当前保存玩家称呼、身份、地点、时间、情境摘要、在场人物和初始关系，并短引用来源条目。
+- Page 3 验收见 [`docs/acceptance/5d-page-3-scene-draft.md`](./docs/acceptance/5d-page-3-scene-draft.md)。
+- 完整 `npm run check` 通过：533 项 Node 核心测试、51 项 fixture 测试、222 项 Python 契约测试，以及 58 个生产源文件和 3 个入口文件边界校验。
+- 生成 `dsht-program-card@0.1.0-rc.9`，备份后安装到隔离 DSH `3382`；Page 3 保存 revision 1、刷新/重启恢复、revision 2 递增和 `analysisId` 读取绑定均通过。
+- 将 Page 1–3 收口为同一个全屏故事工作台：顶部持续显示人物卡身份和五阶段轨道，后一阶段在前进后才开放，Stage 2–3 可返回。
+- Stage 2 使用世界基底、语气、玩法重心和证据 Bento 面板；Stage 3 使用起始包实时摘要和注册式分节折叠，人物、场景、关系按统一元数据渲染状态、摘要和编辑区。
+- 返回 Stage 2 或通过阶段轨道重入 Stage 3 时，检测结果和编辑状态保持挂载，不重复读取卡或草稿。
+- Stage 3 增加未保存修改保护：返回、切换阶段或返回酒馆前显示确认；选择继续编辑保留输入，确认放弃后恢复服务器上次保存的草稿。
+- 完成桌面与 390px 窄屏验收：表单单列、阶段名称保留、阶段轨道内部横向滚动、页面没有横向溢出。
+- 完整 `npm run check` 通过：542 项 Node 核心测试、51 项 fixture 测试、222 项 Python 契约测试，以及 59 个生产源文件和 3 个入口文件边界校验。
+- 新增仓库专用 [`docs/acceptance/ui-quality-gate.md`](./docs/acceptance/ui-quality-gate.md)，把色彩语义、对比度、键盘焦点、44px 热区、状态恢复、减弱动效、极光玻璃、分节折叠和 AI 人工控制收敛为 32 条门禁。
+- 将“纸感编辑式”视觉替换为深海/晨雾两套极光玻璃主题：极光先作为背景承载，再叠加单层玻璃；支持无 `backdrop-filter` 回退、`prefers-reduced-motion` 和主题刷新保持。
+- 将品牌强调色与错误色分离：冰蓝到暮紫用于主操作和阶段焦点，红色只保留给错误；两套主题分别检查正文、辅助文字、主按钮和错误状态。
+- 确认层新增焦点陷阱、Escape 关闭和焦点归还；交互元素热区统一不小于 `44×44px`，并补充完整的 `prefers-reduced-motion` 降级。
+- Stage 3 支持多节独立展开，节头持续显示必填状态和实时摘要；默认打开第一个缺失必填节，切换 Stage 后保留展开状态，折叠不修改草稿或 dirty 状态。
+- 生成并安装 `dsht-program-card@0.1.0-rc.20` 到隔离 DSH `3382`；完成深海/晨雾切换、刷新保持、Stage 2–3 返回、分节折叠、确认层键盘路径和 390px 无页面横向溢出检查，插件状态为 `ok: true`。
+- 连续工作台验收见 [`docs/acceptance/5d-continuous-opening-workspace.md`](./docs/acceptance/5d-continuous-opening-workspace.md)。
+- Stage 4 新增独立 `openingDraft`：只保存原开场、改写或完全自定义中的一个最终开场，绑定卡 revision、`analysisId`、来源摘要、`sceneDraftRef`、正文摘要和自身 revision。
+- 新增 `readOpeningDraft` / `saveOpeningDraft`：服务端重新读取卡和来源，要求起始包完整，拒绝伪造正文摘要、旧 opening revision 和旧 `sceneDraftRef`。
+- Page 4 新增原开场只读预览、改写编辑器、自定义编辑器、开场方式切换和未保存修改保护。
+- 修复起始包更新后 Stage 4 复用旧上下文的问题；底部“继续到开场白”和顶部阶段轨道现在都重新读取最新 `sceneDraft`，并显示“开场草稿需要复查”。
+- 新增 Stage 4 服务端、仓储、页面和构建测试；完整 `npm run check` 通过 549 项 Node 核心测试、51 项 fixture 测试、222 项 Python 契约测试，以及 60 个生产源文件和 3 个入口文件边界校验。
+- 生成并安装 `dsht-program-card@0.1.0-rc.22` 到隔离 DSH `3382`；Stage 4 三种模式、保存、刷新恢复、进程重启恢复、起始包变化后的 stale 提示、阶段轨道重入、深海/晨雾主题和 390px 无页面横向溢出均通过，插件状态为 `ok: true`。
+- Stage 4 验收见 [`docs/acceptance/5d-stage4-opening-text.md`](./docs/acceptance/5d-stage4-opening-text.md)。
+- 新增 [`docs/decisions/0006-local-extraction-ai-residual-and-freeze.md`](./docs/decisions/0006-local-extraction-ai-residual-and-freeze.md)，确认本地规则解析优先、AI 只处理残差、Page 5 冻结产品二快照、Page 6 再交接目标引擎。
+- 新增 [`docs/roadmap-6x.md`](./docs/roadmap-6x.md)，把后续工作拆为 6A 本地解析契约、6B Page 2–4 接入、6C AI 残差候选、6D Page 5 审核冻结、6E Page 6 引擎交接。
+- 6A 新增纯本地 `opening-extraction.mjs`：9 个通用槽位、`ready / ambiguous / missing / unsupported` 四态、候选证据、覆盖度和不超过 6000 字符的 AI 待补计划。
+- 本地抽取复用受限卡片字段、开场和分析条目，不调用模型或网络，不复制完整卡或世界书；相同输入重复分析得到完全相同的摘要和结果。
+- 新增未知槽位、非法 origin、超长候选、伪造证据、计划不一致和诊断不一致的失败关闭校验。
+- 新增 6A 架构契约与验收记录；Node 核心测试增至 556 项，生产包边界通过 61 个源文件和 3 个入口文件。
+- 6B 在 Page 2 新增本地覆盖度、必填缺口、字段候选、origin 和短证据展示，并保留旧 `slotCandidates` 降级路径。
+- Page 3 新草稿只自动预填 `ready` 且单一候选的字段；`ambiguous/missing` 保留手动选择，程序变量不预填。
+- Page 3 已有草稿不被本地候选覆盖；玩家可显式选择替代候选或点击“填入空缺字段”，保存仍走现有草稿 RPC 和玩家 origin。
+- Page 4 标注开场候选的本地来源与置信度，仍只保存最终选择的一个开场；页面打开和阶段切换不调用模型。
+- 新增 6B 架构与验收记录；Node 核心测试增至 560 项，连续工作台专项测试 16 项，完整 `npm run check` 通过。
+- 生成并安装 `dsht-program-card@0.1.0-rc.23` 到隔离 DSH `3382`；Page 2 本地覆盖度、Page 3 候选与已有 revision 7 草稿恢复、深海/晨雾主题和 390px 无横向溢出均通过。
+- 6B 隔离验收没有调用模型、没有覆盖已有草稿，也没有保存新的起始包 revision；插件状态为 `ok: true`。
+- 6C 新增 `opening-ai-candidates.mjs`：只向宿主后台任务发送 `requiresAi=true` 的残差槽位和最高分证据，输入/输出硬上限为 `6000/3000` 字符。
+- AI 候选绑定 `analysisId`、卡 revision、草稿 revision、抽取摘要和提示词版本；同一摘要与 revision 复用缓存，同一局只允许一个在途请求。
+- 取消会中止宿主任务，迟到结果不能写入候选集；接受候选只填入编辑器，不自动保存，失败后仍可手动开局。
+- 6D 新增 `opening-review.mjs` 和 Page 5：技术错误阻止冻结，叙事提示只提示；冻结生成唯一 `frozenOpening`，不启动引擎、不生成 Receipt。
+- 6E 新增显式引擎适配器协议、读回 Digest/必需字段校验、持久化 Receipt 和 Page 6；无适配器时明确 `unavailable`，不伪造成功。
+- 接受并保存后的 AI 候选可在最终冻结构成 provenance；旧草稿 revision 仍禁止继续接受新候选。
+- 新增 6C–6E 架构与验收文档；Node 核心测试增至 `583` 项，生产包边界通过 `64` 个源文件和 `3` 个入口文件。
+- 生成并安装 `dsht-program-card@0.1.0-rc.24` 到隔离 DSH `3382`；ZIP SHA-256 为 `41786eafe8678c004b39e0fe0a605779524d44d95eadfe75cbf1db01947a4a11`，插件状态为 `ok: true`。
+- 6C 在隔离宿主实际发起 AI 残差任务；本地端点 `127.0.0.1:18080` 返回 `ECONNREFUSED`，页面恢复按钮状态且没有写入候选，失败关闭成立。
+- 6D 实际冻结 revision `1`，快照 Digest 为 `sha256:45922b581fa6c622c508968d2aabfb55d84ed1fbb8d5bd55831a5e18711f300c`；刷新并重新进入后仍保留该快照。
+- 6E 在隔离宿主显示“当前无法交接”和 0 个适配器，冻结 revision `1` 保留但不生成 Receipt；重入后结论不变。
+- 390px 复验页面 `scrollWidth` 与 `clientWidth` 均为 `390px`，没有页面级横向溢出。
 
 ## 当前限制
 
@@ -90,18 +165,24 @@
 - 旧卡片、会话和 `plugin-data` 中的历史 Provider 或 GameMode 引用仍保留；它们不是活动插件注册。
 - 插件 package identity、Host 方法、设置 handler 和 Provider key 已完成 `dsht-program-card` 替换。
 - 包根开发入口仍保留旧 v1 运行期；技术预览候选构建使用声明式开局运行期，两者在正式发布前仍需收敛。
-- 全局启停仍是总开关，逐卡关联决定当前会话是否显示入口；检索、抓取、手动 AI 解析与转译属于下一阶段。
+- 全局启停仍是总开关，逐卡关联决定当前会话是否显示入口；5C 只完成入口决定和恢复，检索、抓取、手动 AI 解析与转译仍在后续阶段。
 - 当前只可靠支持宿主启用的全局独立世界书；逐卡独立世界书绑定尚未在公共宿主插件 API 中确认，不能宣称已完整支持。
 - 没有获批 production Profile、公开 Catalog、License 或正式升级/回滚策略。
-- 浏览器内开局 UI 的视觉、交互和本地模型实玩仍需产品所有者体验反馈；自动化测试不能替代该验收。
+- Page 2 当前使用确定性关键词和结构证据，不调用模型；置信度是提示，不是卡片准入或权威状态。
+- Page 1–4 已完成极光玻璃视觉、返回、未保存保护和窄屏技术验收；产品所有者对最终视觉、复杂世界书卡和实际游玩体验的反馈仍待补充。
+- Page 5 审核冻结已完成；目标 `.dshcard` 初始化、真实读回和通用游玩前端仍未完成。
+- 当前公开宿主 API 不能跨插件枚举/调用/读回任意 GameMode；现有真实程序式卡也不接受起始包注入，因此 Page 6 真实闭环阻塞。
+- 6C 的隔离失败关闭、6D 的冻结/刷新和 6E 的 unavailable 已点验；真实本地模型结构化返回、取消时延和迟到结果仍因模型端点未监听而未证明。
+- 5C 三选一的浏览器视觉、交互和重启恢复已基础验收；场景开局的完整页面体验与本地模型实玩仍待 5D 后续阶段。
 
 ## 下一阶段
 
-1. 收集隔离宿主的视觉、交互、BUG 和本地模型实玩反馈，只修阻塞第一阶段体验的问题。
-2. 评估 `dsh-tavern play run` 在开局之后的自动化游玩回归，区分浏览器 UI 验收与服务端游玩验收。
-3. 再决定 production Profile、License、Catalog、正式版本和升级/回滚策略；在获批前保持 `technical-preview`。
+1. 启动隔离宿主可访问的本地模型端点后，补验 6C 的真实结构化返回、取消和迟到结果；不能以测试替身代替真实模型验收。
+2. 等待宿主公开跨插件 GameMode 调用/读回 API，或让目标 `.dshcard` 显式注册 6E 适配器。
+3. 在真实程序式卡完成“冻结 → 初始化 → 读回 → Receipt”后，才把 6E 标记为端到端完成。
+4. 在真实宿主和产品所有者体验验收通过前保持 `technical-preview`，不提前处理 production Profile、Catalog、License 和正式发布。
 
-4A–4E 技术基线见 [`docs/roadmap.md`](./docs/roadmap.md)。
+4A–4E 技术基线见 [`docs/roadmap.md`](./docs/roadmap.md)，5X 场景入口见 [`docs/roadmap-5x.md`](./docs/roadmap-5x.md)，后续执行路线见 [`docs/roadmap-6x.md`](./docs/roadmap-6x.md)。
 
 ## 禁止事项
 

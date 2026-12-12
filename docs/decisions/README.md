@@ -6,3 +6,5 @@
 - [`0002-plugin-consolidation.md`](./0002-plugin-consolidation.md)：单产品插件、Profile 内聚、探针归档和旧插件清理门禁。
 - [`0003-opening-first-stage.md`](./0003-opening-first-stage.md)：通用开局第一阶段的共享入口、声明式 Profile、最小 Consumer 和非目标；入口准入部分由 `0004` 修订。
 - [`0004-player-selected-content-translation.md`](./0004-player-selected-content-translation.md)：产品二是玩家可选的检索、抓取、手动 AI 解析与程序式转译能力，不另建内容库；待项目所有者确认。
+- [`0005-associated-card-opening-flow.md`](./0005-associated-card-opening-flow.md)：关联即管理、六阶段开局流程、世界风格优先、起始包与开场白分离，以及技术错误与叙事提示的分级；已批准，5C–6D 已按该决策实现。
+- [`0006-local-extraction-ai-residual-and-freeze.md`](./0006-local-extraction-ai-residual-and-freeze.md)：6X 先做通用字段、关键词和本地规则解析，AI 只补残差；Page 5 冻结产品二快照，Page 6 再交接目标引擎；6A–6E 已实现，真实模型与真实引擎闭环分别受外部端点和宿主 API 阻塞。

@@ -152,6 +152,7 @@ export function createV3PluginRuntime({
   projectPlayableState,
   projectClientState,
   isOpeningSetupCardLinked,
+  repository: providedRepository,
   maxBytes,
   idFactory,
   clock,
@@ -184,7 +185,7 @@ export function createV3PluginRuntime({
         builderDisposers.push(runtimeBuilderRegistry.register(registration));
       }
 
-      const repository = createOpeningSessionRepository({
+      const repository = providedRepository ?? createOpeningSessionRepository({
         tavern,
         ...(maxBytes === undefined ? {} : { maxBytes }),
       });
@@ -316,11 +317,12 @@ export function createV3PluginDefinition(runtimeOptions = {}) {
         pluginName: DSHT_PROGRAM_CARD_PACKAGE_NAME,
         defaultEnabled,
         logger: ctx?.logger,
-        startFeature({ isCardLinked } = {}) {
+        startFeature({ isCardLinked, repository } = {}) {
           runtime ??= createV3PluginRuntime({
             ...definitionOptions,
             tavern: ctx?.tavern,
             isOpeningSetupCardLinked: isCardLinked,
+            repository,
           });
           return runtime.apply();
         },

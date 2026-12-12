@@ -328,12 +328,14 @@ test("browser client rejects a non-boolean runtime config switch", async () => {
   );
 });
 
-test("checked-in production client uses the shared opening workspace while defaulting gameplay off", async () => {
+test("checked-in production client uses the continuous opening flow while defaulting gameplay off", async () => {
   const source = await readFile(new URL("../client.js", import.meta.url), "utf8");
   assert.match(source, /registerOpeningSetupGateClient/);
-  assert.match(source, /registerOpeningWorkspaceView/);
+  assert.match(source, /registerOpeningFlowOverlay/);
+  assert.match(source, /Stage 01 \/ Opening Mode/);
+  assert.match(source, /openGameplayView:/);
   assert.match(source, /defaultEnabled: false/);
   assert.match(source, /const panelId = "opening-setup"/);
   assert.match(source, /title: "通用开局"/);
-  assert.match(source, /gameModeName: "opening"/);
+  assert.doesNotMatch(source, /registerOpeningWorkspaceView/);
 });

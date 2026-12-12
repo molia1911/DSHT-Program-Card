@@ -15,6 +15,7 @@ export function createDeclarativeOpeningRuntime({
   providerVersion = 1,
   consumer,
   isCardLinked,
+  repository: providedRepository,
 } = {}) {
   if (!tavern || typeof tavern !== "object") {
     throw new TypeError("Declarative opening runtime requires ctx.tavern");
@@ -28,7 +29,7 @@ export function createDeclarativeOpeningRuntime({
     && typeof tavern.cardRevision === "function"
       ? createDSHOpeningMaterialCatalogReader({ tavern, readTargetCard: readCard })
       : null;
-  const repository = createOpeningSessionRepository({
+  const repository = providedRepository ?? createOpeningSessionRepository({
     tavern,
     ...(maxBytes === undefined ? {} : { maxBytes }),
   });

@@ -4,8 +4,8 @@ DSHT 程序式人物卡的独立后续仓库，用于重新建立产品边界、
 
 ## 当前状态
 
-> **阶段：4E 隔离验收完成，判定为 `technical-preview`。**
-> 声明式 Card Declaration v2、共享 `opening` GameMode、通用字段 UI、Opening Session/Draft、世界书来源与条目选择、统一审核页、冻结 Snapshot、最小 Consumer 和 `opening_ready` Receipt 已通过隔离宿主验收。Node 核心测试 506 项、fixture 测试 51 项、Python 契约测试 222 项全部通过。候选包版本为 `0.1.0-rc.1`，`publishable: false`；安装、刷新、重启、禁用、卸载和重装均已验证。仓库仍不是 production 插件，也不宣称已具备持续游玩能力。
+> **阶段：6C–6E 已实现；6D 隔离验收通过，6C 真实模型和 6E 真实引擎仍受外部条件阻塞；判定仍为 `technical-preview`。**
+> Page 1–4 连续工作台、本地解析、宿主 AI 残差候选、Page 5 审核冻结和 Page 6 显式适配器交接已接通。AI 只处理 `missing/ambiguous` 槽位，接受候选后仍需手动保存；冻结只生成产品二快照，不启动目标引擎。无适配器时 Page 6 明确失败关闭，不伪造 Receipt。Node 核心测试 583 项、fixture 测试 51 项、Python 契约测试 222 项全部通过。最新隔离候选为 `dsht-program-card@0.1.0-rc.24`，`publishable: false`；Page 5 冻结、刷新恢复、Page 6 unavailable 和 390px 无页面级横向溢出已实测，真实本地模型与 `.dshcard` 引擎闭环仍待完成。
 
 旧仓库 `molia1911/DSHT-Program-Card-Issue` 已转为私密，保持为历史来源，不再作为新开发的默认入口。审查与迁移基线为 `38e03270559ef3bbd0111d37c4c8f81491044b27`。
 
@@ -39,6 +39,8 @@ docs/
   codex-rules/    Codex 规则来源与版本快照
   migrations/     已执行迁移的来源与验证记录
   roadmap.md      4A–4E 生产化路线与门禁
+  roadmap-5x.md   5X 产品化路线、场景开局和沙盘计划
+  roadmap-6x.md   本地解析、AI 残差、审核冻结与引擎交接
 schemas/          JSON Schema 等机器可验证协议
 packages/         生产插件及可交付代码
 fixtures/         test-only Profile、测试卡和假宿主
@@ -46,7 +48,7 @@ tests/            跨包测试与仓库级验证
 scripts/          仓库级校验脚本
 ```
 
-当前已包含 4A 通用开局边界与验收文档、4B 声明式共享入口实现、4C 资料与审核体验、4D 冻结与最小消费、4E 隔离验收记录、十个生产 Schema、222 项 Python 契约测试、`ordinary-life` 与脱敏后的 `journey-minimal` test-only 资产，以及 `packages/dsht-program-card/` 下的旧生产外壳和新的声明式运行期。旧 v1 运行期继续作为迁移与回归材料保留。
+当前已包含 4A–4E 技术预览基线、5B–5D Page 1–4 连续开局、6A–6E 本地解析与交接实现、十个生产 Schema、222 项 Python 契约测试、`ordinary-life` 与脱敏后的 `journey-minimal` test-only 资产，以及 `packages/dsht-program-card/` 下的生产候选入口。旧 v1 运行期继续作为迁移与回归材料保留，但不再是候选包默认入口。
 
 ## 验证
 
@@ -64,7 +66,7 @@ npm run check
 - 两个 fixture 的逐文件来源与摘要模式是否合法；
 - 项目文本中是否出现常见密钥模式；
 - 根规则是否保留关键边界；
-- 222 项 Python 契约测试、506 项 Node 核心测试和 51 项 fixture 测试是否全部通过。
+- 222 项 Python 契约测试、583 项 Node 核心测试和 51 项 fixture 测试是否全部通过。
 
 仅运行 Node 侧的仓库校验可执行 `npm test`；Python 测试单独执行 `npm run test:python`。
 
@@ -80,10 +82,20 @@ npm run build:acceptance -- \
 
 该包固定使用 `dsht-program-card`、版本 `0.0.0-test.1`、`private: true` 和 `journey-fixture` Provider，并包含合成 V3 测试卡 `acceptance-card.json`。它不是生产发行版。3B 已在隔离 DSH 克隆中完成安装、入口、绑定、Profile 初始化、真实模型普通回合、刷新重入和进程重启重入验收；详见 [`docs/migrations/0003b-isolated-host-acceptance.md`](./docs/migrations/0003b-isolated-host-acceptance.md)。3C 随后归档旧插件与探针，并验证干净重启、同局重入和退役后真实模型推进；详见 [`docs/migrations/0003c-plugin-retirement.md`](./docs/migrations/0003c-plugin-retirement.md)。3D 在完整冷备份后清理主隔离 DSH，详见 [`docs/migrations/0003d-production-retirement.md`](./docs/migrations/0003d-production-retirement.md)。
 
+5D 当前 UI 候选使用独立的候选构建命令，不把 fixture 或测试卡打入生产包：
+
+```bash
+npm run build:candidate -- \
+  --output=/tmp/dsht-program-card-candidate \
+  --version=0.1.0-rc.22
+```
+
+`0.1.0-rc.24` 已安装到隔离 DSH `3382`。Page 1–4 连续工作台、深海/晨雾主题、Stage 2–4 返回、Stage 3 分节折叠、Stage 4 三种开场方式、起始包变化后的 stale 提示、刷新/进程重启恢复、确认层键盘路径和 390px 无页面横向溢出均已验收。Page 5 实际冻结 revision `1`，刷新后仍保留 `sha256:45922b581fa6c622c508968d2aabfb55d84ed1fbb8d5bd55831a5e18711f300c`；Page 6 无适配器时保持 unavailable，不生成 Receipt。宿主 AI 请求已实际发起，但本地端点 `127.0.0.1:18080` 未监听，页面按失败关闭恢复，未写入候选。相关证据见 6C–6E 验收文档。
+
 ## 下一步
 
-1. 使用隔离宿主完成视觉、交互和本地模型实玩反馈，修复阻塞体验的问题。
-2. 评估 DSH Tavern `dsh-tavern play run` 自动化游玩回归，覆盖开局之后的真实游戏链路。
+1. 启动隔离宿主可访问的本地模型端点后，补验 6C 的真实返回结构、取消和迟到结果；当前端点阻塞不能用测试替身冒充真实模型验收。
+2. 等待宿主公开跨插件 GameMode 调用/读回 API，或让目标 `.dshcard` 显式注册 6E 适配器；完成真实读回后再宣称引擎闭环完成。
 3. 在没有 production Profile、License、Catalog 和发布策略前，保持 `technical-preview`，不扩大发布声明。
 
 完整门禁与当前阶段状态见 [`docs/roadmap.md`](./docs/roadmap.md)。

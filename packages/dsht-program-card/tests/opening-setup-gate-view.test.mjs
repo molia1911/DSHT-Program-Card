@@ -127,6 +127,9 @@ function clientHarness({
   linked: initialLinked = false,
   currentGameId = "game-001",
   currentCardLinked = initialLinked,
+  currentCardSupported = currentCardLinked,
+  currentCardAnalysisAvailable = false,
+  useOverlay = false,
   currentCardState = initialLinked ? "ready" : "unlinked",
   currentGameWatchIntervalMs = 0,
   broadcastChannelFactory = null,
@@ -140,15 +143,21 @@ function clientHarness({
   let composerDisposed = 0;
   let gameModeDisposed = 0;
   let gameModeRegistrations = 0;
+  let overlayRegistrations = 0;
+  let overlayDisposed = 0;
+  let lastOverlayArgs = null;
   let linked = initialLinked;
   let enabled = getEnabled;
   let activeGameId = currentGameId;
+  const decisions = new Map();
   const currentCards = new Map([[
     currentGameId,
     {
       cardId: currentCardLinked ? "cards/program-card.json" : "cards/plain.json",
       linked: currentCardLinked,
       openingSetupState: currentCardState,
+      supported: currentCardSupported,
+      analysisAvailable: currentCardAnalysisAvailable,
     },
   ]]);
   const cards = [{
@@ -164,21 +173,79 @@ function clientHarness({
     revision: 1,
     error: null,
   }];
+  function currentCardFor(gameId) {
+    return currentCards.get(gameId) ?? {
+      cardId: null,
+      linked: false,
+      openingSetupState: "missing",
+    };
+  }
+  function modeOptions() {
+    return [
+      { mode: "native", label: "使用宿主原生开局", available: true, reason: null },
+      { mode: "scene", label: "使用场景开局", available: true, reason: null },
+      {
+        mode: "sandbox",
+        label: "使用沙盘开局",
+        available: false,
+        reason: "沙盘配置尚未接通；当前可先选择场景开局或宿主原生开局。",
+      },
+    ];
+  }
+  function openingEntryFor(gameId) {
+    const current = currentCardFor(gameId);
+    const decision = decisions.get(gameId) ?? null;
+    const nativeOptedOut = decision?.status === "native-opt-out";
+    const linkedNow = current.linked === true
+      && current.openingSetupState === "ready"
+      && !nativeOptedOut;
+    return {
+      gameId,
+      ...current,
+      decision,
+      analysisAvailable: current.analysisAvailable === true,
+      entryVisible: linkedNow,
+      entryState: nativeOptedOut
+        ? "native-opt-out"
+        : !linkedNow
+          ? "hidden"
+          : decision === null
+            ? "choose"
+            : "resume",
+      modeOptions: modeOptions(),
+    };
+  }
   const tavernUi = {
     async callHost(name, args) {
       calls.push({ name, args });
       if (args.op === "linkCard") linked = true;
       if (args.op === "unlinkCard") linked = false;
       if (args.op === "currentCard") {
-        const current = currentCards.get(args.gameId) ?? {
-          cardId: null,
-          linked: false,
-          openingSetupState: "missing",
-        };
         return {
           gameId: args.gameId,
-          ...current,
+          ...currentCardFor(args.gameId),
         };
+      }
+      if (args.op === "openingEntry") return openingEntryFor(args.gameId);
+      if (args.op === "selectOpeningMode") {
+        const current = currentCardFor(args.gameId);
+        if (current.linked !== true || current.openingSetupState !== "ready") {
+          throw Object.assign(new Error("Card is not ready"), {
+            code: "OPENING_SETUP_CARD_NOT_READY",
+          });
+        }
+        if (args.mode === "sandbox") {
+          throw Object.assign(new Error("Sandbox is unavailable"), {
+            code: "OPENING_SETUP_SANDBOX_UNAVAILABLE",
+          });
+        }
+        decisions.set(args.gameId, {
+          mode: args.mode,
+          status: args.mode === "native" ? "native-opt-out" : "draft",
+          cardId: current.cardId,
+          cardRevision: 1,
+        });
+        return openingEntryFor(args.gameId);
       }
       if (args.op === "set") enabled = args.openingSetupEnabled;
       return {
@@ -228,10 +295,20 @@ function clientHarness({
     defaultEnabled,
     currentGameWatchIntervalMs,
     broadcastChannelFactory,
-    registerGameModeView() {
-      gameModeRegistrations += 1;
-      return () => { gameModeDisposed += 1; };
-    },
+    ...(useOverlay
+      ? {
+          openGameplayView(args) {
+            lastOverlayArgs = args;
+            overlayRegistrations += 1;
+            return () => { overlayDisposed += 1; };
+          },
+        }
+      : {
+          registerGameModeView() {
+            gameModeRegistrations += 1;
+            return () => { gameModeDisposed += 1; };
+          },
+        }),
   });
   return {
     calls,
@@ -245,6 +322,10 @@ function clientHarness({
     get composerDisposed() { return composerDisposed; },
     get gameModeRegistrations() { return gameModeRegistrations; },
     get gameModeDisposed() { return gameModeDisposed; },
+    get overlayRegistrations() { return overlayRegistrations; },
+    get overlayDisposed() { return overlayDisposed; },
+    get lastOverlayArgs() { return lastOverlayArgs; },
+    get decisions() { return decisions; },
     setCurrentGame(gameId, card) {
       activeGameId = gameId;
       currentCards.set(gameId, card);
@@ -255,6 +336,9 @@ function clientHarness({
     },
     setCurrentCard(card) {
       currentCards.set(activeGameId, card);
+    },
+    setDecision(gameId, decision) {
+      decisions.set(gameId, structuredClone(decision));
     },
   };
 }
@@ -401,6 +485,7 @@ test("client keeps the native flow until the player opens a linked card setup", 
     linked: true,
     currentCardLinked: true,
     currentCardState: "ready",
+    useOverlay: true,
   });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(linked.gameModeRegistrations, 0);
@@ -411,9 +496,23 @@ test("client keeps the native flow until the player opens a linked card setup", 
     && node.children?.[0] === "进入开局设定");
   assert.ok(open);
   await open.props.onClick();
-  assert.equal(linked.gameModeRegistrations, 1);
+  assert.equal(linked.gameModeRegistrations, 0);
+  assert.equal(linked.overlayRegistrations, 1);
+  assert.equal(typeof linked.lastOverlayArgs.onDecisionChange, "function");
+  linked.setDecision("game-001", {
+    mode: "scene",
+    status: "draft",
+    cardId: "cards/program-card.json",
+    cardRevision: 1,
+  });
+  linked.lastOverlayArgs.onDecisionChange();
+  assert.equal(linked.decisions.get("game-001").mode, "scene");
+  const resumed = await renderNativeEntry(linked);
+  assert.ok(findElement(resumed, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续开局设定"));
   linked.dispose();
-  assert.equal(linked.gameModeDisposed, 1);
+  assert.equal(linked.overlayDisposed, 1);
 
   const changed = clientHarness({
     defaultEnabled: true,
@@ -426,6 +525,120 @@ test("client keeps the native flow until the player opens a linked card setup", 
   assert.equal(await renderNativeEntry(changed), null);
   assert.equal(changed.gameModeRegistrations, 0);
   changed.dispose();
+});
+
+test("opening the workspace without choosing does not create a decision", async () => {
+  const harness = clientHarness({
+    defaultEnabled: true,
+    getEnabled: true,
+    linked: true,
+    currentCardLinked: true,
+    currentCardState: "ready",
+    useOverlay: true,
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const entry = await renderNativeEntry(harness);
+  const open = findElement(entry, node =>
+    node.type === "button"
+    && node.children?.[0] === "进入开局设定");
+  await open.props.onClick();
+
+  assert.equal(harness.decisions.size, 0);
+  assert.equal(harness.overlayRegistrations, 1);
+  harness.lastOverlayArgs.onClose();
+  const restored = await renderNativeEntry(harness);
+  assert.ok(findElement(restored, node =>
+    node.type === "button"
+    && node.children?.[0] === "进入开局设定"));
+  harness.dispose();
+});
+
+test("ordinary linked cards open the continuous workspace and refresh after a decision", async () => {
+  const harness = clientHarness({
+    defaultEnabled: true,
+    getEnabled: true,
+    linked: true,
+    currentCardLinked: true,
+    currentCardSupported: false,
+    currentCardAnalysisAvailable: true,
+    useOverlay: true,
+    currentCardState: "ready",
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  let entry = await renderNativeEntry(harness);
+  await findElement(entry, node =>
+    node.type === "button"
+    && node.children?.[0] === "进入开局设定").props.onClick();
+  assert.equal(harness.overlayRegistrations, 1);
+  assert.equal(harness.gameModeRegistrations, 0);
+  harness.setDecision("game-001", {
+    mode: "scene",
+    status: "draft",
+    cardId: "cards/program-card.json",
+    cardRevision: 1,
+  });
+  harness.lastOverlayArgs.onDecisionChange();
+  assert.equal(harness.decisions.get("game-001").mode, "scene");
+  assert.equal(harness.gameModeRegistrations, 0);
+  assert.equal(harness.overlayRegistrations, 1);
+  const resumed = await renderNativeEntry(harness);
+  assert.ok(findElement(resumed, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续开局设定"));
+  harness.dispose();
+  assert.equal(harness.overlayDisposed, 1);
+});
+
+test("native opening hides the entry for this game and keeps scene resumable", async () => {
+  const native = clientHarness({
+    defaultEnabled: true,
+    getEnabled: true,
+    linked: true,
+    currentCardLinked: true,
+    currentCardState: "ready",
+    useOverlay: true,
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  let entry = await renderNativeEntry(native);
+  await findElement(entry, node =>
+    node.type === "button"
+    && node.children?.[0] === "进入开局设定").props.onClick();
+  native.setDecision("game-001", {
+    mode: "native",
+    status: "native-opt-out",
+    cardId: "cards/program-card.json",
+    cardRevision: 1,
+  });
+  native.lastOverlayArgs.onDecisionChange();
+  assert.equal(native.overlayRegistrations, 1);
+  assert.equal(native.decisions.get("game-001").status, "native-opt-out");
+  assert.equal(await renderNativeEntry(native), null);
+
+  const resumed = clientHarness({
+    defaultEnabled: true,
+    getEnabled: true,
+    linked: true,
+    currentCardLinked: true,
+    currentCardState: "ready",
+    useOverlay: true,
+  });
+  resumed.setDecision("game-001", {
+    mode: "scene",
+    status: "draft",
+    cardId: "cards/program-card.json",
+    cardRevision: 1,
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const resumedEntry = await renderNativeEntry(resumed);
+  const continueButton = findElement(resumedEntry, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续开局设定");
+  assert.ok(continueButton);
+  await continueButton.props.onClick();
+  assert.equal(resumed.overlayRegistrations, 1);
+
+  native.dispose();
+  resumed.dispose();
 });
 
 test("current-game watcher closes an opened setup and requires an explicit re-entry", async () => {
@@ -450,6 +663,7 @@ test("current-game watcher closes an opened setup and requires an explicit re-en
     cardId: "cards/plain.json",
     linked: false,
     openingSetupState: "unlinked",
+    supported: false,
   });
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(harness.gameModeDisposed, 1);
@@ -458,6 +672,7 @@ test("current-game watcher closes an opened setup and requires an explicit re-en
     cardId: "cards/program-card.json",
     linked: true,
     openingSetupState: "ready",
+    supported: true,
   });
   await new Promise(resolve => setTimeout(resolve, 20));
   assert.equal(harness.gameModeRegistrations, 1);

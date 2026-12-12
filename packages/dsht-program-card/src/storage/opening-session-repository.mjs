@@ -1,7 +1,36 @@
 import { isDeepStrictEqual } from "node:util";
+import { createHash } from "node:crypto";
+
+import {
+  validateOpeningAiCandidateSet,
+} from "../services/opening-ai-candidates.mjs";
+import {
+  validateOpeningHandoffReceipt,
+} from "../services/opening-engine-handoff.mjs";
 
 export const STORAGE_SCHEMA_VERSION = 1;
+export const OPENING_DECISION_SCHEMA_VERSION = 1;
+export const SCENE_DRAFT_SCHEMA_VERSION = 1;
+export const OPENING_DRAFT_SCHEMA_VERSION = 1;
 export const DEFAULT_OPENING_DATA_MAX_BYTES = 224 * 1024;
+
+export const OPENING_DECISION_MODES = Object.freeze({
+  NATIVE: "native",
+  SCENE: "scene",
+  SANDBOX: "sandbox",
+});
+
+export const OPENING_TEXT_MODES = Object.freeze({
+  CARD: "card",
+  REWRITE: "rewrite",
+  CUSTOM: "custom",
+});
+
+const OPENING_DECISION_STATUSES = Object.freeze({
+  [OPENING_DECISION_MODES.NATIVE]: "native-opt-out",
+  [OPENING_DECISION_MODES.SCENE]: "draft",
+  [OPENING_DECISION_MODES.SANDBOX]: "draft",
+});
 
 const hasOwn = (value, key) => Object.prototype.hasOwnProperty.call(value, key);
 
@@ -87,10 +116,462 @@ export function createEmptyOpeningSessionEnvelope() {
     storageSchemaVersion: STORAGE_SCHEMA_VERSION,
     repositoryRevision: 0,
     resolvedRevisionCounter: 0,
+    openingDecision: null,
+    sceneDraft: null,
+    openingDraft: null,
+    aiCandidateSet: null,
+    frozenOpening: null,
+    openingHandoff: null,
     openingSession: null,
     draft: null,
     resolvedSnapshot: null,
   };
+}
+
+function validateBoundedString(value, label, maxLength, { required = true } = {}) {
+  if (typeof value !== "string"
+    || (required && !value.trim())
+    || value.length > maxLength) {
+    throw repositoryError("INVALID_SCENE_DRAFT", label + " is invalid");
+  }
+}
+
+function validateSceneDraft(draft) {
+  if (draft === null) return;
+  if (!isPlainObject(draft)) {
+    throw repositoryError("INVALID_SCENE_DRAFT", "Scene draft must be an object or null");
+  }
+  const expectedKeys = [
+    "schemaVersion",
+    "draftId",
+    "revision",
+    "mode",
+    "cardId",
+    "cardRevision",
+    "analysisId",
+    "sourceDigest",
+    "sourceRefs",
+    "entryRefs",
+    "values",
+    "origins",
+    "savedAt",
+  ].sort();
+  if (!isDeepStrictEqual(Object.keys(draft).sort(), expectedKeys)) {
+    throw repositoryError("INVALID_SCENE_DRAFT", "Scene draft contains missing or unsupported fields");
+  }
+  if (draft.schemaVersion !== SCENE_DRAFT_SCHEMA_VERSION) {
+    throw repositoryError("UNSUPPORTED_SCENE_DRAFT_SCHEMA", "Unsupported scene draft schema version");
+  }
+  validateBoundedString(draft.draftId, "Scene draft ID", 128);
+  if (!Number.isSafeInteger(draft.revision) || draft.revision < 1) {
+    throw repositoryError("INVALID_SCENE_DRAFT_REVISION", "Scene draft revision is invalid");
+  }
+  if (draft.mode !== OPENING_DECISION_MODES.SCENE) {
+    throw repositoryError("INVALID_SCENE_DRAFT_MODE", "Scene draft mode must be scene");
+  }
+  validateBoundedString(draft.cardId, "Scene draft card ID", 512);
+  if (!Number.isSafeInteger(draft.cardRevision) || draft.cardRevision < 0) {
+    throw repositoryError("INVALID_SCENE_DRAFT_CARD_REVISION", "Scene draft card revision is invalid");
+  }
+  validateBoundedString(draft.analysisId, "Scene draft analysis ID", 160);
+  if (typeof draft.sourceDigest !== "string" || !/^sha256:[0-9a-f]{64}$/.test(draft.sourceDigest)) {
+    throw repositoryError("INVALID_SCENE_DRAFT_DIGEST", "Scene draft source digest must be SHA-256");
+  }
+  if (!Array.isArray(draft.sourceRefs) || draft.sourceRefs.length > 6) {
+    throw repositoryError("INVALID_SCENE_DRAFT_SOURCES", "Scene draft source references are invalid");
+  }
+  for (const source of draft.sourceRefs) {
+    if (!isPlainObject(source)
+      || !isDeepStrictEqual(Object.keys(source).sort(), ["entryCount", "kind", "name", "sourceId"])) {
+      throw repositoryError("INVALID_SCENE_DRAFT_SOURCES", "Scene draft source reference fields are invalid");
+    }
+    validateBoundedString(source.sourceId, "Scene draft source ID", 160);
+    validateBoundedString(source.name, "Scene draft source name", 160);
+    if (!["card", "standalone"].includes(source.kind)
+      || !Number.isSafeInteger(source.entryCount)
+      || source.entryCount < 0) {
+      throw repositoryError("INVALID_SCENE_DRAFT_SOURCES", "Scene draft source metadata is invalid");
+    }
+  }
+  if (!Array.isArray(draft.entryRefs) || draft.entryRefs.length > 8) {
+    throw repositoryError("INVALID_SCENE_DRAFT_ENTRIES", "Scene draft entry references are invalid");
+  }
+  for (const entry of draft.entryRefs) {
+    if (!isPlainObject(entry)
+      || !isDeepStrictEqual(Object.keys(entry).sort(), ["digest", "entryId", "sourceId", "title"])) {
+      throw repositoryError("INVALID_SCENE_DRAFT_ENTRIES", "Scene draft entry reference fields are invalid");
+    }
+    validateBoundedString(entry.sourceId, "Scene draft entry source ID", 160);
+    validateBoundedString(entry.entryId, "Scene draft entry ID", 160);
+    validateBoundedString(entry.title, "Scene draft entry title", 140);
+    if (typeof entry.digest !== "string" || !/^sha256:[0-9a-f]{64}$/.test(entry.digest)) {
+      throw repositoryError("INVALID_SCENE_DRAFT_ENTRIES", "Scene draft entry digest must be SHA-256");
+    }
+  }
+
+  const values = draft.values;
+  if (!isPlainObject(values)
+    || !isDeepStrictEqual(Object.keys(values).sort(), [
+      "cast",
+      "protagonist",
+      "relationships",
+      "scene",
+    ])) {
+    throw repositoryError("INVALID_SCENE_DRAFT_VALUES", "Scene draft values are invalid");
+  }
+  if (!isPlainObject(values.protagonist)
+    || !isDeepStrictEqual(Object.keys(values.protagonist).sort(), ["displayName", "identity"])) {
+    throw repositoryError("INVALID_SCENE_DRAFT_VALUES", "Scene draft protagonist values are invalid");
+  }
+  validateBoundedString(values.protagonist.displayName, "Protagonist display name", 120, { required: false });
+  validateBoundedString(values.protagonist.identity, "Protagonist identity", 240, { required: false });
+  if (!isPlainObject(values.scene)
+    || !isDeepStrictEqual(Object.keys(values.scene).sort(), ["location", "situation", "time"])) {
+    throw repositoryError("INVALID_SCENE_DRAFT_VALUES", "Scene draft scene values are invalid");
+  }
+  validateBoundedString(values.scene.location, "Scene location", 240, { required: false });
+  validateBoundedString(values.scene.time, "Scene time", 160, { required: false });
+  validateBoundedString(values.scene.situation, "Scene situation", 600, { required: false });
+  if (!isPlainObject(values.cast)
+    || !isDeepStrictEqual(Object.keys(values.cast), ["present"])
+    || !Array.isArray(values.cast.present)
+    || values.cast.present.length > 12) {
+    throw repositoryError("INVALID_SCENE_DRAFT_VALUES", "Scene draft cast values are invalid");
+  }
+  for (const person of values.cast.present) {
+    validateBoundedString(person, "Present character", 120);
+  }
+  if (!Array.isArray(values.relationships) || values.relationships.length > 12) {
+    throw repositoryError("INVALID_SCENE_DRAFT_VALUES", "Scene draft relationships are invalid");
+  }
+  for (const relationship of values.relationships) {
+    if (!isPlainObject(relationship)
+      || !isDeepStrictEqual(Object.keys(relationship).sort(), ["person", "relation"])) {
+      throw repositoryError("INVALID_SCENE_DRAFT_VALUES", "Scene draft relationship fields are invalid");
+    }
+    validateBoundedString(relationship.person, "Relationship person", 120);
+    validateBoundedString(relationship.relation, "Relationship description", 240);
+  }
+
+  const originKeys = [
+    "protagonist.displayName",
+    "protagonist.identity",
+    "scene.location",
+    "scene.time",
+    "scene.situation",
+    "cast.present",
+    "relationships",
+  ].sort();
+  if (!isPlainObject(draft.origins)
+    || !isDeepStrictEqual(Object.keys(draft.origins).sort(), originKeys)) {
+    throw repositoryError("INVALID_SCENE_DRAFT_ORIGINS", "Scene draft value origins are invalid");
+  }
+  for (const origin of Object.values(draft.origins)) {
+    if (!["player", "card", "worldbook", "derived", "ai-confirmed", "preset", "random"].includes(origin)) {
+      throw repositoryError("INVALID_SCENE_DRAFT_ORIGINS", "Scene draft value origin is unsupported");
+    }
+  }
+  if (!Number.isSafeInteger(draft.savedAt) || draft.savedAt < 0) {
+    throw repositoryError("INVALID_SCENE_DRAFT_SAVED_AT", "Scene draft savedAt is invalid");
+  }
+}
+
+function validateOpeningString(value, label, maxLength, { required = true } = {}) {
+  if (typeof value !== "string"
+    || (required && !value.trim())
+    || value.length > maxLength) {
+    throw repositoryError("INVALID_OPENING_DRAFT", label + " is invalid");
+  }
+}
+
+function validateOpeningDraft(draft) {
+  if (draft === null) return;
+  if (!isPlainObject(draft)) {
+    throw repositoryError("INVALID_OPENING_DRAFT", "Opening draft must be an object or null");
+  }
+  const expectedKeys = [
+    "schemaVersion",
+    "draftId",
+    "revision",
+    "cardId",
+    "cardRevision",
+    "analysisId",
+    "sourceDigest",
+    "sceneDraftRef",
+    "mode",
+    "sourceOpeningId",
+    "sourceOpeningLabel",
+    "sourceOpeningDigest",
+    "content",
+    "contentDigest",
+    "savedAt",
+  ].sort();
+  if (!isDeepStrictEqual(Object.keys(draft).sort(), expectedKeys)) {
+    throw repositoryError("INVALID_OPENING_DRAFT", "Opening draft contains missing or unsupported fields");
+  }
+  if (draft.schemaVersion !== OPENING_DRAFT_SCHEMA_VERSION) {
+    throw repositoryError(
+      "UNSUPPORTED_OPENING_DRAFT_SCHEMA",
+      "Unsupported opening draft schema version",
+    );
+  }
+  validateOpeningString(draft.draftId, "Opening draft ID", 128);
+  if (!Number.isSafeInteger(draft.revision) || draft.revision < 1) {
+    throw repositoryError("INVALID_OPENING_DRAFT_REVISION", "Opening draft revision is invalid");
+  }
+  validateOpeningString(draft.cardId, "Opening draft card ID", 512);
+  if (!Number.isSafeInteger(draft.cardRevision) || draft.cardRevision < 0) {
+    throw repositoryError(
+      "INVALID_OPENING_DRAFT_CARD_REVISION",
+      "Opening draft card revision is invalid",
+    );
+  }
+  validateOpeningString(draft.analysisId, "Opening draft analysis ID", 160);
+  if (typeof draft.sourceDigest !== "string"
+    || !/^sha256:[0-9a-f]{64}$/.test(draft.sourceDigest)) {
+    throw repositoryError(
+      "INVALID_OPENING_DRAFT_DIGEST",
+      "Opening draft source digest must be SHA-256",
+    );
+  }
+  if (!isPlainObject(draft.sceneDraftRef)
+    || !isDeepStrictEqual(Object.keys(draft.sceneDraftRef).sort(), [
+      "draftId",
+      "revision",
+    ])) {
+    throw repositoryError(
+      "INVALID_OPENING_DRAFT_SCENE_REF",
+      "Opening draft scene reference is invalid",
+    );
+  }
+  validateOpeningString(
+    draft.sceneDraftRef.draftId,
+    "Opening draft scene ID",
+    128,
+  );
+  if (!Number.isSafeInteger(draft.sceneDraftRef.revision)
+    || draft.sceneDraftRef.revision < 1) {
+    throw repositoryError(
+      "INVALID_OPENING_DRAFT_SCENE_REF",
+      "Opening draft scene revision is invalid",
+    );
+  }
+  if (!Object.values(OPENING_TEXT_MODES).includes(draft.mode)) {
+    throw repositoryError(
+      "INVALID_OPENING_DRAFT_MODE",
+      "Opening draft mode must be card, rewrite, or custom",
+    );
+  }
+  if (draft.mode === OPENING_TEXT_MODES.CUSTOM) {
+    if (draft.sourceOpeningId !== null
+      || draft.sourceOpeningLabel !== ""
+      || draft.sourceOpeningDigest !== null) {
+      throw repositoryError(
+        "INVALID_OPENING_DRAFT_SOURCE",
+        "A custom opening cannot reference a card opening",
+      );
+    }
+  } else {
+    validateOpeningString(
+      draft.sourceOpeningId,
+      "Opening source opening ID",
+      160,
+    );
+    validateOpeningString(
+      draft.sourceOpeningLabel,
+      "Opening source label",
+      160,
+    );
+    if (typeof draft.sourceOpeningDigest !== "string"
+      || !/^sha256:[0-9a-f]{64}$/.test(draft.sourceOpeningDigest)) {
+      throw repositoryError(
+        "INVALID_OPENING_DRAFT_SOURCE",
+        "Opening source digest must be SHA-256",
+      );
+    }
+  }
+  validateOpeningString(draft.content, "Opening content", 12000);
+  if (typeof draft.contentDigest !== "string"
+    || !/^sha256:[0-9a-f]{64}$/.test(draft.contentDigest)) {
+    throw repositoryError(
+      "INVALID_OPENING_DRAFT_CONTENT_DIGEST",
+      "Opening content digest must be SHA-256",
+    );
+  }
+  const actualContentDigest = "sha256:"
+    + createHash("sha256").update(draft.content, "utf8").digest("hex");
+  if (draft.contentDigest !== actualContentDigest) {
+    throw repositoryError(
+      "INVALID_OPENING_DRAFT_CONTENT_DIGEST",
+      "Opening content digest does not match its content",
+    );
+  }
+  if (!Number.isSafeInteger(draft.savedAt) || draft.savedAt < 0) {
+    throw repositoryError(
+      "INVALID_OPENING_DRAFT_SAVED_AT",
+      "Opening draft savedAt is invalid",
+    );
+  }
+}
+
+function validateOpeningDecision(decision) {
+  if (decision === null) return;
+  if (!isPlainObject(decision)) {
+    throw repositoryError("INVALID_OPENING_DECISION", "Opening decision must be an object or null");
+  }
+  const expectedKeys = [
+    "schemaVersion",
+    "mode",
+    "status",
+    "cardId",
+    "cardRevision",
+  ];
+  if (!isDeepStrictEqual(Object.keys(decision).sort(), [...expectedKeys].sort())) {
+    throw repositoryError("INVALID_OPENING_DECISION", "Opening decision contains missing or unsupported fields");
+  }
+  if (decision.schemaVersion !== OPENING_DECISION_SCHEMA_VERSION) {
+    throw repositoryError("UNSUPPORTED_OPENING_DECISION_SCHEMA", "Unsupported opening decision schema version");
+  }
+  if (!Object.hasOwn(OPENING_DECISION_STATUSES, decision.mode)) {
+    throw repositoryError("INVALID_OPENING_DECISION_MODE", "Opening decision mode is invalid");
+  }
+  if (decision.status !== OPENING_DECISION_STATUSES[decision.mode]) {
+    throw repositoryError("INVALID_OPENING_DECISION_STATUS", "Opening decision status does not match its mode");
+  }
+  if (typeof decision.cardId !== "string"
+    || !decision.cardId.trim()
+    || decision.cardId.length > 512) {
+    throw repositoryError("INVALID_OPENING_DECISION_CARD", "Opening decision cardId is invalid");
+  }
+  if (!(typeof decision.cardRevision === "string" && decision.cardRevision.trim())
+    && !(Number.isSafeInteger(decision.cardRevision) && decision.cardRevision >= 0)) {
+    throw repositoryError("INVALID_OPENING_DECISION_REVISION", "Opening decision card revision is invalid");
+  }
+}
+
+function validateFrozenOpeningRecord(frozenOpening, gameId = undefined) {
+  if (frozenOpening === null) return;
+  if (!isPlainObject(frozenOpening)) {
+    throw repositoryError(
+      "INVALID_FROZEN_OPENING",
+      "Frozen opening must be an object or null",
+    );
+  }
+  const expectedKeys = [
+    "schemaVersion",
+    "frozenOpeningId",
+    "gameId",
+    "frozenRevision",
+    "card",
+    "analysisId",
+    "sourceDigest",
+    "scene",
+    "opening",
+    "usedCandidateIds",
+    "sources",
+    "entries",
+    "checks",
+    "snapshotDigest",
+    "frozenAt",
+  ].sort();
+  if (!isDeepStrictEqual(Object.keys(frozenOpening).sort(), expectedKeys)) {
+    throw repositoryError(
+      "INVALID_FROZEN_OPENING",
+      "Frozen opening contains missing or unsupported fields",
+    );
+  }
+  if (frozenOpening.schemaVersion !== 1
+    || (gameId !== undefined && frozenOpening.gameId !== gameId)
+    || !Number.isSafeInteger(frozenOpening.frozenRevision)
+    || frozenOpening.frozenRevision < 1
+    || !Number.isSafeInteger(frozenOpening.frozenAt)
+    || frozenOpening.frozenAt < 0) {
+    throw repositoryError("INVALID_FROZEN_OPENING", "Frozen opening identity is invalid");
+  }
+  validateBoundedString(frozenOpening.frozenOpeningId, "Frozen opening ID", 160);
+  validateBoundedString(frozenOpening.analysisId, "Frozen opening analysis ID", 160);
+  if (!isPlainObject(frozenOpening.card)
+    || !isDeepStrictEqual(Object.keys(frozenOpening.card).sort(), ["cardId", "revision"])) {
+    throw repositoryError("INVALID_FROZEN_OPENING", "Frozen opening card identity is invalid");
+  }
+  validateBoundedString(frozenOpening.card.cardId, "Frozen opening card ID", 512);
+  if (!Number.isSafeInteger(frozenOpening.card.revision)
+    || frozenOpening.card.revision < 0) {
+    throw repositoryError("INVALID_FROZEN_OPENING", "Frozen opening card revision is invalid");
+  }
+  for (const digestName of ["sourceDigest", "snapshotDigest"]) {
+    const digest = frozenOpening[digestName];
+    if (typeof digest !== "string" || !/^sha256:[0-9a-f]{64}$/.test(digest)) {
+      throw repositoryError(
+        "INVALID_FROZEN_OPENING",
+        "Frozen opening " + digestName + " must be SHA-256",
+      );
+    }
+  }
+  if (!isPlainObject(frozenOpening.scene)
+    || !isDeepStrictEqual(Object.keys(frozenOpening.scene).sort(), [
+      "draftId",
+      "origins",
+      "revision",
+      "values",
+    ])) {
+    throw repositoryError("INVALID_FROZEN_OPENING", "Frozen opening scene is invalid");
+  }
+  validateBoundedString(frozenOpening.scene.draftId, "Frozen opening scene ID", 128);
+  if (!Number.isSafeInteger(frozenOpening.scene.revision)
+    || frozenOpening.scene.revision < 1
+    || !isPlainObject(frozenOpening.scene.values)
+    || !isPlainObject(frozenOpening.scene.origins)) {
+    throw repositoryError("INVALID_FROZEN_OPENING", "Frozen opening scene is invalid");
+  }
+  if (!isPlainObject(frozenOpening.opening)
+    || !isDeepStrictEqual(Object.keys(frozenOpening.opening).sort(), [
+      "content",
+      "contentDigest",
+      "draftId",
+      "mode",
+      "revision",
+      "sourceOpeningId",
+    ])) {
+    throw repositoryError("INVALID_FROZEN_OPENING", "Frozen opening text is invalid");
+  }
+  validateBoundedString(frozenOpening.opening.draftId, "Frozen opening draft ID", 128);
+  if (!Number.isSafeInteger(frozenOpening.opening.revision)
+    || frozenOpening.opening.revision < 1
+    || !["card", "rewrite", "custom"].includes(frozenOpening.opening.mode)
+    || !(frozenOpening.opening.sourceOpeningId === null
+      || (typeof frozenOpening.opening.sourceOpeningId === "string"
+        && frozenOpening.opening.sourceOpeningId.length <= 160))) {
+    throw repositoryError("INVALID_FROZEN_OPENING", "Frozen opening text is invalid");
+  }
+  validateBoundedString(frozenOpening.opening.content, "Frozen opening content", 12000);
+  if (typeof frozenOpening.opening.contentDigest !== "string"
+    || !/^sha256:[0-9a-f]{64}$/.test(frozenOpening.opening.contentDigest)
+    || frozenOpening.opening.contentDigest !== "sha256:"
+      + createHash("sha256")
+        .update(frozenOpening.opening.content, "utf8")
+        .digest("hex")) {
+    throw repositoryError("INVALID_FROZEN_OPENING", "Frozen opening content digest is invalid");
+  }
+  if (!Array.isArray(frozenOpening.usedCandidateIds)
+    || frozenOpening.usedCandidateIds.length > 12
+    || frozenOpening.usedCandidateIds.some(value =>
+      typeof value !== "string" || !value || value.length > 160)
+    || !Array.isArray(frozenOpening.sources)
+    || frozenOpening.sources.length > 6
+    || !Array.isArray(frozenOpening.entries)
+    || frozenOpening.entries.length > 8
+    || !isPlainObject(frozenOpening.checks)
+    || !Array.isArray(frozenOpening.checks.technical)
+    || !Array.isArray(frozenOpening.checks.narrative)
+    || !Array.isArray(frozenOpening.checks.info)
+    || [...frozenOpening.checks.technical,
+      ...frozenOpening.checks.narrative,
+      ...frozenOpening.checks.info].some(value =>
+      typeof value !== "string" || !value || value.length > 160)) {
+    throw repositoryError("INVALID_FROZEN_OPENING", "Frozen opening references or checks are invalid");
+  }
+  assertJsonValue(frozenOpening);
 }
 
 function draftReference(draft) {
@@ -109,7 +590,7 @@ function resolvedReference(snapshot) {
   };
 }
 
-export function validateOpeningSessionEnvelope(record) {
+export function validateOpeningSessionEnvelope(record, { gameId } = {}) {
   if (!isPlainObject(record)) {
     throw repositoryError("INVALID_STORAGE_ENVELOPE", "Storage envelope must be an object");
   }
@@ -118,12 +599,28 @@ export function validateOpeningSessionEnvelope(record) {
     "storageSchemaVersion",
     "repositoryRevision",
     "resolvedRevisionCounter",
+    "openingDecision",
+    "sceneDraft",
+    "openingDraft",
+    "aiCandidateSet",
+    "frozenOpening",
+    "openingHandoff",
     "openingSession",
     "draft",
     "resolvedSnapshot",
   ];
   const actualKeys = Object.keys(record).sort();
-  if (!isDeepStrictEqual(actualKeys, [...expectedKeys].sort())) {
+  const optionalPreSessionKeys = new Set([
+    "openingDecision",
+    "sceneDraft",
+    "openingDraft",
+    "aiCandidateSet",
+    "frozenOpening",
+    "openingHandoff",
+  ]);
+  const requiredKeys = expectedKeys.filter(key => !optionalPreSessionKeys.has(key));
+  if (actualKeys.some(key => !expectedKeys.includes(key))
+    || requiredKeys.some(key => !actualKeys.includes(key))) {
     throw repositoryError("INVALID_STORAGE_ENVELOPE", "Unexpected storage envelope fields");
   }
   if (record.storageSchemaVersion !== STORAGE_SCHEMA_VERSION) {
@@ -135,6 +632,14 @@ export function validateOpeningSessionEnvelope(record) {
   if (!Number.isSafeInteger(record.resolvedRevisionCounter) || record.resolvedRevisionCounter < 0) {
     throw repositoryError("INVALID_RESOLVED_REVISION_COUNTER", "Invalid Resolved Snapshot revision counter");
   }
+  if (Object.hasOwn(record, "openingDecision")) {
+    validateOpeningDecision(record.openingDecision);
+  }
+  validateSceneDraft(record.sceneDraft ?? null);
+  validateOpeningDraft(record.openingDraft ?? null);
+  validateOpeningAiCandidateSet(record.aiCandidateSet ?? null);
+  validateFrozenOpeningRecord(record.frozenOpening ?? null, gameId);
+  validateOpeningHandoffReceipt(record.openingHandoff ?? null, { gameId });
 
   const session = record.openingSession;
   const draft = record.draft;
@@ -275,13 +780,443 @@ export function createOpeningSessionRepository({
     // Keep the method call on tavern: DSH resolves the current plugin Owner from this.
     const stored = await tavern.readGameData({ gameId });
     if (stored === null) return createEmptyOpeningSessionEnvelope();
-    validateOpeningSessionEnvelope(stored);
-    return cloneJsonValue(stored);
+    const normalized = cloneJsonValue(stored);
+    if (!Object.hasOwn(normalized, "openingDecision")) {
+      normalized.openingDecision = null;
+    }
+    if (!Object.hasOwn(normalized, "sceneDraft")) {
+      normalized.sceneDraft = null;
+    }
+    if (!Object.hasOwn(normalized, "openingDraft")) {
+      normalized.openingDraft = null;
+    }
+    if (!Object.hasOwn(normalized, "aiCandidateSet")) {
+      normalized.aiCandidateSet = null;
+    }
+    if (!Object.hasOwn(normalized, "frozenOpening")) {
+      normalized.frozenOpening = null;
+    }
+    if (!Object.hasOwn(normalized, "openingHandoff")) {
+      normalized.openingHandoff = null;
+    }
+    validateOpeningSessionEnvelope(normalized, { gameId: gameId.trim() });
+    return normalized;
   }
 
   async function read({ gameId } = {}) {
     validateGameId(gameId);
     return runInGameQueue(gameId, async () => readStored(gameId));
+  }
+
+  async function persistCandidate(gameId, current, candidate) {
+    validateOpeningSessionEnvelope(candidate, { gameId: gameId.trim() });
+    const measuredBytes = serializedByteLength(candidate);
+    if (measuredBytes > maxBytes) {
+      throw repositoryError(
+        "GAME_DATA_TOO_LARGE",
+        "Opening Session data uses " + measuredBytes + " bytes; limit is " + maxBytes,
+      );
+    }
+
+    try {
+      // saveGameData replaces only this plugin's owner value; the host merges
+      // that value into its shared per-game document with other owner values.
+      await tavern.saveGameData({ gameId, data: candidate });
+    } catch (writeError) {
+      let observed;
+      try {
+        observed = await tavern.readGameData({ gameId });
+      } catch (readError) {
+        throw repositoryError(
+          "WRITE_OUTCOME_UNKNOWN",
+          "Game Data write failed and readback is unavailable",
+          readError,
+        );
+      }
+      if (isDeepStrictEqual(observed, candidate)) return cloneJsonValue(observed);
+      if (isDeepStrictEqual(observed, current)) throw writeError;
+      throw repositoryError(
+        "WRITE_OUTCOME_UNKNOWN",
+        "Game Data write outcome differs from both old and candidate values",
+        writeError,
+      );
+    }
+
+    let observed;
+    try {
+      observed = await tavern.readGameData({ gameId });
+    } catch (readError) {
+      throw repositoryError(
+        "WRITE_OUTCOME_UNKNOWN",
+        "Game Data was submitted but readback failed",
+        readError,
+      );
+    }
+    if (!isDeepStrictEqual(observed, candidate)) {
+      throw repositoryError(
+        "WRITE_OUTCOME_UNKNOWN",
+        "Game Data readback does not match the submitted Repository revision",
+      );
+    }
+    return cloneJsonValue(observed);
+  }
+
+  async function readOpeningDecision({ gameId } = {}) {
+    validateGameId(gameId);
+    return runInGameQueue(gameId, async () => {
+      const record = await readStored(gameId);
+      return record.openingDecision === null
+        ? null
+        : cloneJsonValue(record.openingDecision);
+    });
+  }
+
+  async function setOpeningDecision({ gameId, decision } = {}) {
+    validateGameId(gameId);
+    validateOpeningDecision(decision);
+    if (decision === null) {
+      throw repositoryError(
+        "OPENING_DECISION_REQUIRED",
+        "Opening decision writes require a decision",
+      );
+    }
+
+    return runInGameQueue(gameId, async () => {
+      const current = await readStored(gameId);
+      const existing = current.openingDecision;
+      if (existing !== null && existing.cardId !== decision.cardId) {
+        throw repositoryError(
+          "OPENING_DECISION_CARD_CONFLICT",
+          "A game cannot change its opening decision to another card",
+        );
+      }
+      if (existing?.status === "native-opt-out"
+        && decision.status !== "native-opt-out") {
+        throw repositoryError(
+          "OPENING_DECISION_FINAL",
+          "This game already opted out to the native opening",
+        );
+      }
+      if (decision.mode === OPENING_DECISION_MODES.NATIVE
+        && current.openingSession !== null) {
+        throw repositoryError(
+          "OPENING_DECISION_NATIVE_CONFLICT",
+          "The native opening cannot be selected after an Opening Session exists",
+        );
+      }
+
+      const candidate = cloneJsonValue(current);
+      candidate.openingDecision = cloneJsonValue(decision);
+      candidate.repositoryRevision = current.repositoryRevision + 1;
+      const observed = await persistCandidate(gameId, current, candidate);
+      return cloneJsonValue(observed.openingDecision);
+    });
+  }
+
+  async function readSceneDraft({ gameId } = {}) {
+    validateGameId(gameId);
+    return runInGameQueue(gameId, async () => {
+      const record = await readStored(gameId);
+      return record.sceneDraft === null
+        ? null
+        : cloneJsonValue(record.sceneDraft);
+    });
+  }
+
+  async function saveSceneDraft({
+    gameId,
+    draft,
+    expectedRevision,
+  } = {}) {
+    validateGameId(gameId);
+    validateSceneDraft(draft);
+    if (expectedRevision !== null
+      && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1)) {
+      throw repositoryError(
+        "INVALID_EXPECTED_SCENE_DRAFT_REVISION",
+        "Expected scene draft revision must be null or a positive integer",
+      );
+    }
+
+    return runInGameQueue(gameId, async () => {
+      const current = await readStored(gameId);
+      const existing = current.sceneDraft;
+      const actualRevision = existing?.revision ?? null;
+      if (actualRevision !== expectedRevision) {
+        throw repositoryError(
+          "SCENE_DRAFT_REVISION_CONFLICT",
+          "Expected scene draft revision " + expectedRevision + ", found " + actualRevision,
+        );
+      }
+      if (existing !== null && existing.cardId !== draft.cardId) {
+        throw repositoryError(
+          "SCENE_DRAFT_CARD_CONFLICT",
+          "A game cannot change its scene draft to another card",
+        );
+      }
+      if (current.openingDecision !== null
+        && current.openingDecision.cardId !== draft.cardId) {
+        throw repositoryError(
+          "SCENE_DRAFT_DECISION_CARD_CONFLICT",
+          "Scene draft card does not match the opening decision",
+        );
+      }
+      const nextRevision = actualRevision === null ? 1 : actualRevision + 1;
+      if (draft.revision !== nextRevision) {
+        throw repositoryError(
+          "SCENE_DRAFT_REVISION_INVALID",
+          "Scene draft candidate revision must be " + nextRevision,
+        );
+      }
+
+      const candidate = cloneJsonValue(current);
+      candidate.sceneDraft = cloneJsonValue(draft);
+      candidate.repositoryRevision = current.repositoryRevision + 1;
+      const observed = await persistCandidate(gameId, current, candidate);
+      return cloneJsonValue(observed.sceneDraft);
+    });
+  }
+
+  async function readOpeningDraft({ gameId } = {}) {
+    validateGameId(gameId);
+    return runInGameQueue(gameId, async () => {
+      const record = await readStored(gameId);
+      return record.openingDraft === null
+        ? null
+        : cloneJsonValue(record.openingDraft);
+    });
+  }
+
+  async function saveOpeningDraft({
+    gameId,
+    draft,
+    expectedRevision,
+  } = {}) {
+    validateGameId(gameId);
+    validateOpeningDraft(draft);
+    if (expectedRevision !== null
+      && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1)) {
+      throw repositoryError(
+        "INVALID_EXPECTED_OPENING_DRAFT_REVISION",
+        "Expected opening draft revision must be null or a positive integer",
+      );
+    }
+
+    return runInGameQueue(gameId, async () => {
+      const current = await readStored(gameId);
+      const existing = current.openingDraft;
+      const actualRevision = existing?.revision ?? null;
+      if (actualRevision !== expectedRevision) {
+        throw repositoryError(
+          "OPENING_DRAFT_REVISION_CONFLICT",
+          "Expected opening draft revision " + expectedRevision
+            + ", found " + actualRevision,
+        );
+      }
+      if (existing !== null && existing.cardId !== draft.cardId) {
+        throw repositoryError(
+          "OPENING_DRAFT_CARD_CONFLICT",
+          "A game cannot change its opening draft to another card",
+        );
+      }
+      if (current.openingDecision !== null
+        && current.openingDecision.cardId !== draft.cardId) {
+        throw repositoryError(
+          "OPENING_DRAFT_DECISION_CARD_CONFLICT",
+          "Opening draft card does not match the opening decision",
+        );
+      }
+      const sceneDraft = current.sceneDraft;
+      if (sceneDraft === null) {
+        throw repositoryError(
+          "OPENING_DRAFT_SCENE_REQUIRED",
+          "Opening draft requires a saved scene draft",
+        );
+      }
+      if (draft.sceneDraftRef.draftId !== sceneDraft.draftId
+        || draft.sceneDraftRef.revision !== sceneDraft.revision) {
+        throw repositoryError(
+          "OPENING_DRAFT_SCENE_REF_CONFLICT",
+          "Opening draft does not reference the current scene draft revision",
+        );
+      }
+      const nextRevision = actualRevision === null ? 1 : actualRevision + 1;
+      if (draft.revision !== nextRevision) {
+        throw repositoryError(
+          "OPENING_DRAFT_REVISION_INVALID",
+          "Opening draft candidate revision must be " + nextRevision,
+        );
+      }
+
+      const candidate = cloneJsonValue(current);
+      candidate.openingDraft = cloneJsonValue(draft);
+      candidate.repositoryRevision = current.repositoryRevision + 1;
+      const observed = await persistCandidate(gameId, current, candidate);
+      return cloneJsonValue(observed.openingDraft);
+    });
+  }
+
+  async function readAiCandidateSet({ gameId } = {}) {
+    validateGameId(gameId);
+    return runInGameQueue(gameId, async () => {
+      const record = await readStored(gameId);
+      return record.aiCandidateSet === null
+        ? null
+        : cloneJsonValue(record.aiCandidateSet);
+    });
+  }
+
+  async function saveAiCandidateSet({
+    gameId,
+    candidateSet,
+    expectedRevision,
+  } = {}) {
+    validateGameId(gameId);
+    validateOpeningAiCandidateSet(candidateSet);
+    if (candidateSet === null) {
+      throw repositoryError(
+        "AI_CANDIDATE_SET_REQUIRED",
+        "AI candidate set writes require a candidate set",
+      );
+    }
+    if (expectedRevision !== undefined
+      && expectedRevision !== null
+      && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1)) {
+      throw repositoryError(
+        "INVALID_EXPECTED_AI_CANDIDATE_REVISION",
+        "Expected AI candidate revision must be null or a positive integer",
+      );
+    }
+    return runInGameQueue(gameId, async () => {
+      const current = await readStored(gameId);
+      const actualRevision = current.aiCandidateSet?.revision ?? null;
+      if (expectedRevision !== undefined
+        && actualRevision !== expectedRevision) {
+        throw repositoryError(
+          "AI_CANDIDATE_REVISION_CONFLICT",
+          "Expected AI candidate revision " + expectedRevision
+            + ", found " + actualRevision,
+        );
+      }
+      const nextRevision = actualRevision === null ? 1 : actualRevision + 1;
+      if (candidateSet.revision !== nextRevision) {
+        throw repositoryError(
+          "AI_CANDIDATE_REVISION_INVALID",
+          "AI candidate set revision must be " + nextRevision,
+        );
+      }
+      const candidate = cloneJsonValue(current);
+      candidate.aiCandidateSet = cloneJsonValue(candidateSet);
+      candidate.repositoryRevision = current.repositoryRevision + 1;
+      const observed = await persistCandidate(gameId, current, candidate);
+      return cloneJsonValue(observed.aiCandidateSet);
+    });
+  }
+
+  async function readFrozenOpening({ gameId } = {}) {
+    validateGameId(gameId);
+    return runInGameQueue(gameId, async () => {
+      const record = await readStored(gameId);
+      return record.frozenOpening === null
+        ? null
+        : cloneJsonValue(record.frozenOpening);
+    });
+  }
+
+  async function readOpeningHandoff({ gameId } = {}) {
+    validateGameId(gameId);
+    return runInGameQueue(gameId, async () => {
+      const record = await readStored(gameId);
+      return record.openingHandoff === null
+        ? null
+        : cloneJsonValue(record.openingHandoff);
+    });
+  }
+
+  async function saveFrozenOpening({
+    gameId,
+    frozenOpening,
+    expectedFrozenRevision,
+  } = {}) {
+    validateGameId(gameId);
+    validateFrozenOpeningRecord(frozenOpening, gameId);
+    if (frozenOpening === null) {
+      throw repositoryError(
+        "FROZEN_OPENING_REQUIRED",
+        "Frozen opening writes require a snapshot",
+      );
+    }
+    if (expectedFrozenRevision !== null
+      && (!Number.isSafeInteger(expectedFrozenRevision)
+        || expectedFrozenRevision < 1)) {
+      throw repositoryError(
+        "INVALID_EXPECTED_FROZEN_REVISION",
+        "Expected frozen revision must be null or a positive integer",
+      );
+    }
+    return runInGameQueue(gameId, async () => {
+      const current = await readStored(gameId);
+      const existing = current.frozenOpening;
+      if (existing
+        && existing.snapshotDigest === frozenOpening.snapshotDigest) {
+        return cloneJsonValue(existing);
+      }
+      const actualRevision = existing?.frozenRevision ?? null;
+      if (actualRevision !== expectedFrozenRevision) {
+        throw repositoryError(
+          "FROZEN_OPENING_REVISION_CONFLICT",
+          "Expected frozen revision " + expectedFrozenRevision
+            + ", found " + actualRevision,
+        );
+      }
+      const nextRevision = actualRevision === null ? 1 : actualRevision + 1;
+      if (frozenOpening.frozenRevision !== nextRevision) {
+        throw repositoryError(
+          "FROZEN_OPENING_REVISION_INVALID",
+          "Frozen opening candidate revision must be " + nextRevision,
+        );
+      }
+      const candidate = cloneJsonValue(current);
+      candidate.frozenOpening = cloneJsonValue(frozenOpening);
+      candidate.repositoryRevision = current.repositoryRevision + 1;
+      const observed = await persistCandidate(gameId, current, candidate);
+      return cloneJsonValue(observed.frozenOpening);
+    });
+  }
+
+  async function saveOpeningHandoff({
+    gameId,
+    receipt,
+  } = {}) {
+    validateGameId(gameId);
+    validateOpeningHandoffReceipt(receipt, { gameId });
+    if (receipt === null) {
+      throw repositoryError(
+        "OPENING_HANDOFF_RECEIPT_REQUIRED",
+        "Opening handoff writes require a receipt",
+      );
+    }
+    return runInGameQueue(gameId, async () => {
+      const current = await readStored(gameId);
+      const existing = current.openingHandoff;
+      if (existing
+        && existing.snapshotDigest === receipt.snapshotDigest
+        && existing.status === receipt.status) {
+        return cloneJsonValue(existing);
+      }
+      const nextRevision = (existing?.handoffRevision ?? 0) + 1;
+      if (receipt.handoffRevision !== nextRevision) {
+        throw repositoryError(
+          "OPENING_HANDOFF_REVISION_INVALID",
+          "Opening handoff candidate revision must be " + nextRevision,
+        );
+      }
+      const candidate = cloneJsonValue(current);
+      candidate.openingHandoff = cloneJsonValue(receipt);
+      candidate.repositoryRevision = current.repositoryRevision + 1;
+      const observed = await persistCandidate(gameId, current, candidate);
+      return cloneJsonValue(observed.openingHandoff);
+    });
   }
 
   async function transact({
@@ -413,58 +1348,25 @@ export function createOpeningSessionRepository({
       }
 
       candidate.repositoryRevision = current.repositoryRevision + 1;
-      validateOpeningSessionEnvelope(candidate);
-      const measuredBytes = serializedByteLength(candidate);
-      if (measuredBytes > maxBytes) {
-        throw repositoryError(
-          "GAME_DATA_TOO_LARGE",
-          "Opening Session data uses " + measuredBytes + " bytes; limit is " + maxBytes,
-        );
-      }
-
-      try {
-        // saveGameData replaces only this plugin's owner value; the host merges
-        // that value into its shared per-game document with other owner values.
-        await tavern.saveGameData({ gameId, data: candidate });
-      } catch (writeError) {
-        let observed;
-        try {
-          observed = await tavern.readGameData({ gameId });
-        } catch (readError) {
-          throw repositoryError(
-            "WRITE_OUTCOME_UNKNOWN",
-            "Game Data write failed and readback is unavailable",
-            readError,
-          );
-        }
-        if (isDeepStrictEqual(observed, candidate)) return cloneJsonValue(candidate);
-        if (isDeepStrictEqual(observed, current)) throw writeError;
-        throw repositoryError(
-          "WRITE_OUTCOME_UNKNOWN",
-          "Game Data write outcome differs from both old and candidate values",
-          writeError,
-        );
-      }
-
-      let observed;
-      try {
-        observed = await tavern.readGameData({ gameId });
-      } catch (readError) {
-        throw repositoryError(
-          "WRITE_OUTCOME_UNKNOWN",
-          "Game Data was submitted but readback failed",
-          readError,
-        );
-      }
-      if (!isDeepStrictEqual(observed, candidate)) {
-        throw repositoryError(
-          "WRITE_OUTCOME_UNKNOWN",
-          "Game Data readback does not match the submitted Repository revision",
-        );
-      }
-      return cloneJsonValue(observed);
+      return persistCandidate(gameId, current, candidate);
     });
   }
 
-  return Object.freeze({ read, transact, maxBytes });
+  return Object.freeze({
+    read,
+    readOpeningDecision,
+    setOpeningDecision,
+    readSceneDraft,
+    saveSceneDraft,
+    readOpeningDraft,
+    saveOpeningDraft,
+    readAiCandidateSet,
+    saveAiCandidateSet,
+    readFrozenOpening,
+    saveFrozenOpening,
+    readOpeningHandoff,
+    saveOpeningHandoff,
+    transact,
+    maxBytes,
+  });
 }

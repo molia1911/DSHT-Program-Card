@@ -4,16 +4,24 @@ import vm from "node:vm";
 
 import { buildDeclarativeOpeningBrowserClient } from "../build-client.mjs";
 
-test("declarative opening browser bundle is self-contained and registers the shared view", async () => {
+test("declarative opening browser bundle registers the continuous opening flow", async () => {
   const source = await buildDeclarativeOpeningBrowserClient({
     gameModeName: "opening",
     openingSetupEnabled: true,
   });
   assert.doesNotMatch(source, /^\s*(?:import|export)\s/m);
   assert.match(source, /registerOpeningSetupGateClient/);
-  assert.match(source, /registerOpeningWorkspaceView/);
-  assert.match(source, /gameModeName: "opening"/);
-  assert.match(source, /dsh-tavern-game-page > \.page-nav button/);
+  assert.match(source, /registerOpeningFlowOverlay/);
+  assert.match(source, /Stage 01 \/ Opening Mode/);
+  assert.match(source, /Stage 03 \/ Starting Package/);
+  assert.match(source, /Stage 04 \/ Opening Text/);
+  assert.match(source, /openGameplayView:/);
+  assert.match(source, /op: "analyzeOpening"/);
+  assert.match(source, /op: "saveSceneDraft"/);
+  assert.match(source, /op: "readOpeningDraft"/);
+  assert.match(source, /op: "saveOpeningDraft"/);
+  assert.doesNotMatch(source, /registerOpeningWorkspaceView/);
+  assert.doesNotMatch(source, /dsh-tavern-game-page > \.page-nav button/);
 
   let loaded;
   vm.runInNewContext(source, {
@@ -40,7 +48,6 @@ test("declarative opening browser bundle is self-contained and registers the sha
   };
   const browserModule = loaded.factory(() => React);
   let panel;
-  let view;
   const dispose = browserModule.apply({
     tavernUi: {
       async callHost(name, input) {
@@ -68,10 +75,6 @@ test("declarative opening browser bundle is self-contained and registers the sha
       registerStartGroup() {
         return () => {};
       },
-      registerGameModeView(value) {
-        view = value;
-        return () => {};
-      },
       getCurrentGameId() {
         return null;
       },
@@ -80,7 +83,6 @@ test("declarative opening browser bundle is self-contained and registers the sha
   assert.equal(browserModule.name, "dsht-program-card");
   assert.deepEqual([...browserModule.inject], ["tavernUi"]);
   assert.equal(panel.id, "opening-setup");
-  assert.equal(view, undefined);
   assert.equal(typeof dispose, "function");
   dispose();
 });

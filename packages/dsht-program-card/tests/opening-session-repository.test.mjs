@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 
 import {
   createEmptyOpeningSessionEnvelope,
@@ -128,6 +129,146 @@ function sampleSnapshot(draftId = "draft-001", draftRevision = 1) {
   };
 }
 
+function sampleSceneDraft(revision = 1) {
+  const digest = "sha256:" + "a".repeat(64);
+  return {
+    schemaVersion: 1,
+    draftId: "scene-draft:test",
+    revision,
+    mode: "scene",
+    cardId: "card-001",
+    cardRevision: 2,
+    analysisId: "analysis:test",
+    sourceDigest: digest,
+    sourceRefs: [{
+      sourceId: "source:a",
+      kind: "card",
+      name: "当前卡世界书",
+      entryCount: 3,
+    }],
+    entryRefs: [{
+      sourceId: "source:a",
+      entryId: "entry:a",
+      digest,
+      title: "地点·旅店",
+    }],
+    values: {
+      protagonist: {
+        displayName: "林",
+        identity: "旅人",
+      },
+      scene: {
+        location: "海边旅店",
+        time: "清晨",
+        situation: "旅店刚刚开门。",
+      },
+      cast: {
+        present: ["店主"],
+      },
+      relationships: [{
+        person: "店主",
+        relation: "初次见面",
+      }],
+    },
+    origins: {
+      "protagonist.displayName": "player",
+      "protagonist.identity": "player",
+      "scene.location": "worldbook",
+      "scene.time": "player",
+      "scene.situation": "player",
+      "cast.present": "worldbook",
+      relationships: "player",
+    },
+    savedAt: 100,
+  };
+}
+
+function sampleAiCandidateSet(revision = 1) {
+  return {
+    schemaVersion: 1,
+    revision,
+    candidateSetId: "ai-candidates:test",
+    requestId: "ai-request:test",
+    inputDigest: "sha256:" + "1".repeat(64),
+    promptVersion: "opening-ai-residual-v1",
+    analysisId: "analysis:test",
+    cardId: "card-001",
+    cardRevision: 2,
+    sceneDraftRevision: 1,
+    extractionDigest: "sha256:" + "2".repeat(64),
+    generatedAt: 100,
+    updatedAt: 100,
+    candidates: [],
+  };
+}
+
+function sampleHandoffReceipt(handoffRevision = 1, snapshotDigest = "sha256:" + "7".repeat(64)) {
+  return {
+    schemaVersion: 1,
+    receiptId: "opening-handoff:" + String(handoffRevision).repeat(16),
+    gameId: "game-001",
+    handoffRevision,
+    status: "consumed",
+    frozenOpeningId: "frozen-opening:test",
+    frozenRevision: 1,
+    snapshotDigest,
+    analysisId: "analysis:test",
+    card: {
+      cardId: "card-001",
+      revision: 2,
+    },
+    adapter: {
+      adapterId: "fake-engine",
+      version: "1.0.0",
+    },
+    engine: {
+      providerKey: "fake.provider",
+      gameMode: "fake-mode",
+      version: "1.2.0",
+    },
+    appliedSlotIds: [
+      "protagonist.displayName",
+      "scene.location",
+      "scene.situation",
+    ],
+    unsupportedFields: [],
+    readback: {
+      snapshotDigest,
+      stateDigest: "sha256:" + "8".repeat(64),
+    },
+    createdAt: 200,
+  };
+}
+
+function openingDigest(content) {
+  return "sha256:" + createHash("sha256").update(content, "utf8").digest("hex");
+}
+
+function sampleOpeningDraft(revision = 1, overrides = {}) {
+  const content = "清晨，你把旅店的门推开，海风灌了进来。";
+  return {
+    schemaVersion: 1,
+    draftId: "opening-draft:test",
+    revision,
+    cardId: "card-001",
+    cardRevision: 2,
+    analysisId: "analysis:test",
+    sourceDigest: "sha256:" + "a".repeat(64),
+    sceneDraftRef: {
+      draftId: "scene-draft:test",
+      revision: 1,
+    },
+    mode: "card",
+    sourceOpeningId: "opening:test",
+    sourceOpeningLabel: "卡内主开场",
+    sourceOpeningDigest: openingDigest(content),
+    content,
+    contentDigest: openingDigest(content),
+    savedAt: 300,
+    ...overrides,
+  };
+}
+
 async function createSession(repository, gameId = "game-001", sessionId = "os-001") {
   return repository.transact({
     gameId,
@@ -195,6 +336,90 @@ test("missing Game Data reads as an empty envelope without writing defaults", as
 
   assert.deepEqual(value, createEmptyOpeningSessionEnvelope());
   assert.equal(host.saveCalls.get("game-001") ?? 0, 0);
+});
+
+test("opening decision persists per game with repository revision protection", async () => {
+  const host = createFakeTavern(["game-001", "game-002"]);
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+  const decision = {
+    schemaVersion: 1,
+    mode: "scene",
+    status: "draft",
+    cardId: "card-001",
+    cardRevision: 4,
+  };
+
+  assert.deepEqual(
+    await repository.setOpeningDecision({ gameId: "game-001", decision }),
+    decision,
+  );
+  assert.deepEqual(
+    await repository.readOpeningDecision({ gameId: "game-001" }),
+    decision,
+  );
+  assert.equal(
+    (await repository.read({ gameId: "game-001" })).repositoryRevision,
+    1,
+  );
+  assert.equal(await repository.readOpeningDecision({ gameId: "game-002" }), null);
+
+  await assert.rejects(
+    repository.setOpeningDecision({
+      gameId: "game-001",
+      decision: { ...decision, cardId: "card-other" },
+    }),
+    assertErrorCode("OPENING_DECISION_CARD_CONFLICT"),
+  );
+});
+
+test("legacy envelopes without an opening decision migrate without losing data", async () => {
+  const host = createFakeTavern();
+  const legacy = {
+    storageSchemaVersion: 1,
+    repositoryRevision: 0,
+    resolvedRevisionCounter: 0,
+    openingSession: null,
+    draft: null,
+    resolvedSnapshot: null,
+  };
+  host.files.get("game-001").owners[PRODUCT_OWNER].game = clone(legacy);
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+
+  const value = await repository.read({ gameId: "game-001" });
+  assert.deepEqual(value, createEmptyOpeningSessionEnvelope());
+  await repository.setOpeningDecision({
+    gameId: "game-001",
+    decision: {
+      schemaVersion: 1,
+      mode: "native",
+      status: "native-opt-out",
+      cardId: "card-001",
+      cardRevision: "r1",
+    },
+  });
+  const stored = await repository.read({ gameId: "game-001" });
+  assert.equal(stored.openingDecision.status, "native-opt-out");
+  assert.equal(stored.repositoryRevision, 1);
+});
+
+test("native opt-out is rejected after an Opening Session already exists", async () => {
+  const host = createFakeTavern();
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+  await createSession(repository);
+
+  await assert.rejects(
+    repository.setOpeningDecision({
+      gameId: "game-001",
+      decision: {
+        schemaVersion: 1,
+        mode: "native",
+        status: "native-opt-out",
+        cardId: "card-001",
+        cardRevision: 1,
+      },
+    }),
+    assertErrorCode("OPENING_DECISION_NATIVE_CONFLICT"),
+  );
 });
 
 test("first Session creation requires an empty record and starts Repository revision at one", async () => {
@@ -811,4 +1036,264 @@ test("constructor enforces a positive safe byte budget", () => {
     () => createOpeningSessionRepository({ tavern: host.tavern, maxBytes: 0 }),
     /maxBytes/,
   );
+});
+
+test("scene drafts persist independently with revision protection", async () => {
+  const host = createFakeTavern();
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+
+  assert.equal(await repository.readSceneDraft({ gameId: "game-001" }), null);
+  const first = sampleSceneDraft(1);
+  assert.deepEqual(
+    await repository.saveSceneDraft({
+      gameId: "game-001",
+      draft: first,
+      expectedRevision: null,
+    }),
+    first,
+  );
+  assert.deepEqual(
+    await repository.readSceneDraft({ gameId: "game-001" }),
+    first,
+  );
+
+  const second = sampleSceneDraft(2);
+  second.values.scene.situation = "玩家已经走进旅店。";
+  assert.deepEqual(
+    await repository.saveSceneDraft({
+      gameId: "game-001",
+      draft: second,
+      expectedRevision: 1,
+    }),
+    second,
+  );
+  assert.equal(
+    (await repository.read({ gameId: "game-001" })).repositoryRevision,
+    2,
+  );
+
+  await assert.rejects(
+    repository.saveSceneDraft({
+      gameId: "game-001",
+      draft: sampleSceneDraft(3),
+      expectedRevision: 1,
+    }),
+    assertErrorCode("SCENE_DRAFT_REVISION_CONFLICT"),
+  );
+});
+
+test("scene drafts reject an invalid value origin and card switch", async () => {
+  const host = createFakeTavern();
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+  await repository.saveSceneDraft({
+    gameId: "game-001",
+    draft: sampleSceneDraft(1),
+    expectedRevision: null,
+  });
+
+  const invalidOrigin = sampleSceneDraft(2);
+  invalidOrigin.origins["scene.location"] = "model-guess";
+  await assert.rejects(
+    repository.saveSceneDraft({
+      gameId: "game-001",
+      draft: invalidOrigin,
+      expectedRevision: 1,
+    }),
+    assertErrorCode("INVALID_SCENE_DRAFT_ORIGINS"),
+  );
+
+  const otherCard = sampleSceneDraft(2);
+  otherCard.cardId = "card-other";
+  await assert.rejects(
+    repository.saveSceneDraft({
+      gameId: "game-001",
+      draft: otherCard,
+      expectedRevision: 1,
+    }),
+    assertErrorCode("SCENE_DRAFT_CARD_CONFLICT"),
+  );
+});
+
+test("opening drafts persist after a scene draft with revision protection", async () => {
+  const host = createFakeTavern();
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+
+  await assert.rejects(
+    repository.saveOpeningDraft({
+      gameId: "game-001",
+      draft: sampleOpeningDraft(1),
+      expectedRevision: null,
+    }),
+    assertErrorCode("OPENING_DRAFT_SCENE_REQUIRED"),
+  );
+
+  await repository.saveSceneDraft({
+    gameId: "game-001",
+    draft: sampleSceneDraft(1),
+    expectedRevision: null,
+  });
+  assert.equal(await repository.readOpeningDraft({ gameId: "game-001" }), null);
+  const first = sampleOpeningDraft(1);
+  assert.deepEqual(
+    await repository.saveOpeningDraft({
+      gameId: "game-001",
+      draft: first,
+      expectedRevision: null,
+    }),
+    first,
+  );
+  assert.deepEqual(
+    await repository.readOpeningDraft({ gameId: "game-001" }),
+    first,
+  );
+
+  const second = sampleOpeningDraft(2, {
+    mode: "rewrite",
+    content: "清晨，你推开门，旧友已经站在门外。",
+    contentDigest: openingDigest("清晨，你推开门，旧友已经站在门外。"),
+  });
+  assert.deepEqual(
+    await repository.saveOpeningDraft({
+      gameId: "game-001",
+      draft: second,
+      expectedRevision: 1,
+    }),
+    second,
+  );
+
+  await assert.rejects(
+    repository.saveOpeningDraft({
+      gameId: "game-001",
+      draft: sampleOpeningDraft(3),
+      expectedRevision: 1,
+    }),
+    assertErrorCode("OPENING_DRAFT_REVISION_CONFLICT"),
+  );
+});
+
+test("opening drafts reject stale scene references and forged content digests", async () => {
+  const host = createFakeTavern();
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+  await repository.saveSceneDraft({
+    gameId: "game-001",
+    draft: sampleSceneDraft(1),
+    expectedRevision: null,
+  });
+
+  const staleScene = sampleOpeningDraft(1, {
+    sceneDraftRef: {
+      draftId: "scene-draft:test",
+      revision: 2,
+    },
+  });
+  await assert.rejects(
+    repository.saveOpeningDraft({
+      gameId: "game-001",
+      draft: staleScene,
+      expectedRevision: null,
+    }),
+    assertErrorCode("OPENING_DRAFT_SCENE_REF_CONFLICT"),
+  );
+
+  const forgedDigest = sampleOpeningDraft(1, {
+    contentDigest: "sha256:" + "b".repeat(64),
+  });
+  await assert.rejects(
+    repository.saveOpeningDraft({
+      gameId: "game-001",
+      draft: forgedDigest,
+      expectedRevision: null,
+    }),
+    assertErrorCode("INVALID_OPENING_DRAFT_CONTENT_DIGEST"),
+  );
+});
+
+test("AI candidate sets persist with revision protection", async () => {
+  const host = createFakeTavern();
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+  const first = sampleAiCandidateSet();
+  assert.deepEqual(await repository.saveAiCandidateSet({
+    gameId: "game-001",
+    candidateSet: first,
+    expectedRevision: null,
+  }), first);
+  assert.deepEqual(await repository.readAiCandidateSet({
+    gameId: "game-001",
+  }), first);
+
+  const second = sampleAiCandidateSet(2);
+  await assert.rejects(
+    repository.saveAiCandidateSet({
+      gameId: "game-001",
+      candidateSet: sampleAiCandidateSet(1),
+      expectedRevision: 1,
+    }),
+    assertErrorCode("AI_CANDIDATE_REVISION_INVALID"),
+  );
+  await assert.rejects(
+    repository.saveAiCandidateSet({
+      gameId: "game-001",
+      candidateSet: second,
+      expectedRevision: null,
+    }),
+    assertErrorCode("AI_CANDIDATE_REVISION_CONFLICT"),
+  );
+  assert.deepEqual(await repository.saveAiCandidateSet({
+    gameId: "game-001",
+    candidateSet: second,
+    expectedRevision: 1,
+  }), second);
+});
+
+test("opening handoff receipts are idempotent and advance only with a new snapshot", async () => {
+  const host = createFakeTavern();
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+  const first = sampleHandoffReceipt();
+  assert.deepEqual(await repository.saveOpeningHandoff({
+    gameId: "game-001",
+    receipt: first,
+  }), first);
+  const repositoryRevision = (
+    await repository.read({ gameId: "game-001" })
+  ).repositoryRevision;
+  assert.deepEqual(await repository.saveOpeningHandoff({
+    gameId: "game-001",
+    receipt: first,
+  }), first);
+  assert.equal(
+    (await repository.read({ gameId: "game-001" })).repositoryRevision,
+    repositoryRevision,
+  );
+
+  const second = sampleHandoffReceipt(
+    2,
+    "sha256:" + "9".repeat(64),
+  );
+  assert.deepEqual(await repository.saveOpeningHandoff({
+    gameId: "game-001",
+    receipt: second,
+  }), second);
+  assert.deepEqual(await repository.readOpeningHandoff({
+    gameId: "game-001",
+  }), second);
+});
+
+test("legacy envelopes gain empty AI, frozen, and handoff fields on read", async () => {
+  const host = createFakeTavern();
+  host.files.get("game-001").owners[PRODUCT_OWNER].game = {
+    storageSchemaVersion: 1,
+    repositoryRevision: 0,
+    resolvedRevisionCounter: 0,
+    openingDecision: null,
+    sceneDraft: null,
+    openingDraft: null,
+    openingSession: null,
+    draft: null,
+    resolvedSnapshot: null,
+  };
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+  const record = await repository.read({ gameId: "game-001" });
+  assert.equal(record.aiCandidateSet, null);
+  assert.equal(record.frozenOpening, null);
+  assert.equal(record.openingHandoff, null);
 });

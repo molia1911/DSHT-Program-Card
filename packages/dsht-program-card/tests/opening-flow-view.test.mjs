@@ -1,0 +1,1724 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+
+import {
+  installDialogFocusTrap,
+  registerOpeningFlowOverlay,
+} from "../src/client/opening-flow-view.mjs";
+
+function fakeReact() {
+  const components = new WeakMap();
+  return {
+    createElement(type, props, ...children) {
+      return { type, props: props || {}, children };
+    },
+    useState(initial) {
+      const runtime = this._runtime;
+      const index = runtime.cursor++;
+      if (!Object.hasOwn(runtime.states, index)) runtime.states[index] = initial;
+      return [runtime.states[index], next => {
+        const value = typeof next === "function" ? next(runtime.states[index]) : next;
+        if (Object.is(value, runtime.states[index])) return;
+        runtime.states[index] = value;
+        runtime.pending = true;
+      }];
+    },
+    useEffect(callback, deps) {
+      this._runtime.effectQueue.push({ callback, deps });
+    },
+    async render(component, props) {
+      let runtime = components.get(component);
+      if (!runtime) {
+        runtime = {
+          states: [],
+          deps: [],
+          cleanups: [],
+          effectQueue: [],
+          cursor: 0,
+          pending: true,
+        };
+        components.set(component, runtime);
+      }
+      this._runtime = runtime;
+      let result = null;
+      for (let renderCount = 0;
+        (runtime.pending || renderCount === 0) && renderCount < 16;
+        renderCount += 1) {
+        runtime.pending = false;
+        runtime.cursor = 0;
+        runtime.effectQueue = [];
+        result = component(props);
+        const nextCleanups = [];
+        for (let index = 0; index < runtime.effectQueue.length; index += 1) {
+          const effect = runtime.effectQueue[index];
+          const previous = runtime.deps[index];
+          const changed = !previous
+            || !effect.deps
+            || previous.length !== effect.deps.length
+            || effect.deps.some((value, depIndex) => !Object.is(value, previous[depIndex]));
+          if (!changed) {
+            nextCleanups[index] = runtime.cleanups[index];
+            continue;
+          }
+          runtime.deps[index] = effect.deps ? [...effect.deps] : undefined;
+          nextCleanups[index] = effect.callback();
+        }
+        runtime.cleanups = nextCleanups;
+        await new Promise(resolve => setImmediate(resolve));
+      }
+      return result;
+    },
+  };
+}
+
+function findElement(node, predicate) {
+  if (Array.isArray(node)) {
+    for (const child of node) {
+      const found = findElement(child, predicate);
+      if (found) return found;
+    }
+    return null;
+  }
+  if (!node || typeof node !== "object") return null;
+  if (predicate(node)) return node;
+  for (const child of node.children || []) {
+    const found = findElement(child, predicate);
+    if (found) return found;
+  }
+  return null;
+}
+
+function allElements(node, predicate, found = []) {
+  if (Array.isArray(node)) {
+    for (const child of node) allElements(child, predicate, found);
+    return found;
+  }
+  if (!node || typeof node !== "object") return found;
+  if (predicate(node)) found.push(node);
+  for (const child of node.children || []) allElements(child, predicate, found);
+  return found;
+}
+
+function entryResult({ decision = null, stale = false } = {}) {
+  return {
+    gameId: "game-1",
+    cardId: "cards/a",
+    linked: true,
+    supported: true,
+    analysisAvailable: true,
+    decision,
+    decisionStale: stale,
+    entryVisible: decision?.status !== "native-opt-out",
+    entryState: decision === null ? "choose" : "resume",
+    modeOptions: [
+      { mode: "native", label: "使用宿主原生开局", available: true, reason: null },
+      { mode: "scene", label: "使用场景开局", available: true, reason: null },
+      {
+        mode: "sandbox",
+        label: "使用沙盘开局",
+        available: false,
+        reason: "沙盘配置尚未接通。",
+      },
+    ],
+  };
+}
+
+function extractionEvidence(label, excerpt, field = "scenario") {
+  return {
+    kind: "card-field",
+    field,
+    label,
+    excerpt,
+    digest: "sha256:" + "e".repeat(64),
+  };
+}
+
+function extractionCandidate(slotId, value, origin = "card", confidence = 0.84) {
+  const evidence = extractionEvidence(
+    "卡内场景",
+    typeof value === "string" ? value : "本地字段证据",
+  );
+  const valueToken = JSON.stringify(value)
+    .replace(/[^a-z0-9]+/gi, "-")
+    .slice(0, 24);
+  return {
+    candidateId: "candidate:" + slotId.replace(/\W/g, "-")
+      + ":" + valueToken,
+    value,
+    origin,
+    ruleId: slotId + ".test",
+    confidence,
+    evidenceRefs: [evidence],
+  };
+}
+
+function extractionField({
+  slotId,
+  label,
+  required = false,
+  status = "missing",
+  requiresAi = false,
+  origin = "derived",
+  value = null,
+  valueOrigin = "card",
+  confidence = 0.8,
+}) {
+  const candidates = status === "ready"
+    ? [extractionCandidate(slotId, value, valueOrigin, confidence)]
+    : [];
+  return {
+    slotId,
+    label,
+    required,
+    valueCandidates: candidates,
+    evidenceRefs: candidates.length
+      ? candidates[0].evidenceRefs
+      : [extractionEvidence("卡内场景", label + " 的本地证据")],
+    origin,
+    ruleId: slotId + ".test",
+    confidence: candidates.length ? confidence : 0,
+    status,
+    requiresAi,
+  };
+}
+
+function extractionResult() {
+  const fields = [
+    extractionField({
+      slotId: "protagonist.displayName",
+      label: "玩家称呼",
+      required: true,
+    }),
+    extractionField({
+      slotId: "protagonist.identity",
+      label: "玩家身份",
+      status: "ready",
+      origin: "card",
+      value: "旅店老板",
+    }),
+    extractionField({
+      slotId: "scene.location",
+      label: "开场地点",
+      required: true,
+      status: "ready",
+      origin: "worldbook",
+      value: "海边旅店",
+      valueOrigin: "worldbook",
+    }),
+    extractionField({
+      slotId: "scene.time",
+      label: "开场时间",
+      origin: "card",
+      requiresAi: true,
+    }),
+    extractionField({
+      slotId: "scene.situation",
+      label: "开场情境",
+      required: true,
+      status: "ready",
+      origin: "card",
+      value: "旅店刚刚开门，旧友即将到来。",
+      confidence: 0.9,
+    }),
+    extractionField({
+      slotId: "cast.present",
+      label: "开场在场人物",
+      status: "ready",
+      origin: "worldbook",
+      value: ["旧友"],
+      valueOrigin: "worldbook",
+      confidence: 0.68,
+    }),
+    extractionField({
+      slotId: "relationships",
+      label: "初始关系",
+      status: "ready",
+      origin: "worldbook",
+      value: [{
+        person: "旧友",
+        relation: "旧友与玩家久别重逢",
+      }],
+      valueOrigin: "worldbook",
+      confidence: 0.55,
+    }),
+    extractionField({
+      slotId: "opening.text",
+      label: "开场文本",
+      required: true,
+      status: "ready",
+      origin: "card",
+      value: {
+        openingId: "opening-1",
+        source: "first_mes",
+        label: "卡内主开场",
+        preview: "清晨，旅店刚刚开门。",
+      },
+      confidence: 0.9,
+    }),
+    extractionField({
+      slotId: "engine.programVariables",
+      label: "程序变量",
+      status: "unsupported",
+      origin: "derived",
+    }),
+  ];
+  return {
+    schemaVersion: 1,
+    extractionId: "extraction:1",
+    analysisId: "analysis:1",
+    sourceDigest: "sha256:" + "f".repeat(64),
+    fields,
+    coverage: {
+      readySlots: fields.filter(field => field.status === "ready")
+        .map(field => field.slotId),
+      ambiguousSlots: fields.filter(field => field.status === "ambiguous")
+        .map(field => field.slotId),
+      missingSlots: fields.filter(field => field.status === "missing")
+        .map(field => field.slotId),
+      unsupportedSlots: fields.filter(field => field.status === "unsupported")
+        .map(field => field.slotId),
+    },
+    aiRequestPlan: {
+      neededSlotIds: ["scene.time"],
+      estimatedInputChars: 96,
+      inputDigest: "sha256:" + "d".repeat(64),
+    },
+    diagnostics: [{
+      code: "OPENING_EXTRACTION_REQUIRED_MISSING",
+      level: "warning",
+      slotId: "protagonist.displayName",
+      message: "玩家称呼需要手动填写。",
+    }],
+  };
+}
+
+function analysisResult() {
+  return {
+    schemaVersion: 1,
+    analysisId: "analysis:1",
+    gameId: "game-1",
+    card: {
+      cardId: "cards/a",
+      name: "测试卡",
+      revision: 2,
+      tags: ["现代"],
+    },
+    openings: [{
+      openingId: "opening-1",
+      label: "卡内主开场",
+      content: "清晨，旅店刚刚开门。",
+      preview: "清晨，旅店刚刚开门。",
+      digest: "sha256:" + "b".repeat(64),
+    }],
+    styleProfile: {
+      worldBases: [{
+        id: "realistic",
+        label: "现实 / 当代",
+        confidence: 0.72,
+        matched: ["小镇", "旅店"],
+        evidence: [{
+          sourceId: "source:a",
+          entryId: "entry:1",
+          title: "地点·旅店",
+          matched: ["旅店"],
+        }],
+      }],
+      traits: [{
+        id: "closed-place",
+        label: "封闭地理",
+        confidence: 0.4,
+        matched: ["小镇"],
+      }],
+      tone: [{
+        id: "slice-of-life",
+        label: "生活流",
+        confidence: 0.45,
+        matched: ["日常"],
+      }],
+      playFocus: [{
+        id: "social",
+        label: "社交 / 关系",
+        confidence: 0.48,
+        matched: ["关系"],
+      }],
+      summary: "检测到现实/当代的生活流气质。",
+      evidenceRefs: [],
+      confidence: 0.72,
+    },
+    sourceScope: {
+      availableSources: [{
+        sourceId: "source:a",
+        kind: "card",
+        name: "当前卡世界书",
+        currentCardEmbedded: true,
+        entryCount: 3,
+      }],
+      selectedSources: [{
+        sourceId: "source:a",
+        kind: "card",
+        name: "当前卡世界书",
+        currentCardEmbedded: true,
+        entryCount: 3,
+      }],
+      selectedEntries: [{
+        sourceId: "source:a",
+        sourceName: "当前卡世界书",
+        entryId: "entry:1",
+        title: "地点·旅店",
+        digest: "sha256:entry",
+        excerpt: "海边旅店。",
+        matched: ["旅店"],
+      }],
+      coverage: "enough",
+      scopeReason: "只读取相关来源。",
+    },
+    capabilityHypothesis: {
+      engine: {
+        targetKind: "dshcard-game-mode",
+        initialization: "partial",
+        extensionVariables: "unsupported",
+        reason: "目标引擎尚未证明扩展变量。",
+      },
+      scene: {
+        status: "available",
+        supportedSlots: ["protagonist.displayName"],
+        reason: "可以使用场景起始包。",
+      },
+      sandbox: {
+        status: "unsupported",
+        supportedSlots: [],
+        reason: "尚未接通。",
+      },
+    },
+    slotCandidates: [{
+      slotId: "scene.location",
+      label: "开场地点",
+      valueSummary: "地点·旅店",
+      status: "ready",
+    }, {
+      slotId: "protagonist.displayName",
+      label: "玩家称呼",
+      valueSummary: "等待玩家填写",
+      status: "needs-choice",
+    }],
+    diagnostics: [{
+      code: "INFO",
+      level: "info",
+      message: "风格是提示，不是准入条件。",
+    }],
+    extraction: extractionResult(),
+  };
+}
+
+function emptyDraftValues() {
+  return {
+    protagonist: { displayName: "", identity: "" },
+    scene: { location: "", time: "", situation: "" },
+    cast: { present: [] },
+    relationships: [],
+  };
+}
+
+function sceneContext(values = emptyDraftValues(), revision = null) {
+  return {
+    schemaVersion: 1,
+    gameId: "game-1",
+    analysisId: "analysis:1",
+    sourceDigest: "sha256:" + "a".repeat(64),
+    card: analysisResult().card,
+    selectedSources: analysisResult().sourceScope.selectedSources,
+    slotCandidates: analysisResult().slotCandidates,
+    capabilityHypothesis: analysisResult().capabilityHypothesis,
+    staleReason: null,
+    draft: revision === null
+      ? null
+      : {
+          draftId: "scene-draft:1",
+          revision,
+          values,
+        },
+  };
+}
+
+function openingContext(sceneDraft, draft = null) {
+  return {
+    schemaVersion: 1,
+    gameId: "game-1",
+    analysisId: "analysis:1",
+    sourceDigest: "sha256:" + "c".repeat(64),
+    card: analysisResult().card,
+    sceneDraft,
+    openings: analysisResult().openings,
+    draft,
+    staleReason: null,
+  };
+}
+
+function aiCandidateSet(revision = 1, candidateStatus = "pending") {
+  return {
+    schemaVersion: 1,
+    revision,
+    candidateSetId: "ai-candidates:test",
+    requestId: "ai-request:test",
+    inputDigest: "sha256:" + "1".repeat(64),
+    promptVersion: "opening-ai-residual-v1",
+    analysisId: "analysis:1",
+    cardId: "cards/a",
+    cardRevision: 2,
+    sceneDraftRevision: 1,
+    extractionDigest: "sha256:" + "d".repeat(64),
+    generatedAt: 100,
+    updatedAt: 100,
+    candidates: [{
+      candidateId: "ai-candidate:time",
+      kind: "slot",
+      targetSlotId: "scene.time",
+      value: "清晨",
+      sourceRefs: [{
+        refId: "evidence:test",
+        kind: "card-field",
+        label: "卡内场景",
+        excerpt: "清晨，旅店刚刚开门。",
+      }],
+      confidence: 0.88,
+      rationale: "开场文本明确给出了时间。",
+      warnings: [],
+      status: candidateStatus,
+    }],
+  };
+}
+
+function aiContext(candidateSet = null) {
+  return {
+    schemaVersion: 1,
+    gameId: "game-1",
+    analysisId: "analysis:1",
+    sourceDigest: "sha256:" + "a".repeat(64),
+    card: analysisResult().card,
+    sceneDraftRevision: 1,
+    candidateSet,
+    staleReason: null,
+    cached: false,
+    noResidualReason: null,
+    limits: {
+      inputChars: 6000,
+      outputChars: 3000,
+      slots: 8,
+      candidates: 12,
+      candidatesPerSlot: 3,
+      promptVersion: "opening-ai-residual-v1",
+      concurrency: 1,
+      automaticRetry: false,
+    },
+  };
+}
+
+function reviewContext(sceneDraft, openingDraft, frozenOpening = null) {
+  return {
+    schemaVersion: 1,
+    gameId: "game-1",
+    analysisId: "analysis:1",
+    sourceDigest: "sha256:" + "a".repeat(64),
+    card: analysisResult().card,
+    sceneDraft: sceneDraft
+      ? {
+          draftId: "scene-draft:1",
+          revision: sceneDraft.revision,
+          values: sceneDraft.values,
+          origins: {},
+          sourceRefs: [],
+          entryRefs: [],
+          staleReason: null,
+        }
+      : null,
+    openingDraft,
+    aiCandidateSet: null,
+    aiStaleReason: null,
+    openingReview: {
+      schemaVersion: 1,
+      reviewId: "opening-review:test",
+      reviewedAt: 100,
+      canFreeze: Boolean(sceneDraft && openingDraft),
+      summary: sceneDraft && openingDraft
+        ? "技术检查通过，可以冻结。"
+        : "还有 1 个技术问题需要修复。",
+      technical: sceneDraft && openingDraft
+        ? []
+        : [{
+            code: "OPENING_REVIEW_DRAFT_REQUIRED",
+            title: "草稿尚未保存",
+            message: "请先保存起始包和开场白。",
+            page: "scene",
+          }],
+      narrative: [{
+        code: "OPENING_NARRATIVE_ENGINE_UNPROVEN",
+        title: "目标引擎尚未证明",
+        message: "冻结不启动引擎。",
+        page: "review",
+      }],
+      info: [],
+    },
+    frozenOpening,
+    frozenStaleReason: null,
+    openingHandoff: null,
+    openingHandoffStaleReason: null,
+    limits: aiContext().limits,
+  };
+}
+
+function handoffContext(frozenOpening, status = "unavailable", receipt = null) {
+  return {
+    schemaVersion: 1,
+    gameId: "game-1",
+    analysisId: "analysis:1",
+    frozenOpening,
+    frozenStaleReason: null,
+    receipt,
+    receiptStaleReason: null,
+    status,
+    reason: status === "unavailable"
+      ? "没有显式引擎适配器，不会伪造 Receipt。"
+      : null,
+    adapter: null,
+    availableAdapters: [],
+  };
+}
+
+function createHarness({
+  decision = null,
+  analysis = analysisResult(),
+  sceneDraft = null,
+  openingDraft = null,
+} = {}) {
+  const calls = [];
+  const React = fakeReact();
+  let currentDecision = decision === null ? null : structuredClone(decision);
+  let currentAnalysis = structuredClone(analysis);
+  let currentSceneDraft = sceneDraft === null
+    ? null
+    : structuredClone(sceneDraft);
+  let currentOpeningDraft = openingDraft === null
+    ? null
+    : structuredClone(openingDraft);
+  let currentAiCandidateSet = null;
+  let currentFrozenOpening = null;
+  let currentHandoffReceipt = null;
+  let decisionChanges = 0;
+  let closed = 0;
+  let descriptor;
+  const tavernUi = {
+    async callHost(name, args) {
+      calls.push({ name, args });
+      if (args.op === "openingEntry") {
+        return entryResult({ decision: currentDecision });
+      }
+      if (args.op === "selectOpeningMode") {
+        currentDecision = {
+          schemaVersion: 1,
+          mode: args.mode,
+          status: args.mode === "native" ? "native-opt-out" : "draft",
+          cardId: "cards/a",
+          cardRevision: 2,
+        };
+        return entryResult({ decision: currentDecision });
+      }
+      if (args.op === "analyzeOpening") return structuredClone(currentAnalysis);
+      if (args.op === "readSceneDraft") {
+        return currentSceneDraft === null
+          ? sceneContext()
+          : sceneContext(currentSceneDraft.values, currentSceneDraft.revision);
+      }
+      if (args.op === "saveSceneDraft") {
+        const revision = (args.expectedRevision ?? 0) + 1;
+        currentSceneDraft = {
+          draftId: "scene-draft:1",
+          revision,
+          values: structuredClone(args.values),
+        };
+        return sceneContext(currentSceneDraft.values, revision);
+      }
+      if (args.op === "readOpeningDraft") {
+        return openingContext(currentSceneDraft, currentOpeningDraft);
+      }
+      if (args.op === "saveOpeningDraft") {
+        const revision = (args.expectedRevision ?? 0) + 1;
+        currentOpeningDraft = {
+          revision,
+          mode: args.values.mode,
+          sourceOpeningId: args.values.sourceOpeningId,
+          content: args.values.content,
+          sceneDraftRef: {
+            draftId: currentSceneDraft.draftId,
+            revision: currentSceneDraft.revision,
+          },
+        };
+        return openingContext(currentSceneDraft, currentOpeningDraft);
+      }
+      if (args.op === "readResidualCandidates") {
+        return aiContext(currentAiCandidateSet);
+      }
+      if (args.op === "generateResidualCandidates") {
+        currentAiCandidateSet = aiCandidateSet(1);
+        return {
+          ...aiContext(currentAiCandidateSet),
+          cached: false,
+        };
+      }
+      if (args.op === "cancelResidualCandidates") {
+        return { cancelled: false };
+      }
+      if (args.op === "updateResidualCandidate") {
+        assert.ok(currentAiCandidateSet);
+        currentAiCandidateSet = structuredClone(currentAiCandidateSet);
+        currentAiCandidateSet.revision += 1;
+        const candidate = currentAiCandidateSet.candidates.find(
+          item => item.candidateId === args.candidateId,
+        );
+        assert.ok(candidate);
+        candidate.status = args.status;
+        return aiContext(currentAiCandidateSet);
+      }
+      if (args.op === "readOpeningReview") {
+        return reviewContext(
+          currentSceneDraft,
+          currentOpeningDraft,
+          currentFrozenOpening,
+        );
+      }
+      if (args.op === "freezeOpeningSetup") {
+        assert.ok(currentSceneDraft && currentOpeningDraft);
+        currentFrozenOpening = {
+          frozenOpeningId: "frozen-opening:test",
+          frozenRevision: (currentFrozenOpening?.frozenRevision ?? 0) + 1,
+          snapshotDigest: "sha256:" + "9".repeat(64),
+          usedCandidateIds: [],
+          frozenAt: 100,
+        };
+        return reviewContext(
+          currentSceneDraft,
+          currentOpeningDraft,
+          currentFrozenOpening,
+        );
+      }
+      if (args.op === "readOpeningHandoff") {
+        return handoffContext(
+          currentFrozenOpening,
+          currentHandoffReceipt ? "consumed" : "unavailable",
+          currentHandoffReceipt,
+        );
+      }
+      if (args.op === "handoffOpeningSetup") {
+        throw Object.assign(new Error("没有显式引擎适配器"), {
+          code: "OPENING_HANDOFF_UNAVAILABLE",
+        });
+      }
+      throw new Error("unexpected host call");
+    },
+    openOverlay(value) {
+      descriptor = value;
+      return {
+        close() {
+          closed += 1;
+          descriptor.onClose?.();
+        },
+      };
+    },
+  };
+  const dispose = registerOpeningFlowOverlay({
+    tavernUi,
+    React,
+    pluginName: "dsht-program-card",
+    gameId: "game-1",
+    onDecisionChange() {
+      decisionChanges += 1;
+    },
+  });
+  return {
+    React,
+    calls,
+    dispose,
+    tavernUi,
+    get descriptor() { return descriptor; },
+    get decisionChanges() { return decisionChanges; },
+    get closed() { return closed; },
+  };
+}
+
+async function renderWorkspace(harness, close = () => {}) {
+  const element = harness.descriptor.render({ close });
+  return harness.React.render(element.type, element.props);
+}
+
+async function renderChildComponent(harness, tree, { visible = true } = {}) {
+  const child = findElement(tree, node =>
+    typeof node.type === "function"
+    && node.props?.analysis?.analysisId === "analysis:1"
+    && node.props?.visible === visible
+    && typeof node.props?.onBack === "function");
+  assert.ok(child);
+  return {
+    element: child,
+    tree: await harness.React.render(child.type, child.props),
+  };
+}
+
+test("continuous workspace starts on Stage 1 and progresses to Stage 2", async () => {
+  const harness = createHarness();
+  let tree = await renderWorkspace(harness);
+  assert.ok(findElement(tree, node =>
+    node.type === "h1" && node.children?.[0] === "这一局，从哪里开始？"));
+  const rail = allElements(tree, node =>
+    node.type === "button" && node.props?.className === "dsht-flow__rail-step");
+  assert.equal(rail.length, 6);
+  assert.equal(rail[1].props.disabled, true);
+
+  const scene = findElement(tree, node =>
+    node.type === "button" && node.props?.["data-opening-mode"] === "scene");
+  assert.ok(scene);
+  await scene.props.onClick();
+  tree = await renderWorkspace(harness);
+
+  assert.equal(harness.decisionChanges, 1);
+  assert.ok(findElement(tree, node =>
+    node.type === "h1" && node.children?.[0] === "我们读到了怎样的世界？"));
+  assert.ok(findElement(tree, node =>
+    node.type === "h3" && node.children?.[0] === "现实 / 当代"));
+  assert.equal(
+    harness.calls.filter(call => call.args.op === "analyzeOpening").length,
+    1,
+  );
+});
+
+test("Stage 2 shows local extraction coverage, gaps, and field evidence", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+  });
+  const tree = await renderWorkspace(harness);
+
+  assert.ok(findElement(tree, node =>
+    node.props?.["data-local-extraction"] === "true"));
+  assert.ok(findElement(tree, node =>
+    node.props?.["data-local-stat"] === "ready"
+    && node.children?.[0]?.children?.[0] === "6"));
+  assert.ok(findElement(tree, node =>
+    node.props?.["data-local-stat"] === "ambiguous"
+    && node.children?.[0]?.children?.[0] === "0"));
+  assert.ok(findElement(tree, node =>
+    node.props?.["data-local-stat"] === "ai"
+    && node.children?.[0]?.children?.[0] === "1"));
+  assert.ok(findElement(tree, node =>
+    node.props?.["data-local-stat"] === "unsupported"
+    && node.children?.[0]?.children?.[0] === "1"));
+  assert.ok(findElement(tree, node =>
+    typeof node.children?.[0] === "string"
+    && node.children[0] === "仍缺必填：玩家称呼"));
+  assert.ok(findElement(tree, node =>
+    node.props?.["data-local-field"] === "scene.location"
+    && node.props?.["data-status"] === "ready"));
+  assert.equal(
+    harness.calls.filter(call => call.args.op === "analyzeOpening").length,
+    1,
+  );
+});
+
+test("workspace switches between deep and mist aurora themes", async () => {
+  const harness = createHarness();
+  let tree = await renderWorkspace(harness);
+  let shell = findElement(tree, node =>
+    node.type === "main" && node.props?.className === "dsht-flow");
+  assert.equal(shell.props["data-theme"], "deep");
+
+  const toggle = findElement(tree, node =>
+    node.type === "button"
+    && node.props?.className === "dsht-flow__quiet-button dsht-flow__theme-toggle");
+  assert.equal(toggle.props["aria-label"], "切换到晨雾极光主题");
+  toggle.props.onClick();
+
+  tree = await renderWorkspace(harness);
+  shell = findElement(tree, node =>
+    node.type === "main" && node.props?.className === "dsht-flow");
+  assert.equal(shell.props["data-theme"], "mist");
+  assert.ok(findElement(tree, node =>
+    node.type === "button"
+    && node.props?.["aria-label"] === "切换到深海极光主题"));
+});
+
+test("workspace restores and persists the selected aurora theme", async () => {
+  const previousLocalStorage = globalThis.localStorage;
+  const storage = new Map([["dsht-opening-flow-theme", "mist"]]);
+  globalThis.localStorage = {
+    getItem(key) {
+      return storage.has(key) ? storage.get(key) : null;
+    },
+    setItem(key, value) {
+      storage.set(key, String(value));
+    },
+  };
+  try {
+    const harness = createHarness();
+    let tree = await renderWorkspace(harness);
+    let shell = findElement(tree, node =>
+      node.type === "main" && node.props?.className === "dsht-flow");
+    assert.equal(shell.props["data-theme"], "mist");
+
+    const toggle = findElement(tree, node =>
+      node.type === "button"
+      && node.props?.["aria-label"] === "切换到深海极光主题");
+    assert.ok(toggle);
+    toggle.props.onClick();
+
+    tree = await renderWorkspace(harness);
+    shell = findElement(tree, node =>
+      node.type === "main" && node.props?.className === "dsht-flow");
+    assert.equal(shell.props["data-theme"], "deep");
+    assert.equal(storage.get("dsht-opening-flow-theme"), "deep");
+  } finally {
+    if (previousLocalStorage === undefined) {
+      delete globalThis.localStorage;
+    } else {
+      globalThis.localStorage = previousLocalStorage;
+    }
+  }
+});
+
+test("Stage 2 and Stage 3 stay in one shell with back and preserved analysis", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+  });
+  let tree = await renderWorkspace(harness);
+  assert.ok(findElement(tree, node =>
+    node.type === "h1" && node.children?.[0] === "我们读到了怎样的世界？"));
+
+  const continueButton = findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →");
+  assert.ok(continueButton);
+  continueButton.props.onClick();
+  tree = await renderWorkspace(harness);
+  let scene = await renderChildComponent(harness, tree);
+  assert.equal(scene.element.props.visible, true);
+  assert.ok(findElement(scene.tree, node =>
+    node.type === "h1" && node.children?.[0] === "把这一局，落到一个具体的地方。"));
+  assert.equal(
+    harness.calls.filter(call => call.args.op === "readSceneDraft").length,
+    1,
+  );
+
+  scene.element.props.onBack();
+  tree = await renderWorkspace(harness);
+  assert.ok(findElement(tree, node =>
+    node.type === "h1" && node.children?.[0] === "我们读到了怎样的世界？"));
+  scene = await renderChildComponent(harness, tree, { visible: false });
+  assert.equal(scene.element.props.visible, false);
+
+  const stageButton = findElement(tree, node =>
+    node.type === "button"
+    && node.props?.["data-stage"] === "scene");
+  assert.equal(stageButton.props.disabled, false);
+  stageButton.props.onClick();
+  tree = await renderWorkspace(harness);
+  scene = await renderChildComponent(harness, tree);
+  assert.equal(scene.element.props.visible, true);
+  assert.equal(
+    harness.calls.filter(call => call.args.op === "readSceneDraft").length,
+    1,
+  );
+});
+
+test("Stage 3 composes and saves the starting package with a live summary", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+  });
+  let tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  let scene = await renderChildComponent(harness, tree);
+
+  async function change(predicate, value) {
+    const field = findElement(scene.tree, predicate);
+    assert.ok(field);
+    field.props.onChange({ target: { value } });
+    const rendered = await harness.React.render(
+      scene.element.type,
+      scene.element.props,
+    );
+    scene = { ...scene, tree: rendered };
+  }
+
+  await change(
+    node => node.type === "input" && node.props?.id === "flow-scene-name",
+    "林",
+  );
+  await change(
+    node => node.type === "input" && node.props?.id === "flow-scene-location",
+    "海边旅店",
+  );
+  await change(
+    node => node.type === "textarea" && node.props?.id === "flow-scene-situation",
+    "旅店刚刚开门。",
+  );
+  await change(
+    node => node.type === "textarea" && node.props?.id === "flow-scene-present",
+    "店主",
+  );
+  assert.ok(findElement(scene.tree, node =>
+    typeof node.children?.[0] === "string"
+    && node.children[0].includes("你将作为")));
+
+  const save = findElement(scene.tree, node =>
+    node.type === "button" && node.children?.[0] === "保存起始包草稿");
+  await save.props.onClick();
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  const saveCall = harness.calls.find(call => call.args.op === "saveSceneDraft");
+  assert.ok(saveCall);
+  assert.equal(saveCall.args.expectedRevision, null);
+  assert.equal(saveCall.args.values.protagonist.displayName, "林");
+  assert.equal(saveCall.args.values.scene.location, "海边旅店");
+  assert.ok(findElement(scene.tree, node =>
+    node.type === "p"
+    && node.children?.[0] === "草稿已保存 · revision 1"));
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →"), null);
+});
+
+test("Stage 3 prefills only ready local fields and leaves ambiguous gaps editable", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+  });
+  let tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  const scene = await renderChildComponent(harness, tree);
+
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-name").props.value, "");
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-identity").props.value,
+    "旅店老板");
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-location").props.value,
+    "海边旅店");
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-time").props.value, "");
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "textarea" && node.props?.id === "flow-scene-situation").props.value,
+    "旅店刚刚开门，旧友即将到来。");
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "textarea" && node.props?.id === "flow-scene-present").props.value,
+    "旧友");
+  assert.ok(findElement(scene.tree, node =>
+    node.props?.["data-local-slot"] === "scene.location"
+    && node.props?.["data-status"] === "ready"));
+  assert.ok(findElement(scene.tree, node =>
+    node.type === "p"
+    && node.children?.[0]
+      === "本地没有足够证据，先保留空缺；保存起始包后可请求 AI 残差候选。"));
+  assert.ok(findElement(scene.tree, node =>
+    node.props?.["data-local-slot"] === "scene.time"
+    && node.props?.["data-status"] === "missing"));
+});
+
+test("Stage 3 never overwrites an existing scene draft with local candidates", async () => {
+  const values = emptyDraftValues();
+  values.protagonist.displayName = "已有玩家";
+  values.protagonist.identity = "保留的身份";
+  values.scene.location = "旧港码头";
+  values.scene.situation = "玩家已经保存过的情境。";
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+    sceneDraft: {
+      draftId: "scene-draft:1",
+      revision: 3,
+      values,
+    },
+  });
+  let tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  const scene = await renderChildComponent(harness, tree);
+
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-name").props.value,
+    "已有玩家");
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-identity").props.value,
+    "保留的身份");
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-location").props.value,
+    "旧港码头");
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "textarea" && node.props?.id === "flow-scene-situation").props.value,
+    "玩家已经保存过的情境。");
+});
+
+test("Stage 3 lets the player choose a local alternative and save it explicitly", async () => {
+  const analysis = analysisResult();
+  const location = analysis.extraction.fields.find(
+    field => field.slotId === "scene.location",
+  );
+  location.status = "ambiguous";
+  location.origin = "worldbook";
+  location.valueCandidates = [
+    extractionCandidate("scene.location", "海边旅店", "worldbook", 0.8),
+    extractionCandidate("scene.location", "山间车站", "worldbook", 0.74),
+  ];
+  analysis.extraction.coverage.readySlots =
+    analysis.extraction.coverage.readySlots.filter(
+      slotId => slotId !== "scene.location",
+    );
+  analysis.extraction.coverage.ambiguousSlots.push("scene.location");
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+    analysis,
+  });
+  let tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  let scene = await renderChildComponent(harness, tree);
+
+  const locationInput = () => findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-location");
+  assert.equal(locationInput().props.value, "");
+  const alternatives = allElements(scene.tree, node =>
+    node.type === "button"
+    && node.props?.["data-local-candidate"] === "scene.location");
+  assert.equal(alternatives.length, 2);
+  alternatives[1].props.onClick();
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  assert.equal(locationInput().props.value, "山间车站");
+  assert.ok(findElement(scene.tree, node =>
+    node.props?.["data-selected"] === "true"
+    && node.props?.["data-local-candidate"] === "scene.location"));
+
+  await findElement(scene.tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "保存起始包草稿").props.onClick();
+  const saveCall = harness.calls.find(call => call.args.op === "saveSceneDraft");
+  assert.ok(saveCall);
+  assert.equal(saveCall.args.values.scene.location, "山间车站");
+  assert.equal(saveCall.args.values.protagonist.identity, "旅店老板");
+});
+
+test("Stage 3 sections collapse independently with live summaries and status", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+  });
+  let tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  let scene = await renderChildComponent(harness, tree);
+
+  const toggles = allElements(scene.tree, node =>
+    node.type === "button" && node.props?.["data-section-toggle"]);
+  assert.deepEqual(
+    toggles.map(toggle => toggle.props["data-section-toggle"]),
+    ["protagonist", "scene", "cast"],
+  );
+  assert.equal(toggles[0].props["aria-expanded"], true);
+  assert.equal(toggles[1].props["aria-expanded"], false);
+  assert.equal(toggles[2].props["aria-expanded"], false);
+  assert.ok(findElement(scene.tree, node =>
+    node.props?.["data-section-status"] === "scene"
+    && node.props?.["data-status"] === "ready"));
+
+  toggles[1].props.onClick();
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  let currentToggles = allElements(scene.tree, node =>
+    node.type === "button" && node.props?.["data-section-toggle"]);
+  assert.equal(currentToggles[0].props["aria-expanded"], true);
+  assert.equal(currentToggles[1].props["aria-expanded"], true);
+
+  scene.element.props.onBack();
+  tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button" && node.props?.["data-stage"] === "scene").props.onClick();
+  tree = await renderWorkspace(harness);
+  scene = await renderChildComponent(harness, tree);
+  currentToggles = allElements(scene.tree, node =>
+    node.type === "button" && node.props?.["data-section-toggle"]);
+  assert.equal(currentToggles[0].props["aria-expanded"], true);
+  assert.equal(currentToggles[1].props["aria-expanded"], true);
+
+  const nameField = findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-name");
+  nameField.props.onChange({ target: { value: "林" } });
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  assert.ok(findElement(scene.tree, node =>
+    node.props?.["data-section-summary"] === "protagonist"
+    && node.children?.[0] === "林 · 旅店老板"));
+  assert.ok(findElement(scene.tree, node =>
+    node.props?.["data-section-status"] === "protagonist"
+    && node.props?.["data-status"] === "ready"));
+
+  currentToggles = allElements(scene.tree, node =>
+    node.type === "button" && node.props?.["data-section-toggle"]);
+  currentToggles[1].props.onClick();
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  currentToggles = allElements(scene.tree, node =>
+    node.type === "button" && node.props?.["data-section-toggle"]);
+  assert.equal(currentToggles[1].props["aria-expanded"], false);
+});
+
+test("Stage 4 opens after a saved scene draft and persists one selected opening", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+  });
+  let tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  let scene = await renderChildComponent(harness, tree);
+
+  async function change(predicate, value) {
+    const field = findElement(scene.tree, predicate);
+    assert.ok(field);
+    field.props.onChange({ target: { value } });
+    scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  }
+
+  await change(
+    node => node.type === "input" && node.props?.id === "flow-scene-name",
+    "林",
+  );
+  await change(
+    node => node.type === "input" && node.props?.id === "flow-scene-location",
+    "海边旅店",
+  );
+  await change(
+    node => node.type === "textarea" && node.props?.id === "flow-scene-situation",
+    "旅店刚刚开门。",
+  );
+  await findElement(scene.tree, node =>
+    node.type === "button" && node.children?.[0] === "保存起始包草稿").props.onClick();
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  tree = await renderWorkspace(harness);
+  scene = await renderChildComponent(harness, tree);
+  await findElement(scene.tree, node =>
+    node.type === "button" && node.children?.[0] === "继续到开场白 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  let opening = await renderChildComponent(harness, tree);
+
+  assert.ok(findElement(opening.tree, node =>
+    node.type === "h1" && node.children?.[0] === "这一局，从哪里开口？"));
+  assert.equal(
+    harness.calls.filter(call => call.args.op === "readOpeningDraft").length,
+    1,
+  );
+  assert.ok(findElement(opening.tree, node =>
+    node.props?.["data-opening-preview"] === "true"
+    && node.children?.[0] === "清晨，旅店刚刚开门。"));
+  assert.ok(findElement(opening.tree, node =>
+    node.props?.["data-local-opening"] === "opening-1"
+    && node.children?.[0]?.includes("本地解析 · 卡内资料")));
+
+  findElement(opening.tree, node =>
+    node.type === "button" && node.props?.["data-opening-text-mode"] === "rewrite")
+    .props.onClick();
+  opening.tree = await harness.React.render(
+    opening.element.type,
+    opening.element.props,
+  );
+  const editor = findElement(opening.tree, node =>
+    node.type === "textarea" && node.props?.id === "flow-opening-content");
+  assert.equal(editor.props.value, "清晨，旅店刚刚开门。");
+  editor.props.onChange({ target: { value: "清晨，你推开门，旧友已经站在门外。" } });
+  opening.tree = await harness.React.render(
+    opening.element.type,
+    opening.element.props,
+  );
+  await findElement(opening.tree, node =>
+    node.type === "button" && node.children?.[0] === "保存开场白草稿")
+    .props.onClick();
+  opening.tree = await harness.React.render(
+    opening.element.type,
+    opening.element.props,
+  );
+
+  const saveCall = harness.calls.find(call => call.args.op === "saveOpeningDraft");
+  assert.ok(saveCall);
+  assert.equal(saveCall.args.expectedRevision, null);
+  assert.equal(saveCall.args.values.mode, "rewrite");
+  assert.equal(saveCall.args.values.sourceOpeningId, "opening-1");
+  assert.equal(saveCall.args.values.content, "清晨，你推开门，旧友已经站在门外。");
+  assert.ok(findElement(opening.tree, node =>
+    node.type === "p"
+    && node.children?.[0] === "开场白已保存 · revision 1"));
+});
+
+test("Stage 4 reloads its context after revisiting a changed scene draft", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+  });
+  let tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  let scene = await renderChildComponent(harness, tree);
+
+  for (const [id, value] of [
+    ["flow-scene-name", "林"],
+    ["flow-scene-location", "海边旅店"],
+    ["flow-scene-situation", "旅店刚刚开门。"],
+  ]) {
+    const field = findElement(scene.tree, node =>
+      (node.type === "input" || node.type === "textarea")
+      && node.props?.id === id);
+    assert.ok(field);
+    field.props.onChange({ target: { value } });
+    scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  }
+  await findElement(scene.tree, node =>
+    node.type === "button" && node.children?.[0] === "保存起始包草稿").props.onClick();
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  tree = await renderWorkspace(harness);
+  scene = await renderChildComponent(harness, tree);
+  await findElement(scene.tree, node =>
+    node.type === "button" && node.children?.[0] === "继续到开场白 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  let opening = await renderChildComponent(harness, tree);
+  assert.equal(
+    harness.calls.filter(call => call.args.op === "readOpeningDraft").length,
+    1,
+  );
+
+  findElement(opening.tree, node =>
+    node.type === "button" && node.children?.[0] === "← 返回起始包").props.onClick();
+  tree = await renderWorkspace(harness);
+  scene = await renderChildComponent(harness, tree);
+  const location = findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-location");
+  location.props.onChange({ target: { value: "旧港码头" } });
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  await findElement(scene.tree, node =>
+    node.type === "button" && node.children?.[0] === "保存起始包草稿").props.onClick();
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button" && node.props?.["data-stage"] === "opening")
+    .props.onClick();
+  tree = await renderWorkspace(harness);
+  opening = await renderChildComponent(harness, tree);
+
+  assert.equal(
+    harness.calls.filter(call => call.args.op === "readOpeningDraft").length,
+    2,
+  );
+  assert.ok(findElement(opening.tree, node =>
+    node.type === "span" && node.children?.[0] === "起始包 revision 2"));
+});
+
+test("unsaved opening changes guard closing the Stage 4 workspace", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+  });
+  let tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  let scene = await renderChildComponent(harness, tree);
+  for (const [id, value] of [
+    ["flow-scene-name", "林"],
+    ["flow-scene-location", "海边旅店"],
+    ["flow-scene-situation", "旅店刚刚开门。"],
+  ]) {
+    const field = findElement(scene.tree, node =>
+      (node.type === "input" || node.type === "textarea")
+      && node.props?.id === id);
+    field.props.onChange({ target: { value } });
+    scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  }
+  await findElement(scene.tree, node =>
+    node.type === "button" && node.children?.[0] === "保存起始包草稿").props.onClick();
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  tree = await renderWorkspace(harness);
+  scene = await renderChildComponent(harness, tree);
+  await findElement(scene.tree, node =>
+    node.type === "button" && node.children?.[0] === "继续到开场白 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  let opening = await renderChildComponent(harness, tree);
+
+  findElement(opening.tree, node =>
+    node.type === "button" && node.props?.["data-opening-text-mode"] === "custom")
+    .props.onClick();
+  opening.tree = await harness.React.render(
+    opening.element.type,
+    opening.element.props,
+  );
+  const editor = findElement(opening.tree, node =>
+    node.type === "textarea" && node.props?.id === "flow-opening-content");
+  editor.props.onChange({ target: { value: "你从海风里醒来。" } });
+  opening.tree = await harness.React.render(
+    opening.element.type,
+    opening.element.props,
+  );
+  tree = await renderWorkspace(harness);
+
+  findElement(tree, node =>
+    node.type === "button" && node.children?.[0] === "返回酒馆")
+    .props.onClick();
+  tree = await renderWorkspace(harness);
+  assert.ok(findElement(tree, node =>
+    node.type === "h2"
+    && node.children?.[0] === "开场白还有未保存的修改"));
+});
+
+test("unsaved starting-package changes guard closing the continuous workspace", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+  });
+  let closed = 0;
+  const close = () => { closed += 1; };
+  let tree = await renderWorkspace(harness, close);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness, close);
+  let scene = await renderChildComponent(harness, tree);
+  const nameField = findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-name");
+  nameField.props.onChange({ target: { value: "尚未保存的称呼" } });
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  tree = await renderWorkspace(harness, close);
+
+  const closeButton = findElement(tree, node =>
+    node.type === "button" && node.children?.[0] === "返回酒馆");
+  closeButton.props.onClick();
+  tree = await renderWorkspace(harness, close);
+  assert.ok(findElement(tree, node =>
+    node.type === "h2"
+    && node.children?.[0] === "起始包还有未保存的修改"));
+  assert.equal(closed, 0);
+
+  findElement(tree, node =>
+    node.type === "button" && node.children?.[0] === "继续编辑").props.onClick();
+  tree = await renderWorkspace(harness, close);
+  assert.equal(findElement(tree, node =>
+    node.type === "h2"
+    && node.children?.[0] === "起始包还有未保存的修改"), null);
+  assert.equal(closed, 0);
+
+  closeButton.props.onClick();
+  tree = await renderWorkspace(harness, close);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "放弃修改并返回酒馆").props.onClick();
+  assert.equal(closed, 1);
+});
+
+test("confirmation dialogs trap Tab, close with Escape, and restore focus", () => {
+  let listener = null;
+  let removed = 0;
+  let dismissed = 0;
+  const previous = {
+    isConnected: true,
+    focused: 0,
+    focus() { this.focused += 1; },
+  };
+  const first = {
+    focused: 0,
+    focus() { this.focused += 1; document.activeElement = this; },
+  };
+  const last = {
+    focused: 0,
+    focus() { this.focused += 1; document.activeElement = this; },
+  };
+  const document = {
+    activeElement: previous,
+    addEventListener(type, callback) {
+      assert.equal(type, "keydown");
+      listener = callback;
+    },
+    removeEventListener(type, callback) {
+      assert.equal(type, "keydown");
+      assert.equal(callback, listener);
+      removed += 1;
+    },
+  };
+  const dialog = {
+    contains(element) {
+      return element === first || element === last || element === dialog;
+    },
+    focus() { document.activeElement = this; },
+    querySelectorAll() {
+      return [first, last];
+    },
+  };
+
+  const cleanup = installDialogFocusTrap(document, dialog, () => {
+    dismissed += 1;
+  });
+  assert.equal(first.focused, 1);
+
+  listener({
+    key: "Tab",
+    shiftKey: true,
+    preventDefault() { this.defaultPrevented = true; },
+  });
+  assert.equal(last.focused, 1);
+
+  listener({
+    key: "Tab",
+    shiftKey: false,
+    preventDefault() { this.defaultPrevented = true; },
+  });
+  assert.equal(first.focused, 2);
+
+  document.activeElement = last;
+  listener({
+    key: "Tab",
+    shiftKey: false,
+    preventDefault() { this.defaultPrevented = true; },
+  });
+  assert.equal(first.focused, 3);
+
+  listener({
+    key: "Escape",
+    preventDefault() { this.defaultPrevented = true; },
+    stopImmediatePropagation() { this.immediateStopped = true; },
+    stopPropagation() { this.propagationStopped = true; },
+  });
+  assert.equal(dismissed, 1);
+
+  cleanup();
+  assert.equal(removed, 1);
+  assert.equal(previous.focused, 1);
+});
+
+test("choosing the native opening closes the workspace and reports the decision change", async () => {
+  const harness = createHarness();
+  let closed = 0;
+  const tree = await renderWorkspace(harness, () => { closed += 1; });
+  const native = findElement(tree, node =>
+    node.type === "button" && node.props?.["data-opening-mode"] === "native");
+  await native.props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  await renderWorkspace(harness, () => { closed += 1; });
+  assert.equal(harness.decisionChanges, 1);
+  assert.equal(closed, 1);
+});
+
+test("Stage 3 requests AI residual candidates and never saves an accepted value automatically", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+  });
+  let tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  let scene = await renderChildComponent(harness, tree);
+
+  const name = findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-name");
+  name.props.onChange({ target: { value: "林" } });
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  await findElement(scene.tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "保存起始包草稿").props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+
+  const generate = findElement(scene.tree, node =>
+    node.type === "button" && node.props?.["data-ai-generate"] === "true");
+  assert.ok(generate);
+  assert.equal(generate.props.disabled, false);
+  await generate.props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  assert.equal(
+    harness.calls.filter(call => call.args.op === "generateResidualCandidates").length,
+    1,
+  );
+  assert.ok(findElement(scene.tree, node =>
+    node.props?.["data-ai-candidate-id"] === "ai-candidate:time"));
+
+  const saveCallsBeforeAccept = harness.calls.filter(
+    call => call.args.op === "saveSceneDraft",
+  ).length;
+  await findElement(scene.tree, node =>
+    node.type === "button"
+    && node.props?.["data-ai-accept"] === "ai-candidate:time").props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-time").props.value,
+    "清晨");
+  assert.equal(
+    harness.calls.filter(call => call.args.op === "saveSceneDraft").length,
+    saveCallsBeforeAccept,
+  );
+
+  await findElement(scene.tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "保存起始包草稿").props.onClick();
+  const saveCall = harness.calls.filter(
+    call => call.args.op === "saveSceneDraft",
+  ).at(-1);
+  assert.equal(saveCall.args.values.scene.time, "清晨");
+});
+
+test("Stage 5 freezes and Stage 6 fails closed without a real engine adapter", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+  });
+  let tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  let scene = await renderChildComponent(harness, tree);
+
+  async function change(predicate, value) {
+    const field = findElement(scene.tree, predicate);
+    assert.ok(field);
+    field.props.onChange({ target: { value } });
+    scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  }
+
+  await change(
+    node => node.type === "input" && node.props?.id === "flow-scene-name",
+    "林",
+  );
+  await change(
+    node => node.type === "input" && node.props?.id === "flow-scene-location",
+    "海边旅店",
+  );
+  await change(
+    node => node.type === "textarea" && node.props?.id === "flow-scene-situation",
+    "旅店刚刚开门。",
+  );
+  await findElement(scene.tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "保存起始包草稿").props.onClick();
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  tree = await renderWorkspace(harness);
+  scene = await renderChildComponent(harness, tree);
+  await findElement(scene.tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续到开场白 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  let opening = await renderChildComponent(harness, tree);
+  await findElement(opening.tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "保存并继续到审核 →").props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  tree = await renderWorkspace(harness);
+  let review = await renderChildComponent(harness, tree);
+
+  assert.ok(findElement(review.tree, node =>
+    node.type === "h1"
+    && node.children?.[0] === "这一局，能不能安全地开始？"));
+  assert.ok(findElement(review.tree, node =>
+    node.props?.["data-review-group"] === "narrative"));
+  await findElement(review.tree, node =>
+    node.type === "button" && node.props?.["data-freeze-opening"] === "true")
+    .props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  review.tree = await harness.React.render(review.element.type, review.element.props);
+  assert.ok(findElement(review.tree, node =>
+    node.props?.["data-opening-handoff-entry"] === "true"));
+  await findElement(review.tree, node =>
+    node.type === "button"
+    && node.props?.["data-opening-handoff-entry"] === "true").props.onClick();
+  tree = await renderWorkspace(harness);
+  const handoff = await renderChildComponent(harness, tree);
+  assert.equal(handoff.element.props.visible, true);
+  assert.ok(findElement(handoff.tree, node =>
+    node.props?.["data-handoff-status"] === "unavailable"));
+  assert.ok(findElement(handoff.tree, node =>
+    node.props?.["data-handoff-unavailable"] === "true"));
+  assert.equal(findElement(handoff.tree, node =>
+    node.props?.["data-handoff-consume"] === "true"), null);
+});

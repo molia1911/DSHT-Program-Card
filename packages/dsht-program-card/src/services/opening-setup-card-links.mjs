@@ -22,6 +22,17 @@ function isPlainObject(value) {
   return prototype === Object.prototype || prototype === null;
 }
 
+function cardDataOf(rawCard) {
+  if (!isPlainObject(rawCard)) return null;
+  const candidates = [
+    rawCard.raw?.data,
+    rawCard.raw?.raw?.data,
+    rawCard.data,
+    rawCard,
+  ];
+  return candidates.find(candidate => isPlainObject(candidate)) || null;
+}
+
 function abortIfNeeded(signal) {
   if (signal?.aborted) {
     throw signal.reason instanceof Error
@@ -91,11 +102,11 @@ export function normalizeOpeningSetupCardLinks(value) {
 }
 
 function declarationStateOf(rawCard, supportedSchemaVersion) {
-  const extensions = rawCard?.data?.extensions;
+  const extensions = cardDataOf(rawCard)?.extensions;
   if (!isPlainObject(extensions) || !Object.hasOwn(extensions, "dsht_program_card")) {
     return "unsupported";
   }
-  const declaration = rawCard?.data?.extensions?.dsht_program_card;
+  const declaration = cardDataOf(rawCard)?.extensions?.dsht_program_card;
   return isPlainObject(declaration)
     && declaration.schemaVersion === supportedSchemaVersion
     && declaration.kind === "program-driven-card"
@@ -107,16 +118,9 @@ function cardStateOf({
   linked,
   link,
   present,
-  declarationState,
   revision,
 }) {
   if (!present) return OPENING_SETUP_CARD_STATES.MISSING;
-  if (declarationState === "incompatible") {
-    return OPENING_SETUP_CARD_STATES.INCOMPATIBLE;
-  }
-  if (declarationState !== "supported") {
-    return OPENING_SETUP_CARD_STATES.UNSUPPORTED;
-  }
   if (!linked) return OPENING_SETUP_CARD_STATES.UNLINKED;
   if (link?.revision === null || link?.revision !== revision) {
     return OPENING_SETUP_CARD_STATES.CHANGED;
@@ -125,8 +129,9 @@ function cardStateOf({
 }
 
 function cardDisplayName(card, rawCard) {
-  const rawName = typeof rawCard?.data?.name === "string"
-    ? rawCard.data.name
+  const data = cardDataOf(rawCard);
+  const rawName = typeof data?.name === "string"
+    ? data.name
     : typeof rawCard?.name === "string"
       ? rawCard.name
       : "";
@@ -134,7 +139,7 @@ function cardDisplayName(card, rawCard) {
 }
 
 function isInternalTestCard(card, rawCard) {
-  const data = rawCard?.data;
+  const data = cardDataOf(rawCard);
   if (!isPlainObject(data)) return false;
   const identity = [
     card?.fileName,
@@ -229,7 +234,7 @@ export function createOpeningSetupCardReader({
       }
       const rawCard = await tavern.readCardRaw({ card: cardId });
       abortIfNeeded(signal);
-      if (!isPlainObject(rawCard) || !isPlainObject(rawCard.data)) {
+      if (!isPlainObject(rawCard) || !cardDataOf(rawCard)) {
         throw cardLinkError(
           "OPENING_SETUP_CARD_RAW_INVALID",
           "DSH returned an invalid raw card",
@@ -257,7 +262,6 @@ export function createOpeningSetupCardReader({
         linked,
         link,
         present: true,
-        declarationState,
         revision: revisionBefore,
       });
       return {

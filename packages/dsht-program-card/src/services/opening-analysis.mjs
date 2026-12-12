@@ -1,0 +1,890 @@
+import { createHash } from "node:crypto";
+
+import { buildOpeningExtraction } from "./opening-extraction.mjs";
+
+export const OPENING_ANALYSIS_SCHEMA_VERSION = 1;
+
+const MAX_SOURCES = 6;
+const DEFAULT_READ_SOURCES = 4;
+const MAX_ENTRIES_PER_SOURCE = 120;
+const MAX_SELECTED_ENTRIES = 8;
+const MAX_ENTRY_EXCERPT = 180;
+const MAX_OPENINGS = 12;
+const MAX_OPENING_TEXT = 12000;
+
+const WORLD_BASE_DEFINITIONS = Object.freeze([
+  {
+    id: "realistic",
+    label: "现实 / 当代",
+    terms: [
+      "现实", "当代", "现代", "都市", "城市", "校园", "职场", "公司", "公寓",
+      "咖啡", "酒吧", "livehouse", "旅行", "日常", "手机", "工作", "学校",
+      "modern", "contemporary", "urban", "office", "school", "realistic",
+    ],
+  },
+  {
+    id: "historical",
+    label: "历史 / 时代",
+    terms: [
+      "历史", "古代", "近代", "民国", "王朝", "朝代", "宫廷", "江湖",
+      "战争", "年代", "封建", "朝堂", "historical", "dynasty", "medieval",
+    ],
+  },
+  {
+    id: "fantasy",
+    label: "奇幻 / 神话",
+    terms: [
+      "奇幻", "魔法", "魔力", "修真", "修仙", "灵根", "仙门", "神话", "神祇",
+      "精灵", "龙族", "异族", "术法", "咒语", "神殿", "fantasy", "magic", "myth",
+    ],
+  },
+  {
+    id: "science-fiction",
+    label: "科幻 / 未来",
+    terms: [
+      "科幻", "未来", "太空", "星际", "飞船", "机器人", "人工智能", "赛博",
+      "义体", "后人类", "基因", "殖民地", "space", "cyberpunk", "android",
+      "science fiction", "future",
+    ],
+  },
+  {
+    id: "supernatural",
+    label: "超自然 / 怪谈",
+    terms: [
+      "灵异", "怪谈", "鬼", "幽灵", "灵体", "诅咒", "邪祟", "诡异", "克苏鲁",
+      "神秘学", "仪式", "超自然", "supernatural", "ghost", "horror", "occult",
+    ],
+  },
+  {
+    id: "post-apocalyptic",
+    label: "末世 / 灾变",
+    terms: [
+      "末世", "废土", "灾变", "末日", "丧尸", "感染", "辐射", "避难所",
+      "幸存者", "物资", "断水", "断电", "post-apocalypse", "wasteland", "survival",
+    ],
+  },
+  {
+    id: "virtual-isekai",
+    label: "虚拟 / 异界",
+    terms: [
+      "异世界", "穿越", "转生", "游戏世界", "虚拟现实", "梦境", "副本", "系统空间",
+      "传送门", "isekai", "virtual reality", "game world", "portal",
+    ],
+  },
+]);
+
+const TONE_DEFINITIONS = Object.freeze([
+  { id: "slice-of-life", label: "生活流", terms: ["日常", "生活", "慢节奏", "平淡", "生活流", "slice of life"] },
+  { id: "romance", label: "浪漫 / 情感", terms: ["爱情", "恋爱", "情感", "心动", "恋人", "未婚", "婚礼", "romance", "love"] },
+  { id: "serious", label: "严肃 / 克制", terms: ["严肃", "克制", "现实", "沉重", "悲剧", "矛盾", "代价", "serious", "restrained"] },
+  { id: "mystery", label: "悬疑 / 调查", terms: ["悬疑", "谜", "调查", "线索", "真相", "秘密", "失踪", "mystery", "investigation"] },
+  { id: "dark", label: "黑暗 / 压抑", terms: ["黑暗", "压抑", "绝望", "恐怖", "残酷", "血腥", "堕落", "dark", "grim"] },
+  { id: "light", label: "轻松 / 治愈", terms: ["轻松", "治愈", "温柔", "欢乐", "喜剧", "温暖", "lighthearted", "cozy"] },
+]);
+
+const FOCUS_DEFINITIONS = Object.freeze([
+  { id: "social", label: "社交 / 关系", terms: ["关系", "对话", "交流", "社交", "人物", "互动", "relationship", "social"] },
+  { id: "exploration", label: "探索 / 旅行", terms: ["探索", "旅行", "地图", "地点", "路线", "远方", "出发", "explore", "travel"] },
+  { id: "management", label: "经营 / 管理", terms: ["经营", "店铺", "生意", "收入", "账", "库存", "管理", "business", "management"] },
+  { id: "investigation", label: "调查 / 解谜", terms: ["调查", "线索", "推理", "谜题", "证据", "案件", "investigation", "puzzle"] },
+  { id: "survival", label: "生存 / 资源", terms: ["生存", "资源", "物资", "饥饿", "安全", "伤病", "survival", "resource"] },
+  { id: "combat", label: "战斗 / 冲突", terms: ["战斗", "战争", "武器", "军队", "敌对", "冲突", "combat", "battle"] },
+]);
+
+const TRAIT_DEFINITIONS = Object.freeze([
+  { id: "low-tech", label: "低科技", terms: ["低科技", "无电", "古代", "手工", "烛火", "low-tech"] },
+  { id: "high-magic", label: "高魔 / 超自然", terms: ["魔法", "魔力", "术法", "法术", "超能力", "magic"] },
+  { id: "secret-society", label: "秘密社会", terms: ["秘密", "隐秘", "地下", "组织", "势力", "black market", "secret"] },
+  { id: "scarce-resources", label: "资源稀缺", terms: ["稀缺", "物资", "短缺", "预算", "钱", "库存", "scarcity"] },
+  { id: "closed-place", label: "封闭地理", terms: ["孤岛", "封闭", "小镇", "客栈", "宅邸", "边界", "isolated"] },
+  { id: "unstable-reality", label: "现实边界不稳", terms: ["梦境", "异世界", "穿越", "幻觉", "现实边缘", "portal"] },
+  { id: "strong-hierarchy", label: "强阶层", terms: ["阶级", "贵族", "家族", "等级", "主仆", "hierarchy"] },
+  { id: "emotional-conflict", label: "情感纠葛", terms: ["出轨", "背叛", "三角", "纠葛", "关系", "婚约", "ntr", "ntl"] },
+]);
+
+function analysisError(code, message, cause) {
+  const error = new Error(message || code, cause === undefined ? undefined : { cause });
+  error.code = code;
+  return error;
+}
+
+function isPlainObject(value) {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return false;
+  const prototype = Object.getPrototypeOf(value);
+  return prototype === Object.prototype || prototype === null;
+}
+
+function sha256(value) {
+  return "sha256:" + createHash("sha256").update(value, "utf8").digest("hex");
+}
+
+function text(value, limit = 1000) {
+  if (typeof value !== "string") return "";
+  return value.replace(/\r\n?/g, "\n").trim().slice(0, limit);
+}
+
+function stringList(value, limit = 24, itemLimit = 80) {
+  if (!Array.isArray(value)) return [];
+  return value
+    .filter(item => typeof item === "string" && item.trim())
+    .slice(0, limit)
+    .map(item => text(item, itemLimit));
+}
+
+function cardDataFrom(raw) {
+  if (!isPlainObject(raw)) return null;
+  const candidates = [
+    raw.raw?.data,
+    raw.raw?.raw?.data,
+    raw.data,
+    raw,
+  ];
+  return candidates.find(candidate => isPlainObject(candidate)
+    && (typeof candidate.name === "string"
+      || typeof candidate.first_mes === "string"
+      || isPlainObject(candidate.character_book))) || null;
+}
+
+function sourceIdentity(row) {
+  if (!isPlainObject(row)) return null;
+  if (row.kind === "card" && typeof row.cardPath === "string" && row.cardPath.trim()) {
+    return { kind: "card", path: row.cardPath.trim(), identity: "card:" + row.cardPath.trim() };
+  }
+  if (row.kind === "standalone" && typeof row.path === "string" && row.path.trim()) {
+    return { kind: "standalone", path: row.path.trim(), identity: "worldbook:" + row.path.trim() };
+  }
+  return null;
+}
+
+function sourceIdFor(identity) {
+  return "source:" + createHash("sha256").update(identity.identity, "utf8").digest("hex");
+}
+
+function sourceFromRow(row, cardId) {
+  const identity = sourceIdentity(row);
+  if (!identity) return null;
+  return {
+    sourceId: sourceIdFor(identity),
+    kind: identity.kind,
+    path: identity.path,
+    name: text(row.name || row.cardName || identity.path.split("/").pop(), 160),
+    globalEnabled: row.globalEnabled === true,
+    currentCardEmbedded: identity.kind === "card" && identity.path === cardId,
+    entryCount: Number.isSafeInteger(row.entryCount) && row.entryCount >= 0
+      ? row.entryCount
+      : 0,
+    updatedAt: Number.isSafeInteger(row.updatedAt) && row.updatedAt >= 0
+      ? row.updatedAt
+      : 0,
+  };
+}
+
+function sourceAllowed(source) {
+  return source.currentCardEmbedded === true
+    || (source.kind === "standalone" && source.globalEnabled === true);
+}
+
+function compareSources(left, right) {
+  if (left.currentCardEmbedded !== right.currentCardEmbedded) {
+    return left.currentCardEmbedded ? -1 : 1;
+  }
+  if (left.globalEnabled !== right.globalEnabled) {
+    return left.globalEnabled ? -1 : 1;
+  }
+  return left.name.localeCompare(right.name, "zh-Hans-CN")
+    || left.sourceId.localeCompare(right.sourceId);
+}
+
+function entryTitle(entry, index) {
+  return text(
+    entry?.title
+      || entry?.comment
+      || entry?.name
+      || entry?.primaryKeys?.[0],
+    140,
+  ) || "世界书条目 " + (index + 1);
+}
+
+function projectEntry(entry, sourceId, index, sourceName) {
+  if (!isPlainObject(entry)) return null;
+  const title = entryTitle(entry, index);
+  const content = typeof entry.content === "string" ? entry.content : "";
+  const keys = [
+    ...(Array.isArray(entry.primaryKeys) ? entry.primaryKeys : []),
+    ...(Array.isArray(entry.secondaryKeys) ? entry.secondaryKeys : []),
+    ...(Array.isArray(entry.keys) ? entry.keys : []),
+    ...(Array.isArray(entry.secondary_keys) ? entry.secondary_keys : []),
+  ].filter(key => typeof key === "string" && key.trim())
+    .slice(0, 12)
+    .map(key => text(key, 80));
+  const identity = String(entry.sourceUid ?? entry.ref ?? index);
+  return {
+    sourceId,
+    sourceName,
+    entryId: sha256(JSON.stringify([sourceId, identity, title, index])),
+    title,
+    keys,
+    excerpt: text(content, MAX_ENTRY_EXCERPT),
+    digest: sha256(content),
+    enabled: entry.enabled !== false,
+    constant: entry.constant === true,
+    entryType: classifyEntryType(title, keys, content),
+  };
+}
+
+function classifyEntryType(title, keys, content) {
+  const sample = [title, ...keys, text(content, 320)].join(" ").toLowerCase();
+  if (/(人物|角色|女主|男主|未婚|第三者|伴侣|npc|character|relationship)/i.test(sample)) return "character";
+  if (/(地点|城市|区域|建筑|场景|地图|位置|location|place)/i.test(sample)) return "location";
+  if (/(组织|势力|阵营|机构|公司|家族|organization|faction)/i.test(sample)) return "organization";
+  if (/(规则|系统|机制|状态|判定|限制|rule|system)/i.test(sample)) return "rule";
+  if (/(物品|道具|装备|货币|资源|线索|item|equipment)/i.test(sample)) return "item";
+  if (/(历史|事件|时间线|进程|灾变|战争|event|timeline)/i.test(sample)) return "event";
+  if (/(文化|习俗|阶层|社会|文风|氛围|风格|culture|society)/i.test(sample)) return "culture";
+  return "concept";
+}
+
+function openingsFromCard(card) {
+  const values = [
+    { source: "first_mes", label: "卡内主开场", value: card.first_mes },
+    ...(Array.isArray(card.alternate_greetings)
+      ? card.alternate_greetings.map((value, index) => ({
+          source: "alternate_greetings",
+          label: "卡内备用开场 " + (index + 1),
+          value,
+        }))
+      : []),
+    ...(Array.isArray(card.group_only_greetings)
+      ? card.group_only_greetings.map((value, index) => ({
+          source: "group_only_greetings",
+          label: "卡内群聊开场 " + (index + 1),
+          value,
+        }))
+      : []),
+  ];
+  return values
+    .filter(item => typeof item.value === "string" && item.value.trim())
+    .slice(0, MAX_OPENINGS)
+    .map((item, index) => {
+      const value = text(item.value, MAX_OPENING_TEXT);
+      return {
+        openingId: "opening-" + sha256(item.source + ":" + index).slice(7, 23),
+        source: item.source,
+        index,
+        label: item.label,
+        content: value,
+        preview: text(value, 220),
+        digest: sha256(value),
+      };
+    });
+}
+
+function collectSignals(card, entries, openings) {
+  const cardText = [
+    card.name,
+    card.description,
+    card.personality,
+    card.scenario,
+    card.creator_notes,
+    ...stringList(card.tags),
+    ...openings.map(opening => opening.preview),
+  ].filter(Boolean).join("\n");
+  const entrySignals = entries.map(entry => ({
+    sourceId: entry.sourceId,
+    sourceName: entry.sourceName,
+    entryId: entry.entryId,
+    title: entry.title,
+    excerpt: entry.excerpt,
+    text: [entry.title, ...entry.keys, entry.excerpt].join("\n").toLowerCase(),
+    weight: entry.constant ? 1.25 : 1,
+  }));
+  return {
+    cardText: cardText.toLowerCase(),
+    entrySignals,
+  };
+}
+
+function signalScore(signal, terms) {
+  let score = 0;
+  const matched = [];
+  for (const term of terms) {
+    const normalized = term.toLowerCase();
+    if (!normalized) continue;
+    if (signal.title.toLowerCase().includes(normalized)) {
+      score += 3;
+      matched.push(term);
+    } else if (signal.text.includes(normalized)) {
+      score += 1;
+      matched.push(term);
+    }
+    if (matched.length >= 4) break;
+  }
+  return { score: score * signal.weight, matched };
+}
+
+function scoreCategory(signals, definition) {
+  let score = 0;
+  const evidence = [];
+  const matches = new Set();
+  for (const term of definition.terms) {
+    if (signals.cardText.includes(term.toLowerCase())) {
+      score += 1.5;
+      matches.add(term);
+    }
+  }
+  for (const signal of signals.entrySignals) {
+    const result = signalScore(signal, definition.terms);
+    if (result.score <= 0) continue;
+    score += result.score;
+    for (const term of result.matched) matches.add(term);
+    evidence.push({
+      sourceId: signal.sourceId,
+      sourceName: signal.sourceName,
+      entryId: signal.entryId,
+      title: signal.title,
+      excerpt: text(signal.excerpt, 120),
+      matched: result.matched.slice(0, 3),
+    });
+  }
+  return {
+    score,
+    matches: [...matches].slice(0, 8),
+    evidence: evidence
+      .sort((left, right) => right.matched.length - left.matched.length)
+      .slice(0, 3),
+  };
+}
+
+function rankedCategories(signals, definitions, limit) {
+  return definitions
+    .map(definition => ({
+      id: definition.id,
+      label: definition.label,
+      ...scoreCategory(signals, definition),
+    }))
+    .filter(item => item.score > 0)
+    .sort((left, right) => right.score - left.score)
+    .slice(0, limit);
+}
+
+function confidenceFromScore(score, floor = 0.18) {
+  if (!(score > 0)) return floor;
+  return Math.min(0.92, Math.round((floor + score / (score + 9)) * 100) / 100);
+}
+
+function worldBases(signals) {
+  const ranked = rankedCategories(signals, WORLD_BASE_DEFINITIONS, 2);
+  if (ranked.length === 0) {
+    return [{
+      id: "hybrid-unknown",
+      label: "混合 / 未知",
+      confidence: 0.15,
+      reason: "现有元数据和目录证据不足，保留为未知，不强行归类。",
+      matched: [],
+      evidence: [],
+    }];
+  }
+  return ranked.map(item => ({
+    id: item.id,
+    label: item.label,
+    confidence: confidenceFromScore(item.score),
+    reason: "根据卡片元数据、开场和限定的世界书目录证据推断，不是硬性准入条件。",
+    matched: item.matches,
+    evidence: item.evidence,
+  }));
+}
+
+function compactCategories(items) {
+  return items.map(item => ({
+    id: item.id,
+    label: item.label,
+    confidence: confidenceFromScore(item.score, 0.2),
+    matched: item.matches,
+  }));
+}
+
+function summaryFor(styleProfile, card, openings, sourceCount) {
+  const base = styleProfile.worldBases.map(item => item.label).join("、");
+  const tones = styleProfile.tone.map(item => item.label);
+  const focuses = styleProfile.playFocus.map(item => item.label);
+  const details = [
+    tones.length ? "语气偏向" + tones.slice(0, 2).join("、") : "",
+    focuses.length ? "玩法线索偏向" + focuses.slice(0, 2).join("、") : "",
+  ].filter(Boolean).join("；");
+  return "对《" + (text(card.name, 80) || "当前人物卡") + "》的浅层检测结果为"
+    + base
+    + (details ? "；" + details : "")
+    + "。共读取 " + sourceCount + " 个相关世界书来源，并识别到 " + openings.length + " 个开场候选。";
+}
+
+function capabilityHypothesis(card) {
+  const extensions = isPlainObject(card.extensions) ? card.extensions : {};
+  const gameMode = text(extensions.dsh_tavern?.gameMode, 200);
+  const declaration = isPlainObject(extensions.dsht_program_card)
+    ? extensions.dsht_program_card
+    : null;
+  const hasDeclaredInitialization = Array.isArray(declaration?.profiles)
+    && declaration.profiles.some(profile => isPlainObject(profile?.initialization));
+  if (gameMode) {
+    return {
+      engine: {
+        targetKind: "dshcard-game-mode",
+        initialization: hasDeclaredInitialization ? "partial" : "unknown",
+        extensionVariables: "unknown",
+        reason: "人物卡声明了目标 GameMode；公开接口仍不能证明其初始化参数和扩展变量会被引擎消费。",
+      },
+      scene: {
+        status: "partial",
+        supportedSlots: [
+          "protagonist.displayName",
+          "scene.location",
+          "scene.situation",
+          "opening.text",
+        ],
+        reason: "可生成通用场景起始包，但写入目标引擎前必须核对受支持的初始化入口。",
+      },
+      sandbox: {
+        status: "unknown",
+        supportedSlots: [],
+        reason: "当前无法从公开接口读取目标引擎的状态 Schema，不能凭题材自动开放沙盘。",
+      },
+    };
+  }
+  return {
+    engine: {
+      targetKind: "narrative-only",
+      initialization: "unsupported",
+      extensionVariables: "unsupported",
+      reason: "当前卡未声明目标 GameMode；本局先使用宿主原生叙事流程。",
+    },
+    scene: {
+      status: "available",
+      supportedSlots: [
+        "protagonist.displayName",
+        "protagonist.identity",
+        "scene.location",
+        "scene.time",
+        "cast.present",
+        "relationships",
+        "scene.situation",
+        "opening.text",
+      ],
+      reason: "当前卡可作为普通叙事卡建立场景开局，不伪称已写入程序式引擎。",
+    },
+    sandbox: {
+      status: "unsupported",
+      supportedSlots: [],
+      reason: "没有可验证的程序式状态入口；沙盘开局保持禁用。",
+    },
+  };
+}
+
+function slotCandidates(card, entries, openings, sources) {
+  const hasOpenings = openings.length > 0;
+  const characterEntries = entries.filter(entry => entry.entryType === "character");
+  const locationEntries = entries.filter(entry => entry.entryType === "location");
+  const ruleEntries = entries.filter(entry => entry.entryType === "rule");
+  const hasScenario = text(card.scenario, 500).length > 0 || hasOpenings;
+  const locationHint = locationEntries[0]?.title
+    || (sources.some(source => source.currentCardEmbedded)
+      ? "可从卡内开场继续确认地点"
+      : "");
+  const slots = [
+    {
+      slotId: "protagonist.displayName",
+      group: "protagonist",
+      label: "玩家称呼",
+      valueSummary: "等待玩家填写或沿用宿主玩家名",
+      valueOrigin: "player",
+      evidenceRefs: [],
+      confidence: 0.2,
+      requirement: "required",
+      status: "needs-choice",
+    },
+    {
+      slotId: "scene.situation",
+      group: "scene",
+      label: "开场情境",
+      valueSummary: hasScenario ? "可从卡内开场与场景资料生成候选" : "需要玩家补充",
+      valueOrigin: hasScenario ? "derived" : "unknown",
+      evidenceRefs: openings[0]
+        ? [{ kind: "card-opening", openingId: openings[0].openingId, label: openings[0].label }]
+        : [],
+      confidence: hasScenario ? 0.72 : 0.15,
+      requirement: "required",
+      status: hasScenario ? "ready" : "insufficient-evidence",
+    },
+    {
+      slotId: "scene.location",
+      group: "scene",
+      label: "开场地点",
+      valueSummary: locationHint || "等待玩家确认",
+      valueOrigin: locationEntries.length ? "worldbook" : "unknown",
+      evidenceRefs: locationEntries.slice(0, 2).map(entry => ({
+        kind: "worldbook-entry",
+        sourceId: entry.sourceId,
+        entryId: entry.entryId,
+        label: entry.title,
+      })),
+      confidence: locationEntries.length ? 0.55 : 0.18,
+      requirement: "required",
+      status: locationEntries.length ? "ready" : "needs-choice",
+    },
+    {
+      slotId: "cast.present",
+      group: "cast",
+      label: "开场在场人物",
+      valueSummary: characterEntries.length
+        ? "检测到 " + characterEntries.length + " 个可能相关的人物条目，需玩家选择"
+        : "未检测到明确人物条目",
+      valueOrigin: characterEntries.length ? "worldbook" : "unknown",
+      evidenceRefs: characterEntries.slice(0, 3).map(entry => ({
+        kind: "worldbook-entry",
+        sourceId: entry.sourceId,
+        entryId: entry.entryId,
+        label: entry.title,
+      })),
+      confidence: characterEntries.length ? 0.48 : 0.12,
+      requirement: "optional",
+      status: characterEntries.length ? "needs-choice" : "insufficient-evidence",
+    },
+    {
+      slotId: "relationships",
+      group: "cast",
+      label: "初始关系",
+      valueSummary: characterEntries.length
+        ? "可由人物条目提供候选，不自动写入权威状态"
+        : "等待玩家补充",
+      valueOrigin: characterEntries.length ? "worldbook" : "unknown",
+      evidenceRefs: characterEntries.slice(0, 2).map(entry => ({
+        kind: "worldbook-entry",
+        sourceId: entry.sourceId,
+        entryId: entry.entryId,
+        label: entry.title,
+      })),
+      confidence: characterEntries.length ? 0.4 : 0.12,
+      requirement: "optional",
+      status: characterEntries.length ? "needs-choice" : "insufficient-evidence",
+    },
+    {
+      slotId: "engine.programVariables",
+      group: "rules",
+      label: "程序变量",
+      valueSummary: ruleEntries.length
+        ? "检测到规则类资料；目标引擎是否消费仍需冻结前核对"
+        : "当前没有可验证的目标引擎字段",
+      valueOrigin: "unknown",
+      evidenceRefs: ruleEntries.slice(0, 2).map(entry => ({
+        kind: "worldbook-entry",
+        sourceId: entry.sourceId,
+        entryId: entry.entryId,
+        label: entry.title,
+      })),
+      confidence: 0.12,
+      requirement: "optional",
+      status: "unsupported",
+    },
+  ];
+  return slots;
+}
+
+function relevantEntries(entries) {
+  const allTerms = [
+    ...WORLD_BASE_DEFINITIONS,
+    ...TONE_DEFINITIONS,
+    ...FOCUS_DEFINITIONS,
+    ...TRAIT_DEFINITIONS,
+  ].flatMap(definition => definition.terms);
+  return entries
+    .map((entry, index) => {
+      const result = signalScore({
+        title: entry.title,
+        text: [entry.title, ...entry.keys, entry.excerpt].join("\n").toLowerCase(),
+        weight: entry.constant ? 1.25 : 1,
+      }, allTerms);
+      return {
+        entry,
+        index,
+        score: result.score,
+        matched: result.matched,
+      };
+    })
+    .sort((left, right) => {
+      if (left.score !== right.score) return right.score - left.score;
+      if (left.entry.constant !== right.entry.constant) return left.entry.constant ? -1 : 1;
+      return left.index - right.index;
+    })
+    .slice(0, MAX_SELECTED_ENTRIES)
+    .map(item => ({
+      sourceId: item.entry.sourceId,
+      sourceName: item.entry.sourceName,
+      entryId: item.entry.entryId,
+      title: item.entry.title,
+      keys: item.entry.keys,
+      digest: item.entry.digest,
+      excerpt: text(item.entry.excerpt, 120),
+      matched: item.matched.slice(0, 4),
+      entryType: item.entry.entryType,
+      constant: item.entry.constant,
+    }));
+}
+
+export function createOpeningAnalysisService({ tavern } = {}) {
+  if (!tavern || typeof tavern !== "object"
+    || typeof tavern.getGameCardId !== "function"
+    || typeof tavern.cardRevision !== "function"
+    || typeof tavern.readCardRaw !== "function") {
+    throw new TypeError(
+      "Opening analysis requires DSH getGameCardId, cardRevision, and readCardRaw",
+    );
+  }
+
+  async function listSources(cardId, selectedSourceIds) {
+    if (typeof tavern.listWorldbooks !== "function"
+      || typeof tavern.readWorldbook !== "function") {
+      return {
+        available: [],
+        selected: [],
+        diagnostics: [{
+          code: "OPENING_ANALYSIS_WORLDBOOKS_UNAVAILABLE",
+          level: "info",
+          message: "当前宿主没有提供世界书读取接口；本次只分析人物卡自身资料。",
+        }],
+      };
+    }
+    const rows = await tavern.listWorldbooks();
+    if (!Array.isArray(rows)) {
+      throw analysisError(
+        "OPENING_ANALYSIS_WORLDBOOKS_INVALID",
+        "DSH listWorldbooks must return an array",
+      );
+    }
+    const available = rows
+      .map(row => sourceFromRow(row, cardId))
+      .filter(source => source && sourceAllowed(source))
+      .sort(compareSources)
+      .slice(0, MAX_SOURCES);
+    const requested = selectedSourceIds === undefined
+      ? available.slice(0, DEFAULT_READ_SOURCES).map(source => source.sourceId)
+      : selectedSourceIds;
+    if (requested.length > MAX_SOURCES) {
+      throw analysisError(
+        "OPENING_ANALYSIS_SOURCE_LIMIT",
+        "Opening analysis accepts at most " + MAX_SOURCES + " selected sources",
+      );
+    }
+    const availableIds = new Set(available.map(source => source.sourceId));
+    const unknown = requested.filter(sourceId => !availableIds.has(sourceId));
+    if (unknown.length) {
+      throw analysisError(
+        "OPENING_ANALYSIS_SOURCE_INVALID",
+        "One or more selected opening sources are not available to this card",
+      );
+    }
+    const selectedIds = new Set(requested);
+    return {
+      available,
+      selected: available.filter(source => selectedIds.has(source.sourceId)),
+      diagnostics: available.length > MAX_SOURCES
+        ? [{
+            code: "OPENING_ANALYSIS_SOURCE_TRUNCATED",
+            level: "warning",
+            message: "相关世界书来源超过检测上限，仅列出最相关的来源。",
+          }]
+        : [],
+    };
+  }
+
+  async function readEntries(selectedSources) {
+    const entries = [];
+    for (const source of selectedSources) {
+      const record = await tavern.readWorldbook({ path: source.path });
+      if (!isPlainObject(record)
+        || !Array.isArray(record.entries)
+        || !isPlainObject(record.source)) {
+        throw analysisError(
+          "OPENING_ANALYSIS_WORLDBOOK_INVALID",
+          "DSH returned an invalid worldbook record",
+        );
+      }
+      const recordIdentity = sourceIdentity({
+        kind: record.source.kind,
+        path: record.source.path,
+        cardPath: record.source.cardPath,
+      });
+      if (!recordIdentity || sourceIdFor(recordIdentity) !== source.sourceId) {
+        throw analysisError(
+          "OPENING_ANALYSIS_WORLDBOOK_IDENTITY_MISMATCH",
+          "DSH returned a worldbook different from the selected source",
+        );
+      }
+      const limit = Math.min(record.entries.length, MAX_ENTRIES_PER_SOURCE);
+      for (let index = 0; index < limit; index += 1) {
+        const entry = projectEntry(record.entries[index], source.sourceId, index, source.name);
+        if (entry) entries.push(entry);
+      }
+    }
+    return entries;
+  }
+
+  async function analyzeOpening({ gameId, selectedSourceIds } = {}) {
+    if (typeof gameId !== "string" || !gameId.trim()) {
+      throw analysisError("INVALID_GAME_ID", "A non-empty gameId is required");
+    }
+    if (selectedSourceIds !== undefined
+      && (!Array.isArray(selectedSourceIds)
+        || selectedSourceIds.some(sourceId =>
+          typeof sourceId !== "string" || !sourceId.trim()))) {
+      throw analysisError(
+        "OPENING_ANALYSIS_SOURCE_INVALID",
+        "selectedSourceIds must be an array of non-empty source identifiers",
+      );
+    }
+    const id = gameId.trim();
+    const cardId = await tavern.getGameCardId({ gameId: id });
+    if (typeof cardId !== "string" || !cardId.trim()) {
+      throw analysisError(
+        "OPENING_ANALYSIS_CURRENT_CARD_REQUIRED",
+        "The current game is not bound to a readable card",
+      );
+    }
+    const revisionBefore = await tavern.cardRevision({ card: cardId });
+    if (!Number.isSafeInteger(revisionBefore) || revisionBefore < 0) {
+      throw analysisError(
+        "OPENING_ANALYSIS_CARD_REVISION_INVALID",
+        "DSH cardRevision must return a non-negative integer",
+      );
+    }
+    const rawCard = await tavern.readCardRaw({ card: cardId });
+    const card = cardDataFrom(rawCard);
+    if (!card) {
+      throw analysisError(
+        "OPENING_ANALYSIS_CARD_INVALID",
+        "DSH returned an invalid raw card",
+      );
+    }
+    const revisionAfter = await tavern.cardRevision({ card: cardId });
+    if (revisionAfter !== revisionBefore) {
+      throw analysisError(
+        "OPENING_ANALYSIS_CARD_CHANGED",
+        "The card changed while opening analysis was reading it",
+      );
+    }
+
+    let normalizedSelectedSourceIds;
+    if (selectedSourceIds !== undefined) {
+      normalizedSelectedSourceIds = [...new Set(selectedSourceIds.map(value => value.trim()))];
+    }
+    const sources = await listSources(cardId.trim(), normalizedSelectedSourceIds);
+    const entries = await readEntries(sources.selected);
+    const revisionAfterSources = await tavern.cardRevision({ card: cardId });
+    if (revisionAfterSources !== revisionBefore) {
+      throw analysisError(
+        "OPENING_ANALYSIS_CARD_CHANGED",
+        "The card changed while opening sources were being analyzed",
+      );
+    }
+    const openings = openingsFromCard(card);
+    const signals = collectSignals(card, entries, openings);
+    const bases = worldBases(signals);
+    const styleProfile = {
+      worldBases: bases,
+      traits: compactCategories(rankedCategories(signals, TRAIT_DEFINITIONS, 4)),
+      tone: compactCategories(rankedCategories(signals, TONE_DEFINITIONS, 4)),
+      playFocus: compactCategories(rankedCategories(signals, FOCUS_DEFINITIONS, 4)),
+      summary: "",
+      evidenceRefs: bases.flatMap(item => item.evidence).slice(0, 6),
+      confidence: Math.max(...bases.map(item => item.confidence)),
+    };
+    styleProfile.summary = summaryFor(
+      styleProfile,
+      card,
+      openings,
+      sources.selected.length,
+    );
+    const selectedEntries = relevantEntries(entries);
+    const coverage = openings.length > 0 && sources.selected.length > 0
+      ? "enough"
+      : openings.length > 0 || sources.selected.length > 0
+        ? "partial"
+        : "insufficient";
+    const diagnostics = [
+      ...sources.diagnostics,
+      ...(openings.length === 0
+        ? [{
+            code: "OPENING_ANALYSIS_NO_CARD_OPENING",
+            level: "warning",
+            message: "当前卡没有可用开场文本；后续需要玩家自定义开场。",
+          }]
+        : []),
+      ...(entries.length === 0
+        ? [{
+            code: "OPENING_ANALYSIS_NO_WORLDBOOK_EVIDENCE",
+            level: "info",
+            message: "没有读取到额外世界书条目；世界风格仅依据人物卡元数据与开场推断。",
+          }]
+        : []),
+      ...(bases.some(item => item.id === "hybrid-unknown")
+        ? [{
+            code: "OPENING_ANALYSIS_STYLE_UNCERTAIN",
+            level: "info",
+            message: "世界风格证据不足，已保留为混合或未知，不强行分类。",
+          }]
+        : []),
+    ];
+    const scope = {
+      availableSources: sources.available,
+      selectedSources: sources.selected,
+      selectedEntries,
+      coverage,
+      scopeReason: sources.selected.length
+        ? "仅使用当前卡内嵌世界书与宿主已启用的独立世界书，并按开局相关性排序。"
+        : "本次未使用世界书来源。",
+    };
+    const capability = capabilityHypothesis(card);
+    const slots = slotCandidates(card, entries, openings, sources.selected);
+    const analysisId = "analysis:" + sha256(JSON.stringify({
+      gameId: id,
+      cardId: cardId.trim(),
+      cardRevision: revisionBefore,
+      sources: sources.selected.map(source => source.sourceId),
+      entries: selectedEntries.map(entry => [entry.sourceId, entry.entryId, entry.digest]),
+    }));
+    const extraction = buildOpeningExtraction({
+      analysisId,
+      cardId: cardId.trim(),
+      cardRevision: revisionBefore,
+      card,
+      sources: sources.selected,
+      entries: selectedEntries,
+      openings,
+    });
+    return {
+      schemaVersion: OPENING_ANALYSIS_SCHEMA_VERSION,
+      analysisId,
+      gameId: id,
+      card: {
+        cardId: cardId.trim(),
+        name: text(card.name, 160),
+        revision: revisionBefore,
+        tags: stringList(card.tags, 16, 60),
+      },
+      openings,
+      styleProfile,
+      sourceScope: scope,
+      capabilityHypothesis: capability,
+      slotCandidates: slots,
+      extraction,
+      diagnostics,
+      readPolicy: {
+        sourceLimit: MAX_SOURCES,
+        defaultReadSourceLimit: DEFAULT_READ_SOURCES,
+        entriesPerSourceLimit: MAX_ENTRIES_PER_SOURCE,
+        selectedEntryLimit: MAX_SELECTED_ENTRIES,
+        persisted: false,
+      },
+    };
+  }
+
+  return Object.freeze({ analyzeOpening });
+}

@@ -6,6 +6,7 @@
 - 第一阶段终点：冻结开局配置，由最小 Opening Consumer 接收并返回 Receipt
 - 明确不包含：持续游玩、时间推进、日程、经济、战斗、候选项和长线叙事
 
+> 5A 后的入口、世界检测和六阶段开局流程已重新收口，后续计划见 [`roadmap-5x.md`](./roadmap-5x.md) 和决策记录 [`0005`](./decisions/0005-associated-card-opening-flow.md)。本文件保留 4A–4E 的技术基线与历史边界。
 
 ## 1. 结论
 

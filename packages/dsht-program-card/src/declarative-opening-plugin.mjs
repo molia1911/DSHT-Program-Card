@@ -10,6 +10,8 @@ export function createDeclarativeOpeningPluginDefinition({
   moduleCatalog = OPENING_CORE_MODULE_CATALOG,
   idFactory,
   clock,
+  engineAdapterRegistry = null,
+  engineAdapters = [],
 } = {}) {
   if (!runtimeOptions || typeof runtimeOptions !== "object" || Array.isArray(runtimeOptions)) {
     throw new TypeError("Declarative opening runtimeOptions must be an object");
@@ -36,12 +38,15 @@ export function createDeclarativeOpeningPluginDefinition({
         pluginName: DSHT_PROGRAM_CARD_PACKAGE_NAME,
         defaultEnabled,
         cardDeclarationSchemaVersion: 2,
+        engineAdapterRegistry,
+        engineAdapters,
         logger: ctx?.logger,
-        startFeature({ isCardLinked } = {}) {
+        startFeature({ isCardLinked, repository } = {}) {
           runtime ??= createDeclarativeOpeningRuntime({
             tavern: ctx?.tavern,
             moduleCatalog,
             isCardLinked,
+            repository,
             ...(idFactory === undefined ? {} : { idFactory }),
             ...(clock === undefined ? {} : { clock }),
           });

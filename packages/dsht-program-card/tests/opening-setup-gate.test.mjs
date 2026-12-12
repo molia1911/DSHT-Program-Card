@@ -47,6 +47,8 @@ function expectedSnapshot({
 
 function createHarness({ data = null, updatePluginData = true } = {}) {
   let stored = data === null ? null : structuredClone(data);
+  const gameData = new Map();
+  let cardRevision = 1;
   const handlers = new Map();
   let featureStarts = 0;
   let featureStops = 0;
@@ -67,7 +69,7 @@ function createHarness({ data = null, updatePluginData = true } = {}) {
       }];
     },
     async cardRevision() {
-      return 1;
+      return cardRevision;
     },
     async readCardRaw() {
       return {
@@ -86,6 +88,12 @@ function createHarness({ data = null, updatePluginData = true } = {}) {
       if (gameId !== "game-001") return null;
       return "cards/program-card.json";
     },
+    async readGameData({ gameId }) {
+      return gameData.has(gameId) ? structuredClone(gameData.get(gameId)) : null;
+    },
+    async saveGameData({ gameId, data: next }) {
+      gameData.set(gameId, structuredClone(next));
+    },
     handle(name, handler) {
       handlers.set(name, handler);
       return () => handlers.delete(name);
@@ -101,6 +109,8 @@ function createHarness({ data = null, updatePluginData = true } = {}) {
     tavern,
     handlers,
     get stored() { return stored === null ? null : structuredClone(stored); },
+    get gameData() { return gameData; },
+    setCardRevision(value) { cardRevision = value; },
     get featureStarts() { return featureStarts; },
     get featureStops() { return featureStops; },
     get lastStartArgs() { return lastStartArgs; },
@@ -406,6 +416,7 @@ test("current-card lookup exposes gameplay only for a linked ready card", async 
     cardId: SUPPORTED_CARD.cardId,
     linked: true,
     openingSetupState: "ready",
+    supported: true,
   });
 
   await settings({
@@ -420,6 +431,7 @@ test("current-card lookup exposes gameplay only for a linked ready card", async 
     cardId: SUPPORTED_CARD.cardId,
     linked: false,
     openingSetupState: "unlinked",
+    supported: true,
   });
 });
 
@@ -450,6 +462,7 @@ test("current-card lookup fails closed for another or missing card", async () =>
     cardId: null,
     linked: false,
     openingSetupState: "missing",
+    supported: false,
   });
   await assert.rejects(
     settings({ op: "currentCard", gameId: "" }),
@@ -457,7 +470,7 @@ test("current-card lookup fails closed for another or missing card", async () =>
   );
 });
 
-test("unsupported imported cards cannot be linked", async () => {
+test("ordinary imported cards can be linked without an opening capability marker", async () => {
   const harness = createHarness();
   harness.tavern.readCardRaw = async () => ({
     data: { name: "Plain card", extensions: {} },
@@ -469,14 +482,583 @@ test("unsupported imported cards cannot be linked", async () => {
   });
   await gate.apply({});
 
+  const linked = await harness.handlers.get(HANDLER)({
+    op: "linkCard",
+    cardId: SUPPORTED_CARD.cardId,
+  });
+  assert.equal(linked.cards[0].linked, true);
+  assert.equal(linked.cards[0].openingSetupState, "ready");
+  assert.deepEqual(harness.stored.openingSetupCardLinks, [{
+    cardId: SUPPORTED_CARD.cardId,
+    name: "Program Card",
+    revision: 1,
+  }]);
+});
+
+test("opening mode is persisted per game and native opt-out hides this game only", async () => {
+  const harness = createHarness({
+    data: {
+      openingSetupEnabled: true,
+      openingSetupCardLinks: [{
+        cardId: SUPPORTED_CARD.cardId,
+        name: SUPPORTED_CARD.name,
+        revision: 1,
+      }],
+    },
+  });
+  harness.tavern.getGameCardId = async ({ gameId }) =>
+    gameId === "game-001" || gameId === "game-002"
+      ? SUPPORTED_CARD.cardId
+      : null;
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+
+  const before = await settings({ op: "openingEntry", gameId: "game-001" });
+  assert.equal(before.entryVisible, true);
+  assert.equal(before.entryState, "choose");
+  assert.equal(before.decision, null);
+  assert.deepEqual(before.modeOptions.map(option => [option.mode, option.available]), [
+    ["native", true],
+    ["scene", true],
+    ["sandbox", false],
+  ]);
+
+  const optedOut = await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "native",
+  });
+  assert.equal(optedOut.entryVisible, false);
+  assert.equal(optedOut.entryState, "native-opt-out");
+  assert.equal(optedOut.decision.mode, "native");
+  assert.equal(optedOut.decision.status, "native-opt-out");
+  assert.equal(optedOut.decision.cardId, SUPPORTED_CARD.cardId);
+  assert.equal(optedOut.decision.cardRevision, 1);
+
+  await assert.rejects(
+    settings({ op: "selectOpeningMode", gameId: "game-001", mode: "scene" }),
+    error => error?.code === "OPENING_DECISION_FINAL",
+  );
+
+  const otherGame = await settings({ op: "openingEntry", gameId: "game-002" });
+  assert.equal(otherGame.entryVisible, true);
+  assert.equal(otherGame.entryState, "choose");
+  assert.equal(otherGame.decision, null);
+
+  const reopened = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await reopened.apply({});
+  const afterRestart = await harness.handlers.get(HANDLER)({
+    op: "openingEntry",
+    gameId: "game-001",
+  });
+  assert.equal(afterRestart.entryState, "native-opt-out");
+  assert.equal(afterRestart.entryVisible, false);
+});
+
+test("scene and sandbox decisions keep a resumable draft, sandbox remains gated", async () => {
+  const harness = createHarness({
+    data: {
+      openingSetupEnabled: true,
+      openingSetupCardLinks: [{
+        cardId: SUPPORTED_CARD.cardId,
+        name: SUPPORTED_CARD.name,
+        revision: 1,
+      }],
+    },
+  });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+
+  const scene = await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "scene",
+  });
+  assert.equal(scene.entryVisible, true);
+  assert.equal(scene.entryState, "resume");
+  assert.equal(scene.decision.mode, "scene");
+  assert.equal(scene.decision.status, "draft");
+
+  await assert.rejects(
+    settings({ op: "selectOpeningMode", gameId: "game-001", mode: "sandbox" }),
+    error => error?.code === "OPENING_SETUP_SANDBOX_UNAVAILABLE",
+  );
+
+  const stored = structuredClone(harness.gameData.get("game-001"));
+  assert.equal(stored.openingDecision.mode, "scene");
+  assert.equal(stored.openingSession, null);
+  assert.equal(stored.draft, null);
+
+  harness.setCardRevision(2);
+  await settings({ op: "linkCard", cardId: SUPPORTED_CARD.cardId });
+  const stale = await settings({ op: "openingEntry", gameId: "game-001" });
+  assert.equal(stale.entryVisible, true);
+  assert.equal(stale.entryState, "choose");
+  assert.equal(stale.decision, null);
+  assert.equal(stale.decisionStale, true);
+
+  const refreshed = await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "scene",
+  });
+  assert.equal(refreshed.decisionStale, false);
+  assert.equal(refreshed.decision.cardRevision, 2);
+});
+
+test("a linked ordinary card can run bounded Page 2 analysis", async () => {
+  const harness = createHarness();
+  harness.tavern.readCardRaw = async () => ({
+    raw: {
+      data: {
+        name: "Plain Story",
+        description: "当代小镇里的生活流故事。",
+        tags: ["现代", "生活流"],
+        first_mes: "清晨，旅店刚刚开门。",
+        extensions: {},
+      },
+    },
+  });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  await settings({ op: "linkCard", cardId: SUPPORTED_CARD.cardId });
+
+  const analysis = await settings({
+    op: "analyzeOpening",
+    gameId: "game-001",
+  });
+  assert.equal(analysis.schemaVersion, 1);
+  assert.equal(analysis.card.name, "Plain Story");
+  assert.equal(analysis.styleProfile.worldBases[0].id, "realistic");
+  assert.equal(analysis.sourceScope.selectedSources.length, 0);
+  assert.equal(analysis.capabilityHypothesis.sandbox.status, "unsupported");
+
+  const entry = await settings({
+    op: "openingEntry",
+    gameId: "game-001",
+  });
+  assert.equal(entry.analysisAvailable, true);
+});
+
+function sceneValues(overrides = {}) {
+  return {
+    protagonist: {
+      displayName: "林",
+      identity: "旅人",
+    },
+    scene: {
+      location: "海边旅店",
+      time: "清晨",
+      situation: "旅店刚刚开门。",
+    },
+    cast: {
+      present: ["店主"],
+    },
+    relationships: [{
+      person: "店主",
+      relation: "初次见面",
+    }],
+    ...overrides,
+  };
+}
+
+function openingValues(analysis, overrides = {}) {
+  const source = analysis.openings[0];
+  return {
+    mode: "card",
+    sourceOpeningId: source.openingId,
+    content: source.content,
+    ...overrides,
+  };
+}
+
+test("Page 3 saves and reopens a server-validated scene draft", async () => {
+  const harness = createHarness();
+  harness.tavern.readCardRaw = async () => ({
+    raw: {
+      data: {
+        name: "Plain Story",
+        description: "海边小镇里的生活流故事。",
+        tags: ["现代", "生活流"],
+        first_mes: "清晨，旅店刚刚开门。",
+        extensions: {},
+      },
+    },
+  });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  await settings({ op: "linkCard", cardId: SUPPORTED_CARD.cardId });
+  await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "scene",
+  });
+  const analysis = await settings({
+    op: "analyzeOpening",
+    gameId: "game-001",
+    selectedSourceIds: [],
+  });
+
+  const empty = await settings({
+    op: "readSceneDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(empty.draft, null);
+  assert.equal(empty.analysisId, analysis.analysisId);
+  assert.equal(empty.staleReason, null);
+
+  const first = await settings({
+    op: "saveSceneDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: null,
+    values: sceneValues(),
+  });
+  assert.equal(first.draft.revision, 1);
+  assert.equal(first.draft.cardRevision, 1);
+  assert.equal(first.draft.analysisId, analysis.analysisId);
+  assert.equal(first.draft.values.scene.location, "海边旅店");
+  assert.equal(first.draft.origins["scene.location"], "player");
+  assert.equal(first.staleReason, null);
+
+  const reopened = await settings({
+    op: "readSceneDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(reopened.draft.revision, 1);
+  assert.equal(reopened.draft.values.protagonist.displayName, "林");
+
+  const second = await settings({
+    op: "saveSceneDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: 1,
+    values: sceneValues({
+      scene: {
+        location: "海边旅店 · 二楼",
+        time: "清晨",
+        situation: "旅店刚刚开门，玩家已经走上二楼。",
+      },
+    }),
+  });
+  assert.equal(second.draft.revision, 2);
+
+  await assert.rejects(
+    settings({
+      op: "readSceneDraft",
+      gameId: "game-001",
+      analysisId: "analysis:stale",
+      selectedSourceIds: [],
+    }),
+    error => error?.code === "OPENING_SETUP_SCENE_DRAFT_STALE",
+  );
+  await assert.rejects(
+    settings({
+      op: "saveSceneDraft",
+      gameId: "game-001",
+      analysisId: analysis.analysisId,
+      selectedSourceIds: [],
+      expectedRevision: 1,
+      values: sceneValues(),
+    }),
+    error => error?.code === "SCENE_DRAFT_REVISION_CONFLICT",
+  );
+  await assert.rejects(
+    settings({
+      op: "saveSceneDraft",
+      gameId: "game-001",
+      analysisId: "analysis:stale",
+      selectedSourceIds: [],
+      expectedRevision: 2,
+      values: sceneValues(),
+    }),
+    error => error?.code === "OPENING_SETUP_SCENE_DRAFT_STALE",
+  );
+});
+
+test("Page 3 fails closed when the card changes or values are malformed", async () => {
+  const harness = createHarness();
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  await settings({ op: "linkCard", cardId: SUPPORTED_CARD.cardId });
+  await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "scene",
+  });
+  const analysis = await settings({
+    op: "analyzeOpening",
+    gameId: "game-001",
+    selectedSourceIds: [],
+  });
+
+  await assert.rejects(
+    settings({
+      op: "saveSceneDraft",
+      gameId: "game-001",
+      analysisId: analysis.analysisId,
+      selectedSourceIds: [],
+      expectedRevision: null,
+      values: {
+        ...sceneValues(),
+        engine: { programVariables: { money: 100 } },
+      },
+    }),
+    error => error?.code === "INVALID_SCENE_DRAFT_VALUES",
+  );
+
+  harness.setCardRevision(2);
+  await settings({ op: "linkCard", cardId: SUPPORTED_CARD.cardId });
+  await assert.rejects(
+    settings({
+      op: "saveSceneDraft",
+      gameId: "game-001",
+      analysisId: analysis.analysisId,
+      selectedSourceIds: [],
+      expectedRevision: null,
+      values: sceneValues(),
+    }),
+    error => error?.code === "OPENING_SETUP_SCENE_DRAFT_STALE",
+  );
+});
+
+test("Stage 4 saves one validated opening after a complete scene draft", async () => {
+  const harness = createHarness();
+  harness.tavern.readCardRaw = async () => ({
+    raw: {
+      data: {
+        name: "Plain Story",
+        description: "海边小镇里的生活流故事。",
+        tags: ["现代", "生活流"],
+        first_mes: "清晨，旅店刚刚开门。",
+        alternate_greetings: ["傍晚，旧友站在门外。"],
+        extensions: {},
+      },
+    },
+  });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  await settings({ op: "linkCard", cardId: SUPPORTED_CARD.cardId });
+  await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "scene",
+  });
+  const analysis = await settings({
+    op: "analyzeOpening",
+    gameId: "game-001",
+    selectedSourceIds: [],
+  });
+  await settings({
+    op: "saveSceneDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: null,
+    values: sceneValues(),
+  });
+
+  const empty = await settings({
+    op: "readOpeningDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(empty.draft, null);
+  assert.equal(empty.sceneDraft.revision, 1);
+  assert.equal(empty.openings.length, 2);
+  assert.equal(empty.openings[0].content, "清晨，旅店刚刚开门。");
+
+  const first = await settings({
+    op: "saveOpeningDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: null,
+    values: openingValues(analysis),
+  });
+  assert.equal(first.draft.revision, 1);
+  assert.equal(first.draft.mode, "card");
+  assert.equal(first.draft.content, "清晨，旅店刚刚开门。");
+  assert.equal(first.draft.sceneDraftRef.revision, 1);
+
+  const rewritten = await settings({
+    op: "saveOpeningDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: 1,
+    values: openingValues(analysis, {
+      mode: "rewrite",
+      content: "清晨，你推开旅店的门，旧友已经站在门外。",
+    }),
+  });
+  assert.equal(rewritten.draft.revision, 2);
+  assert.equal(rewritten.draft.mode, "rewrite");
+  assert.equal(rewritten.draft.sourceOpeningId, analysis.openings[0].openingId);
+
+  const custom = await settings({
+    op: "saveOpeningDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: 2,
+    values: {
+      mode: "custom",
+      sourceOpeningId: null,
+      content: "你在海风里醒来，旅店还没有开门。",
+    },
+  });
+  assert.equal(custom.draft.revision, 3);
+  assert.equal(custom.draft.mode, "custom");
+  assert.equal(custom.draft.sourceOpeningId, null);
+
+  await assert.rejects(
+    settings({
+      op: "saveOpeningDraft",
+      gameId: "game-001",
+      analysisId: analysis.analysisId,
+      selectedSourceIds: [],
+      expectedRevision: 2,
+      values: openingValues(analysis),
+    }),
+    error => error?.code === "OPENING_DRAFT_REVISION_CONFLICT",
+  );
+});
+
+test("Stage 4 requires a complete scene draft and fails closed on stale analysis", async () => {
+  const harness = createHarness();
+  harness.tavern.readCardRaw = async () => ({
+    raw: {
+      data: {
+        name: "Plain Story",
+        first_mes: "清晨，旅店刚刚开门。",
+        extensions: {},
+      },
+    },
+  });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  await settings({ op: "linkCard", cardId: SUPPORTED_CARD.cardId });
+  await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "scene",
+  });
+  const analysis = await settings({
+    op: "analyzeOpening",
+    gameId: "game-001",
+    selectedSourceIds: [],
+  });
+
+  await assert.rejects(
+    settings({
+      op: "readOpeningDraft",
+      gameId: "game-001",
+      analysisId: analysis.analysisId,
+      selectedSourceIds: [],
+    }),
+    error => error?.code === "OPENING_SETUP_SCENE_DRAFT_REQUIRED",
+  );
+
+  await settings({
+    op: "saveSceneDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: null,
+    values: sceneValues({
+      scene: {
+        location: "",
+        time: "",
+        situation: "",
+      },
+    }),
+  });
+  await assert.rejects(
+    settings({
+      op: "saveOpeningDraft",
+      gameId: "game-001",
+      analysisId: analysis.analysisId,
+      selectedSourceIds: [],
+      expectedRevision: null,
+      values: openingValues(analysis),
+    }),
+    error => error?.code === "OPENING_SETUP_SCENE_DRAFT_INCOMPLETE",
+  );
+
+  await assert.rejects(
+    settings({
+      op: "readOpeningDraft",
+      gameId: "game-001",
+      analysisId: "analysis:stale",
+      selectedSourceIds: [],
+    }),
+    error => error?.code === "OPENING_SETUP_OPENING_DRAFT_STALE",
+  );
+});
+
+test("Page 2 analysis fails closed for an unlinked card", async () => {
+  const harness = createHarness();
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+
   await assert.rejects(
     harness.handlers.get(HANDLER)({
-      op: "linkCard",
-      cardId: SUPPORTED_CARD.cardId,
+      op: "analyzeOpening",
+      gameId: "game-001",
     }),
-    error => error?.code === "OPENING_SETUP_CARD_UNSUPPORTED",
+    error => error?.code === "OPENING_SETUP_CARD_NOT_READY",
   );
-  assert.equal(harness.stored, null);
 });
 
 test("the runtime is registered on the first linked card and removed with the last link", async () => {
@@ -533,4 +1115,365 @@ test("a changed card can be relinked with its current revision", async () => {
     name: SUPPORTED_CARD.name,
     revision: 1,
   }]);
+});
+
+async function prepareReviewableOpening(
+  harness,
+  settings,
+  draftValues = sceneValues(),
+) {
+  harness.tavern.readCardRaw = async () => ({
+    raw: {
+      data: {
+        name: "Plain Story",
+        description: "海边小镇里的生活流故事。",
+        tags: ["现代", "生活流"],
+        first_mes: "旅店刚刚开门。",
+        alternate_greetings: ["旧友站在门外。"],
+        extensions: {},
+      },
+    },
+  });
+  await settings({ op: "linkCard", cardId: SUPPORTED_CARD.cardId });
+  await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "scene",
+  });
+  const analysis = await settings({
+    op: "analyzeOpening",
+    gameId: "game-001",
+    selectedSourceIds: [],
+  });
+  await settings({
+    op: "saveSceneDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: null,
+    values: draftValues,
+  });
+  await settings({
+    op: "saveOpeningDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: null,
+    values: openingValues(analysis),
+  });
+  return analysis;
+}
+
+test("6C residual AI uses the host task, binds evidence, and preserves accepted provenance", async () => {
+  const harness = createHarness();
+  harness.tavern.runTask = async options => {
+    assert.equal(options.gameId, "game-001");
+    assert.match(options.prompt, /只补全残差开场字段/);
+    const inputText = options.prompt.slice(options.prompt.indexOf("输入：") + 3);
+    const input = JSON.parse(inputText);
+    assert.ok(input.slots.length >= 1);
+    const slot = input.slots.find(item => item.slotId === "scene.time")
+      || input.slots[0];
+    return {
+      text: JSON.stringify({
+        candidates: [{
+          slotId: slot.slotId,
+          value: slot.slotId === "scene.time" ? "清晨" : "本地补充",
+          evidenceRefIds: [slot.evidence[0].refId],
+          confidence: 0.86,
+          rationale: "来自卡内开场的明确证据。",
+          warnings: [],
+        }],
+      }),
+    };
+  };
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  const analysis = await prepareReviewableOpening(
+    harness,
+    settings,
+    sceneValues({
+      scene: {
+        location: "海边旅店",
+        time: "",
+        situation: "旅店刚刚开门。",
+      },
+    }),
+  );
+
+  const empty = await settings({
+    op: "readResidualCandidates",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(empty.candidateSet, null);
+  assert.equal(empty.limits.inputChars, 6000);
+
+  const generated = await settings({
+    op: "generateResidualCandidates",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(generated.candidateSet.candidates.length, 1);
+  assert.equal(generated.candidateSet.sceneDraftRevision, 1);
+  const candidate = generated.candidateSet.candidates[0];
+  assert.equal(candidate.targetSlotId, "scene.time");
+
+  const accepted = await settings({
+    op: "updateResidualCandidate",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    candidateId: candidate.candidateId,
+    status: "accepted",
+  });
+  assert.equal(accepted.candidateSet.candidates[0].status, "accepted");
+
+  await settings({
+    op: "saveSceneDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: 1,
+    values: sceneValues({
+      scene: {
+        location: "海边旅店",
+        time: "清晨",
+        situation: "旅店刚刚开门。",
+      },
+    }),
+  });
+  await settings({
+    op: "saveOpeningDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: 1,
+    values: openingValues(analysis),
+  });
+  const frozen = await settings({
+    op: "freezeOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedFrozenRevision: null,
+  });
+  assert.equal(frozen.openingReview.canFreeze, true);
+  assert.equal(frozen.frozenOpening.frozenRevision, 1);
+  assert.deepEqual(
+    frozen.frozenOpening.usedCandidateIds,
+    [candidate.candidateId],
+  );
+});
+
+test("6C cancellation prevents a late AI result from being stored", async () => {
+  const harness = createHarness();
+  let rejectTask;
+  harness.tavern.runTask = ({ signal }) => new Promise((resolve, reject) => {
+    rejectTask = reject;
+    signal.addEventListener("abort", () => {
+      reject(signal.reason || Object.assign(new Error("cancelled"), {
+        code: "OPENING_AI_CANCELLED",
+      }));
+    }, { once: true });
+  });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  const analysis = await prepareReviewableOpening(
+    harness,
+    settings,
+    sceneValues({
+      scene: {
+        location: "海边旅店",
+        time: "",
+        situation: "旅店刚刚开门。",
+      },
+    }),
+  );
+
+  const pending = settings({
+    op: "generateResidualCandidates",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const cancelled = await settings({
+    op: "cancelResidualCandidates",
+    gameId: "game-001",
+  });
+  assert.equal(cancelled.cancelled, true);
+  assert.match(cancelled.requestId, /^ai-request:/);
+  rejectTask(Object.assign(new Error("late response"), {
+    code: "OPENING_AI_CANCELLED",
+  }));
+  await assert.rejects(
+    pending,
+    error => error?.code === "OPENING_AI_CANCELLED",
+  );
+  assert.equal((await settings({
+    op: "readResidualCandidates",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  })).candidateSet, null);
+});
+
+test("6D review freezes one snapshot and 6E fails closed without an adapter", async () => {
+  const harness = createHarness();
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  const analysis = await prepareReviewableOpening(harness, settings);
+
+  const review = await settings({
+    op: "readOpeningReview",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(review.openingReview.canFreeze, true);
+  assert.ok(review.openingReview.narrative.some(item =>
+    item.code === "OPENING_NARRATIVE_ENGINE_UNPROVEN"));
+  assert.equal(review.frozenOpening, null);
+
+  const frozen = await settings({
+    op: "freezeOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedFrozenRevision: null,
+  });
+  assert.equal(frozen.frozenOpening.frozenRevision, 1);
+  assert.equal(frozen.frozenOpening.opening.content, "旅店刚刚开门。");
+  assert.equal(frozen.frozenOpening.usedCandidateIds.length, 0);
+
+  const repeat = await settings({
+    op: "freezeOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedFrozenRevision: 1,
+  });
+  assert.equal(repeat.frozenOpening.frozenRevision, 1);
+  assert.equal(repeat.frozenOpening.snapshotDigest, frozen.frozenOpening.snapshotDigest);
+
+  const handoff = await settings({
+    op: "readOpeningHandoff",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(handoff.status, "unavailable");
+  assert.equal(handoff.receipt, null);
+  assert.match(handoff.reason, /不会伪造/);
+  await assert.rejects(
+    settings({
+      op: "handoffOpeningSetup",
+      gameId: "game-001",
+      analysisId: analysis.analysisId,
+      selectedSourceIds: [],
+    }),
+    error => error?.code === "OPENING_HANDOFF_UNAVAILABLE",
+  );
+});
+
+test("6E persists a receipt only after an explicit adapter readback", async () => {
+  const harness = createHarness();
+  const adapter = {
+    adapterId: "fake-engine",
+    version: "1.0.0",
+    contractVersion: 1,
+    async supports() {
+      return { supported: true };
+    },
+    async initialize() {
+      return {
+        accepted: true,
+        engine: {
+          providerKey: "fake.provider",
+          gameMode: "fake-mode",
+          version: "2.0.0",
+        },
+        unsupportedFields: [],
+      };
+    },
+    async readback({ frozenOpening }) {
+      return {
+        snapshotDigest: frozenOpening.snapshotDigest,
+        stateDigest: "sha256:" + "8".repeat(64),
+        slotIds: [
+          "protagonist.displayName",
+          "protagonist.identity",
+          "scene.location",
+          "scene.time",
+          "scene.situation",
+          "cast.present",
+          "relationships",
+        ],
+      };
+    },
+  };
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+    engineAdapters: [adapter],
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  const analysis = await prepareReviewableOpening(harness, settings);
+  await settings({
+    op: "freezeOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedFrozenRevision: null,
+  });
+  const ready = await settings({
+    op: "readOpeningHandoff",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(ready.status, "ready");
+  assert.equal(ready.adapter.adapterId, "fake-engine");
+
+  const consumed = await settings({
+    op: "handoffOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(consumed.status, "consumed");
+  assert.equal(consumed.receipt.adapter.adapterId, "fake-engine");
+  assert.equal(consumed.receipt.readback.stateDigest, "sha256:" + "8".repeat(64));
+  assert.equal(consumed.receipt.appliedSlotIds.length, 7);
+
+  const repeated = await settings({
+    op: "handoffOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(
+    repeated.receipt.receiptId,
+    consumed.receipt.receiptId,
+  );
 });

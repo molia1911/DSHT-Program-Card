@@ -7,6 +7,14 @@
 - [`airp-and-program-card.md`](./airp-and-program-card.md)：AIRP、第一阶段通用开局、最小 Consumer 和第二阶段 Playable Runtime 的分层。
 - [`product-boundaries.md`](./product-boundaries.md)：宿主、共享开局插件、最小 Consumer 和第二阶段运行期的职责边界。
 - [`opening-workspace-implementation.md`](./opening-workspace-implementation.md)：4B 共享入口、声明式 Profile、Session/Draft 和通用 UI 的实现状态。
+- [`world-foundation-taxonomy.md`](./world-foundation-taxonomy.md)：8 个世界基底、独立特征维度和结构化条目类型。
+- [`5x-opening-page-data.md`](./5x-opening-page-data.md)：5X 的 Page 2 世界与资料检测、Page 3 场景草稿与起始包、Page 4 开场输入数据模型。
+- [`5x-host-capability-feasibility.md`](./5x-host-capability-feasibility.md)：宿主公开 API 对卡片、世界书、开场和 GameMode 能力的支持范围与缺口。
+- [`6a-opening-extraction.md`](./6a-opening-extraction.md)：6A 的本地 `openingExtraction`、槽位目录、证据、覆盖度和 AI 待补计划。
+- [`6b-local-extraction-integration.md`](./6b-local-extraction-integration.md)：6B 的 Page 2 覆盖度、Page 3 候选预填与保护、Page 4 开场来源展示。
+- [`6c-ai-residual-candidates.md`](./6c-ai-residual-candidates.md)：6C 的宿主任务调用、Token 预算、缓存、取消和候选 provenance。
+- [`6d-opening-review-freeze.md`](./6d-opening-review-freeze.md)：6D 的服务端审核、技术/叙事分级和冻结快照。
+- [`6e-engine-handoff.md`](./6e-engine-handoff.md)：6E 的显式引擎适配器、读回校验、Receipt 和当前宿主能力阻塞。
 
 区分规则：
 
