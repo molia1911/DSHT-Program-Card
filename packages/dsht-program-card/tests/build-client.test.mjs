@@ -138,8 +138,7 @@ test("generated client registers management and waits for an explicit native ent
   assert.equal(registeredPanel.id, "opening-setup");
   assert.equal(registeredPanel.title, "通用开局");
   assert.equal(typeof registeredPanel.render, "function");
-  assert.equal(registeredStartGroup.title, "通用开局");
-  assert.deepEqual(Array.from(registeredStartGroup.tabs), ["opening-setup"]);
+  assert.equal(registeredStartGroup, undefined);
   assert.equal(registeredComposer.id, "opening-setup-entry");
   assert.deepEqual(Array.from(registeredComposer.modes), ["play"]);
   assert.equal(registeredView, undefined);
@@ -329,17 +328,12 @@ test("browser client rejects a non-boolean runtime config switch", async () => {
   );
 });
 
-test("checked-in production client uses the right-sidebar panel while defaulting gameplay off", async () => {
+test("checked-in production client uses the shared opening workspace while defaulting gameplay off", async () => {
   const source = await readFile(new URL("../client.js", import.meta.url), "utf8");
   assert.match(source, /registerOpeningSetupGateClient/);
+  assert.match(source, /registerOpeningWorkspaceView/);
   assert.match(source, /defaultEnabled: false/);
-  assert.match(source, /id: panelId/);
+  assert.match(source, /const panelId = "opening-setup"/);
   assert.match(source, /title: "通用开局"/);
-  assert.match(source, /No production Profile browser view is configured/);
-  assert.doesNotMatch(source, /renderDraftWorkspace:/);
-  assert.doesNotMatch(source, /renderPlayableView:/);
-  assert.doesNotMatch(
-    source,
-    /if \(false !== true && config\?\.openingSetupEnabled !== true\) return;/,
-  );
+  assert.match(source, /gameModeName: "opening"/);
 });

@@ -1,0 +1,145 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dsht:opening-receipt:v1",
+  "title": "DSHT Opening Consumer Receipt",
+  "description": "Authoritative Phase 1 receipt proving that one frozen opening configuration was accepted by the minimum consumer. It does not prove playable initialization.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schemaVersion",
+    "phase",
+    "openingSessionId",
+    "consumerRequestId",
+    "snapshotId",
+    "resolvedRevision",
+    "resolvedDigest",
+    "target",
+    "profile",
+    "consumer",
+    "enabledModules",
+    "readyStateDigest",
+    "consumedAt"
+  ],
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "phase": {
+      "const": "opening_ready"
+    },
+    "openingSessionId": {
+      "$ref": "#/$defs/opaqueId"
+    },
+    "consumerRequestId": {
+      "$ref": "#/$defs/opaqueId"
+    },
+    "snapshotId": {
+      "$ref": "#/$defs/opaqueId"
+    },
+    "resolvedRevision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "resolvedDigest": {
+      "$ref": "#/$defs/sha256Digest"
+    },
+    "target": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "cardId",
+        "cardRevision"
+      ],
+      "properties": {
+        "cardId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        "cardRevision": {
+          "$ref": "#/$defs/cardRevision"
+        }
+      }
+    },
+    "profile": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/identifier"
+        },
+        "version": {
+          "$ref": "#/$defs/semver"
+        }
+      }
+    },
+    "consumer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "version"
+      ],
+      "properties": {
+        "id": {
+          "const": "dsht.opening-consumer"
+        },
+        "version": {
+          "const": 1
+        }
+      }
+    },
+    "enabledModules": {
+      "type": "array",
+      "uniqueItems": true,
+      "maxItems": 64,
+      "items": {
+        "$ref": "#/$defs/identifier"
+      }
+    },
+    "readyStateDigest": {
+      "$ref": "#/$defs/sha256Digest"
+    },
+    "consumedAt": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "Unix epoch timestamp in milliseconds (UTC)."
+    }
+  },
+  "$defs": {
+    "opaqueId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "identifier": {
+      "type": "string",
+      "pattern": "^[a-z][a-z0-9._-]{0,95}$"
+    },
+    "semver": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)\\.(0|[1-9][0-9]*)(?:-((?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*)(?:\\.(?:0|[1-9][0-9]*|[0-9]*[A-Za-z-][0-9A-Za-z-]*))*))?(?:\\+([0-9A-Za-z-]+(?:\\.[0-9A-Za-z-]+)*))?$"
+    },
+    "cardRevision": {
+      "oneOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512
+        },
+        {
+          "type": "integer",
+          "minimum": 0
+        }
+      ]
+    },
+    "sha256Digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

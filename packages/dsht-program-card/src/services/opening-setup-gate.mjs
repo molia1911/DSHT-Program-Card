@@ -46,6 +46,7 @@ export function createOpeningSetupGate({
   tavern,
   pluginName,
   defaultEnabled = false,
+  cardDeclarationSchemaVersion = 1,
   startFeature,
   logger = console,
 } = {}) {
@@ -54,6 +55,12 @@ export function createOpeningSetupGate({
   }
   if (typeof defaultEnabled !== "boolean") {
     throw new TypeError("Opening setup gate defaultEnabled must be a boolean");
+  }
+  if (!Number.isSafeInteger(cardDeclarationSchemaVersion)
+    || cardDeclarationSchemaVersion < 1) {
+    throw new TypeError(
+      "Opening setup gate cardDeclarationSchemaVersion must be a positive integer",
+    );
   }
   const handlerName = openingSetupSettingsHandlerName(pluginName);
 
@@ -89,7 +96,10 @@ export function createOpeningSetupGate({
       let serial = Promise.resolve();
 
       try {
-        cardReader = createOpeningSetupCardReader({ tavern });
+        cardReader = createOpeningSetupCardReader({
+          tavern,
+          supportedDeclarationSchemaVersion: cardDeclarationSchemaVersion,
+        });
       } catch (error) {
         cardReaderError = error;
       }

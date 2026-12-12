@@ -86,6 +86,11 @@ function sourceFromRow(row, targetCardId) {
   };
 }
 
+function sourceAllowedForCard(source) {
+  return source.currentCardEmbedded === true
+    || (source.kind === "standalone" && source.globalEnabled === true);
+}
+
 function compareSources(left, right) {
   if (left.currentCardEmbedded !== right.currentCardEmbedded) {
     return left.currentCardEmbedded ? -1 : 1;
@@ -229,7 +234,9 @@ export function createDSHOpeningMaterialCatalogReader({
     const worldbooks = [];
     for (const row of rows) {
       const source = sourceFromRow(row, target.targetCard.cardId);
-      if (!source || seen.has(source.sourceId)) continue;
+      if (!source || !sourceAllowedForCard(source) || seen.has(source.sourceId)) {
+        continue;
+      }
       seen.add(source.sourceId);
       worldbooks.push(source);
     }
@@ -283,7 +290,7 @@ export function createDSHOpeningMaterialCatalogReader({
       return identity && sourceIdFor(identity) === sourceId;
     });
     const source = sourceFromRow(row, target.targetCard.cardId);
-    if (!source) {
+    if (!source || !sourceAllowedForCard(source)) {
       throw materialError(
         "OPENING_MATERIAL_SOURCE_NOT_FOUND",
         "The selected worldbook is no longer available to this card",

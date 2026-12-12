@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:dsht:opening-request:v1",
+  "title": "DSHT Opening Consumer Request",
+  "description": "Minimal host-created request for consuming one frozen Phase 1 opening configuration. The request intentionally excludes card text, field values, module payloads, source bodies, and initial conditions.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "kind",
+    "schemaVersion",
+    "openingSessionId",
+    "consumerRequestId",
+    "snapshotId",
+    "resolvedRevision",
+    "draftId",
+    "draftRevision",
+    "resolverVersion",
+    "resolvedDigest"
+  ],
+  "properties": {
+    "kind": {
+      "const": "consume-opening-configuration"
+    },
+    "schemaVersion": {
+      "const": 1
+    },
+    "openingSessionId": {
+      "$ref": "#/$defs/opaqueId"
+    },
+    "consumerRequestId": {
+      "$ref": "#/$defs/opaqueId"
+    },
+    "snapshotId": {
+      "$ref": "#/$defs/opaqueId"
+    },
+    "resolvedRevision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "draftId": {
+      "$ref": "#/$defs/opaqueId"
+    },
+    "draftRevision": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "resolverVersion": {
+      "type": "integer",
+      "minimum": 1
+    },
+    "resolvedDigest": {
+      "$ref": "#/$defs/sha256Digest"
+    }
+  },
+  "$defs": {
+    "opaqueId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128
+    },
+    "sha256Digest": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$"
+    }
+  }
+}

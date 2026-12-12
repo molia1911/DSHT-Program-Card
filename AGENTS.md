@@ -6,13 +6,18 @@
 
 ## 项目概览
 
-- 产品目标：为 DSH-Tavern 建立可复用的程序式人物卡能力，包括开局设定、目标卡能力声明、初始化交付、运行期状态和前端投影。
-- 当前阶段：生产外壳、test-only fixture、隔离真实宿主验收，以及克隆和主隔离环境的单插件退役基线；插件入口、442 项 Node 核心测试和 51 项 fixture 测试已建立，3B、3C、3D 已完成，但仍无获批 production Profile。
+- 产品目标：产品二为 DSH-Tavern 提供可选的检索、抓取、解析与程序式转译能力。玩家自行决定是否需要开局设定，手动选择抓取和 AI 解析范围，审核转译结果后进入统一开局、冻结配置和最小 Consumer。持续游玩与 Playable Runtime 属于后续阶段。
+- 当前阶段：4A–5A 技术预览收尾完成；仓库含十个生产 Schema、222 项 Python 契约测试、506 项 Node 测试和 51 项 fixture 测试，尚无 production Profile 或生产发行版。
 - 默认分支：`main`。
 - 运行时：Node.js 24 或更高版本。
 - 契约测试运行时：Python 3.13，依赖固定于 `requirements-test.txt`。
-- 生产入口：test-only 验收包可以生成，但没有 production Profile 或生产发行版，不得描述为可发布。
+- 生产入口：可以生成隔离验收候选包，但当前版本是 `technical-preview`、`publishable: false`，不得描述为 production 或已具备持续游玩能力。
 - test-only Profile：不得进入生产包，不得作为生产 Catalog 发布。
+- 入口准入：默认不自动接管任何卡片。玩家主动选择是否需要开局设定后，才检索、抓取和解析明确选中的内容。
+- 内容边界：人物卡、世界书、开场白和宿主 revision 由 DSH-Tavern 持有。不得复制为第二套人物卡库、世界书库或完整开局内容库。
+- 解析边界：结构解析可以确定性执行；AI 语义解析必须由玩家手动选择范围并发起，结果需保留来源证据、版本与审核状态。
+- 停用边界：插件停用后直接走宿主原生游玩，不注册专用入口或改变原流程；保留已产生的解析、转译、草稿和开局数据，但恢复使用前须重新校验。
+- 当前设计约束：世界背景、人物卡和世界书资料必须联动解析；不得把“兼容声明存在”当作自动准入或自动启用。
 
 本文件只写本项目的真实结构和约束。个人沟通偏好放在 Codex 客户端规则中，不在这里重复。
 
@@ -72,7 +77,7 @@ npm run validate:package
 
 ## 架构边界
 
-- 产品一、产品二和运行期职责必须保持分离，具体边界以 `docs/architecture/` 和 `docs/contracts/` 中的当前规范为准。
+- 共享开局插件、最小 Consumer、第二阶段 Playable Runtime 和宿主职责必须保持分离，具体边界以 `docs/architecture/` 和 `docs/contracts/` 中的当前规范为准。
 - 目标卡能力声明、初始化 Request/Receipt 和 Resolved Configuration 必须版本化。
 - Schema 是机器协议事实来源；实现中的手写校验必须通过同一组契约样例。
 - `packages/` 不得依赖 `fixtures/` 中的测试数据或测试 Profile。

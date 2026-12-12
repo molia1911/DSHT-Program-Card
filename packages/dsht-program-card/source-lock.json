@@ -7,14 +7,14 @@
   },
   "migrationMode": "mixed",
   "entryFiles": {
-    "build-client.mjs": "f78adfbd9c0118a4ef0e23c00aa300471e6157c00396e7151bbc9c151cf3d34c",
-    "client.js": "7d8cf2ac17617c63e8c5535cb78210be87dcad72e3fe596dc897d2afd761a11e",
-    "index.mjs": "288a601de9c71b139c9362ffe36fab5701cb1714681d31e8c26c483dcd9784f3"
+    "build-client.mjs": "cb7ec0f43b92bb3576f10f6ed93becf6b1c1e758f5a0693cc08866571e55de7d",
+    "client.js": "50725b31777d6424fc806e314932f98b31cf758df7b17f01a882e647d377a372",
+    "index.mjs": "ce5e038aeeafb3eacb732571309d8ad6e51f0d209b9fb8e6631732f52b65ce35"
   },
   "files": {
     "src/client/opening-session-stage1-controller.mjs": "f16df558fdb2a7ecb9b0d522fbaec52264857263c90feb86bd978f7bb51c9687",
     "src/client/opening-session-stage1-view.mjs": "9c7cc5a6314ef10fc13e6d3f4d7fd9037345a849631853dc9ecc0f5c919f0f63",
-    "src/client/opening-setup-gate-view.mjs": "7a9605007fe42d84cf5a25d9789340e3920df3df88dbc0dd7ef484908282c1cc",
+    "src/client/opening-setup-gate-view.mjs": "84a1be4841186225f58505fe82afcdcdcc4e2435723d6f31287127b2affa6825",
     "src/contracts/opening-session-host-methods.mjs": "a33b5c855d93346cf6ed7047788b58bdbf7e26bc996d7b339f7ac2397ac41507",
     "src/package-identity.mjs": "8dd3dcd12760c69d6f90149d94d067fca1b2521f0011ff8e5f269bcf1fdbace8",
     "src/plugin-runtime.mjs": "3c584eacec9cb6a745803cac06affb2cfde1169280df017de2d0db49a1a424c9",
@@ -34,13 +34,13 @@
     "src/services/initialization-reconciliation-advance-adapter.mjs": "52d322837fa1dc344f3a316665db7486e913c245a5e7b42c5e806505fcb74626",
     "src/services/narrative-director.mjs": "c3a936a18107ba0301b0b492faed09f5de036e9eac99a1ee6513c992b386f14c",
     "src/services/narrative-loop-contracts.mjs": "ff5c0320ca48d96d0ab4d492cd7039426b3befdd7841e35814c6cfacad547e89",
-    "src/services/opening-material-catalog.mjs": "95cbf552a91a6b225e3d914605c21bd32dbaed00fb630ff700bd99d85313930d",
+    "src/services/opening-material-catalog.mjs": "effbfc9314488a3b9ae816abc41670fa7ee00c842027ddbc561ab4b6a4001271",
     "src/services/opening-session-client-projection.mjs": "929fc4c4ec4efaa4ac0da9e0f94c9938596fc219f2a72926eba29b8273ed25fa",
     "src/services/opening-session-host-handlers.mjs": "faea6c010a57aa1c98d175e3bbeef9886582c1fbf9523e924cf761280ad6e762",
     "src/services/opening-session-initialization-preparation.mjs": "1ad0a955bb25c67024f1adb25a7e7fb4afb9848a66c15b73b581b71dd58c915b",
     "src/services/opening-session-lifecycle-service.mjs": "f1a3a5d0f0c3a857d3f2d5d574fcbe912b99a9d3ceb2732f624ceced3c978926",
-    "src/services/opening-setup-card-links.mjs": "1c96fe42a54284f7f80a411540167e9d2a991cd4953242b4eb5bdf3d385f6c89",
-    "src/services/opening-setup-gate.mjs": "f6180bb9f37b55b5978ef2c1b49f571f26c83ff2c09ac8c5068f46794c29b2da",
+    "src/services/opening-setup-card-links.mjs": "fa672e9386df310a62b7c2ea817bf07d42489a301def185750ced43257d98fce",
+    "src/services/opening-setup-gate.mjs": "73c58869984255f05056d5abe53375e9d14fe4a1e4d43c81513fd92b0481b650",
     "src/services/profile-catalog-loader.mjs": "d1d78456c806e85d757e121ea3722442df3764b1249fd5f01b5df3f09f42fbf9",
     "src/services/profile-compatibility-resolver.mjs": "905520e4eb5182448a6a9faeda4ad0c98fb348ff80aa48d6d24e3dda097f9939",
     "src/services/profile-runtime-builder-registry.mjs": "d14c8adedae3dc6703d61134106b5001ed9cc3d8cccc5ac728f1ee689adef987",
@@ -48,5 +48,25 @@
     "src/services/resolved-opening-configuration-resolver.mjs": "9cda82dd104683f9681e462d4f64c812a1098b22b958bdc7b8e8817d5c049e16",
     "src/services/trusted-target-card-creation-resolver.mjs": "daf3e6d9a20c4ff2ea7356498e015bbdc4cae4c8a78c4d0801fb0ae7c61783f5",
     "src/storage/opening-session-repository.mjs": "68f319d04c7ae6a84254dedaff5cbfb17e251b44ec80beb308442a0b6fa74b7b"
+  },
+  "authoredFiles": {
+    "src/client/opening-workspace-client.mjs": "c0f81cf4512c35e83a00df5af392324bb5e842d743cb633e8003e0d9d922f0e6",
+    "src/client/opening-workspace-controller.mjs": "0eb916068d9380b4020762789e80d76cf01a9251a577d4e220e28a1dc0139fb9",
+    "src/client/opening-workspace-view.mjs": "eee6c721988b24e94b50c2b20e9dfe2824a9dfbae79f443813c265f9275ff45b",
+    "src/contracts/opening-workspace-host-methods.mjs": "47df7930734a0cd0c5d38fa67231e483140866ddd8fe2142a8e06cd35f789a75",
+    "src/declarative-opening-plugin.mjs": "fe83711eea0c71c111f591c0ac2e92fb172f03edf66e85058eb703e193e2926d",
+    "src/opening/card-reader.mjs": "7d62b65d635816236f081b88eef5881fc71d535f1a442d8a98d0b6731f24a3f5",
+    "src/opening/completion.mjs": "6a9a8de29209f6f98fb36640fc4e51157f8dac2cc73674ab2b337a26438c29f3",
+    "src/opening/consumer.mjs": "5d4707673efd6aa3375bbd1d8aaceb0d02f0f3d179b8fdad212002de728e7538",
+    "src/opening/declaration.mjs": "c47be82075b23c5816f1ebcaa5775eade535a21f5c762b2c7cc3a2168aece864",
+    "src/opening/field-engine.mjs": "b5bdec0dcbecb46929b29d8ea1021dd9e30b4592bf08ab79ae52a112710fb163",
+    "src/opening/gate.mjs": "fd6b42cd71b3aafc379d8068129df7d8615c9585f811cff9902a2390d2ba5a69",
+    "src/opening/host-handlers.mjs": "c7a8862e178c3bf12fab01600ba324acc6d8664a03d0dd2e991ab4fb5e0170a3",
+    "src/opening/json-value.mjs": "9fb3ef6499f5fa1067949864afcea8d7663f90347c4de95c7e1a454e38696e29",
+    "src/opening/materials.mjs": "a9efe7acb6fa531b2d849a10d9f283232cc642ea7096185db4069e5c8bc03229",
+    "src/opening/module-catalog.mjs": "252a350c2f9ec43d704f1b841f8e853b03b52862c02af8ceacef64360f21c91b",
+    "src/opening/provider.mjs": "269a275a11ef38313115f1d74cadcbeb9a24146e70629d6bc37d7963b2794a59",
+    "src/opening/runtime.mjs": "d5bc99c37926590ebc73ab8f9b078ba1bceefa60380bfdf46784a315f8223a58",
+    "src/opening/session-service.mjs": "8c7754148ec59cf25e95398add9af12c8d49397d07b0ecee486259ffca9a81ef"
   }
 }

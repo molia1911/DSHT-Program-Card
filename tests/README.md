@@ -4,9 +4,9 @@
 
 当前内容：
 
-- `contracts/python/`：5 个 Python 契约参考测试，共 188 项；
-- `packages/dsht-program-card/tests/`：442 项 Node 核心、宿主适配与客户端测试；
-- `fixtures/ordinary-life/tests/` 与 `fixtures/journey-minimal/tests/`：48 项 test-only Profile 与视图测试；
+- `contracts/python/`：6 个 Python 契约参考测试，共 222 项；
+- `packages/dsht-program-card/tests/`：505 项 Node 核心、宿主适配、声明式开局、候选包与客户端测试；
+- `fixtures/ordinary-life/tests/` 与 `fixtures/journey-minimal/tests/`：51 项 test-only Profile 与视图测试；
 - 根目录规则、Schema、fixture 来源和 Markdown 校验由 `npm test` 执行。
 
 Python 测试需要：

@@ -90,14 +90,14 @@ export function normalizeOpeningSetupCardLinks(value) {
   return links.sort((left, right) => left.cardId.localeCompare(right.cardId));
 }
 
-function declarationStateOf(rawCard) {
+function declarationStateOf(rawCard, supportedSchemaVersion) {
   const extensions = rawCard?.data?.extensions;
   if (!isPlainObject(extensions) || !Object.hasOwn(extensions, "dsht_program_card")) {
     return "unsupported";
   }
   const declaration = rawCard?.data?.extensions?.dsht_program_card;
   return isPlainObject(declaration)
-    && declaration.schemaVersion === 1
+    && declaration.schemaVersion === supportedSchemaVersion
     && declaration.kind === "program-driven-card"
     ? "supported"
     : "incompatible";
@@ -166,7 +166,10 @@ function isInternalTestCard(card, rawCard) {
  * linked it to the opening setup feature. This service never imports, edits, or
  * deletes host cards.
  */
-export function createOpeningSetupCardReader({ tavern } = {}) {
+export function createOpeningSetupCardReader({
+  tavern,
+  supportedDeclarationSchemaVersion = 1,
+} = {}) {
   if (!tavern || typeof tavern !== "object"
     || typeof tavern.listCards !== "function"
     || typeof tavern.cardRevision !== "function"
@@ -174,6 +177,13 @@ export function createOpeningSetupCardReader({ tavern } = {}) {
     throw cardLinkError(
       "OPENING_SETUP_CARD_LIBRARY_UNAVAILABLE",
       "The DSH host does not expose listCards, cardRevision, and readCardRaw",
+    );
+  }
+  if (!Number.isSafeInteger(supportedDeclarationSchemaVersion)
+    || supportedDeclarationSchemaVersion < 1) {
+    throw cardLinkError(
+      "OPENING_SETUP_CARD_SCHEMA_VERSION_INVALID",
+      "supportedDeclarationSchemaVersion must be a positive integer",
     );
   }
 
@@ -239,7 +249,10 @@ export function createOpeningSetupCardReader({ tavern } = {}) {
           "The card changed while its capability declaration was being read",
         );
       }
-      const declarationState = declarationStateOf(rawCard);
+      const declarationState = declarationStateOf(
+        rawCard,
+        supportedDeclarationSchemaVersion,
+      );
       const openingSetupState = cardStateOf({
         linked,
         link,

@@ -278,15 +278,12 @@ test("client registers management and a native conversation entry", () => {
   assert.equal(harness.composer.id, "opening-setup-entry");
   assert.deepEqual(Array.from(harness.composer.modes), ["play"]);
   assert.equal(typeof harness.composer.render, "function");
-  assert.deepEqual(harness.startGroup, {
-    title: "通用开局",
-    tabs: ["opening-setup"],
-  });
+  assert.equal(harness.startGroup, undefined);
   assert.equal(harness.calls.length, 1);
 
   harness.dispose();
   assert.equal(harness.panelDisposed, 1);
-  assert.equal(harness.startGroupDisposed, 1);
+  assert.equal(harness.startGroupDisposed, 0);
   assert.equal(harness.composerDisposed, 1);
 });
 

@@ -50,7 +50,12 @@ const sourceFiles = (await listFiles(sourceDirectory))
 const relativeSourceFiles = sourceFiles
   .map(file => path.relative(packageRoot, file).split(path.sep).join("/"))
   .sort();
-const lockedFiles = Object.keys(lock.files).sort();
+const migratedFiles = Object.keys(lock.files);
+const authoredFiles = Object.keys(lock.authoredFiles ?? {});
+const lockedFiles = [...migratedFiles, ...authoredFiles].sort();
+if (new Set(lockedFiles).size !== lockedFiles.length) {
+  fail("source-lock.json lists a production source file more than once");
+}
 if (JSON.stringify(relativeSourceFiles) !== JSON.stringify(lockedFiles)) {
   fail(
     "Production source file set differs from source-lock.json\n"
@@ -62,7 +67,8 @@ if (JSON.stringify(relativeSourceFiles) !== JSON.stringify(lockedFiles)) {
 for (const absolute of sourceFiles) {
   const content = await readFile(absolute, "utf8");
   const relative = path.relative(packageRoot, absolute).split(path.sep).join("/");
-  if (sha256(content) !== lock.files[relative]) {
+  const expectedDigest = lock.files[relative] ?? lock.authoredFiles?.[relative];
+  if (sha256(content) !== expectedDigest) {
     fail("Production source checksum mismatch: " + relative);
   }
 }

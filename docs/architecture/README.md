@@ -4,8 +4,9 @@
 
 当前文档：
 
-- [`airp-and-program-card.md`](./airp-and-program-card.md)：AIRP、程序规则、开局、运行期和前端的分层。
-- [`product-boundaries.md`](./product-boundaries.md)：宿主、产品一、产品二和运行期的职责边界。
+- [`airp-and-program-card.md`](./airp-and-program-card.md)：AIRP、第一阶段通用开局、最小 Consumer 和第二阶段 Playable Runtime 的分层。
+- [`product-boundaries.md`](./product-boundaries.md)：宿主、共享开局插件、最小 Consumer 和第二阶段运行期的职责边界。
+- [`opening-workspace-implementation.md`](./opening-workspace-implementation.md)：4B 共享入口、声明式 Profile、Session/Draft 和通用 UI 的实现状态。
 
 区分规则：
 

@@ -14,6 +14,12 @@
     "dsht-program-card-capability-v1.schema.json": "bfe315588c778212e464027938a75013a9d80e68006621a791277f21b5e9ec5a",
     "dsht-resolved-opening-configuration-v1.schema.json": "d3dae0be3b14bef8a898d98470a098637f57db995c983b48d9fc3a887e47aefc"
   },
+  "authoredFiles": {
+    "dsht-opening-card-declaration-v2.schema.json": "72c2679aaae047cbb3c16ed669b8db95ae1e28906544065021c9b5752e52a323",
+    "dsht-opening-configuration-v2.schema.json": "21bfd2f764fb4a98eda5425e95a9e29db2396a61f897c8920be4c1f9edfbaefb",
+    "dsht-opening-receipt-v1.schema.json": "8c5442305b442b3e167e80719d1cba2fb3d75f345365fe69c112357cabc2756a",
+    "dsht-opening-request-v1.schema.json": "7e96113c37b69506d9acdea88bf72e8147b9b7fac5f2ec55a4afcbf2874620e2"
+  },
   "excludedFromProduction": [
     {
       "path": "dsht-life-simulation-sample-profile-v1.schema.json",

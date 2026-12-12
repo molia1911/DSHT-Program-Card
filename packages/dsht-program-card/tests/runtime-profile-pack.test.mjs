@@ -502,9 +502,10 @@ test("production definition reads the explicit profile config switch", async () 
   dispose();
 });
 
-test("package root stays unconfigured without an approved production Profile Pack", async () => {
+test("package root keeps the legacy runtime available without an approved production Profile Pack", async () => {
   const module = await import("../index.mjs");
   assert.equal(module.profilePackStatus, "unconfigured");
+  assert.equal(module.defaultRuntime, "declarative-opening");
   assert.equal(module.default.name, DSHT_PROGRAM_CARD_PACKAGE_NAME);
   assert.equal(module.default.inject[0], "tavern");
 });

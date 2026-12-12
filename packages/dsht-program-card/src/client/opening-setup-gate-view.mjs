@@ -595,7 +595,6 @@ export function registerOpeningSetupGateClient({
   }
 
   let disposePanel = () => {};
-  let disposeStartGroup = () => {};
   let disposeNativeEntry = () => {};
   try {
     const registration = tavernUi.registerPanel({
@@ -622,18 +621,6 @@ export function registerOpeningSetupGateClient({
         }),
       });
       if (typeof registration === "function") disposeNativeEntry = registration;
-    } catch (error) {
-      publish({ error: settingsError(error) });
-    }
-  }
-
-  if (typeof tavernUi.registerStartGroup === "function") {
-    try {
-      const registration = tavernUi.registerStartGroup({
-        title: "通用开局",
-        tabs: [panelId],
-      });
-      if (typeof registration === "function") disposeStartGroup = registration;
     } catch (error) {
       publish({ error: settingsError(error) });
     }
@@ -677,7 +664,6 @@ export function registerOpeningSetupGateClient({
       broadcastChannel = null;
     }
     disposeNativeEntry();
-    disposeStartGroup();
     disposePanel();
     disposeGameplayView();
     listeners.clear();

@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 
 import {
   createDSHOpeningMaterialCatalogReader,
@@ -37,6 +38,14 @@ function createHarness({
     entryCount: 2,
     enabledCount: 1,
     updatedAt: 10,
+  }, {
+    kind: "card",
+    cardPath: "cards/other-card",
+    cardName: "Other Card",
+    name: "Other Book",
+    entryCount: 1,
+    enabledCount: 1,
+    updatedAt: 15,
   }, {
     kind: "standalone",
     path: "worldbooks/world-rules.json",
@@ -117,6 +126,7 @@ test("opening material catalog lists stable host sources without entry bodies", 
   assert.equal(result.worldbooks[0].name, "Current Book");
   assert.equal(result.worldbooks[0].currentCardEmbedded, true);
   assert.equal(result.worldbooks[1].globalEnabled, true);
+  assert.equal(result.worldbooks.some(source => source.name === "Other Book"), false);
   assert.deepEqual(result.defaultSourceIds, result.worldbooks.map(source => source.sourceId));
   assert.equal(JSON.stringify(result).includes("A".repeat(500)), false);
   assert.deepEqual(calls.map(call => call[0]), ["listWorldbooks", "cardRevision"]);
@@ -151,6 +161,30 @@ test("opening material source cannot be used to read an arbitrary host path", as
     reader.readMaterialSource({
       gameId: "game-001",
       sourceId: "source:not-listed",
+    }),
+    error => error?.code === "OPENING_MATERIAL_SOURCE_NOT_FOUND",
+  );
+});
+
+test("opening material source rejects another card's embedded worldbook", async () => {
+  const { tavern, reader } = createHarness();
+  tavern.listWorldbooks = async () => [{
+    kind: "card",
+    cardPath: "cards/other-card",
+    cardName: "Other Card",
+    name: "Other Book",
+    entryCount: 1,
+    enabledCount: 1,
+    updatedAt: 15,
+  }];
+  const sourceId = "source:" + createHash("sha256")
+    .update("card:cards/other-card", "utf8")
+    .digest("hex");
+
+  await assert.rejects(
+    reader.readMaterialSource({
+      gameId: "game-001",
+      sourceId,
     }),
     error => error?.code === "OPENING_MATERIAL_SOURCE_NOT_FOUND",
   );

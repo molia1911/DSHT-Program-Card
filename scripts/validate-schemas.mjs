@@ -42,7 +42,12 @@ function collectReferences(value, references = []) {
   return references;
 }
 
-const expectedFiles = Object.keys(lock.files).sort();
+const migratedFiles = Object.keys(lock.files);
+const authoredFiles = Object.keys(lock.authoredFiles ?? {});
+const expectedFiles = [...migratedFiles, ...authoredFiles].sort();
+if (new Set(expectedFiles).size !== expectedFiles.length) {
+  fail("source-lock.json lists a schema more than once");
+}
 const actualFiles = (await readdir(schemaDirectory))
   .filter(name => name.endsWith(".schema.json"))
   .sort();
@@ -58,7 +63,8 @@ const identifiers = new Set();
 for (const filename of expectedFiles) {
   const absolute = path.join(schemaDirectory, filename);
   const bytes = await readFile(absolute);
-  if (sha256(bytes) !== lock.files[filename]) {
+  const expectedDigest = lock.files[filename] ?? lock.authoredFiles?.[filename];
+  if (sha256(bytes) !== expectedDigest) {
     fail("Schema checksum mismatch: " + filename);
   }
 

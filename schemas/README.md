@@ -1,15 +1,21 @@
 # Schema 目录
 
-本目录是机器可验证协议的单一来源。当前六个生产 Schema 从旧仓库精确迁移，来源与摘要记录在 [`source-lock.json`](./source-lock.json)。
+本目录是机器可验证协议的单一来源。当前包含六个从旧仓库精确迁移的 v1 Schema，以及四个 4A 新定义的通用开局第一阶段 Schema。来源、生成方式与摘要记录在 [`source-lock.json`](./source-lock.json)。
 
 | Schema | 用途 |
 |---|---|
 | `dsht-program-card-capability-v1.schema.json` | 人物卡中的静态能力声明 |
-| `dsht-profile-catalog-v1.schema.json` | 产品二拥有的受信任 Profile 集合 |
+| `dsht-profile-catalog-v1.schema.json` | 旧版受信任 Profile 集合；只作迁移与回归基线 |
 | `dsht-adapter-capability-manifest-v1.schema.json` | 已注册运行适配器的能力清单 |
 | `dsht-resolved-opening-configuration-v1.schema.json` | 冻结后的本局初始化信封 |
 | `dsht-initialization-request-v1.schema.json` | 服务端创建的最小初始化请求 |
 | `dsht-initialization-receipt-v1.schema.json` | 运行期成功初始化的权威回执 |
+| `dsht-opening-card-declaration-v2.schema.json` | 卡片对共享开局入口的声明式支持与 Profile |
+| `dsht-opening-configuration-v2.schema.json` | 第一阶段冻结后的开局配置 |
+| `dsht-opening-request-v1.schema.json` | 最小 Consumer 的无正文消费请求 |
+| `dsht-opening-receipt-v1.schema.json` | 冻结配置已被最小 Consumer 接收的权威回执 |
+
+旧 v1 初始化和运行适配协议继续作为迁移基线与第二阶段研究材料保留，不再定义第一阶段的新实现边界。第一阶段以 `dsht-opening-*` 契约为准。
 
 ## 迁移边界
 
@@ -23,4 +29,5 @@ Schema 结构合法不等于业务兼容。模块交集、实体引用、Digest�
 - Schema、契约说明和共享 conformance fixtures 必须同步更新。
 - Node 和 Python 不得各自维护一套语义不同的手写协议。
 - 修改文件后更新 `source-lock.json` 并在 `CHANGELOG.md` 记录。
+- 旧仓库迁入文件记录在 `files`，本仓库新定义文件记录在 `authoredFiles`。
 - `npm test` 检查 JSON、协议标识、文件摘要和本地 `$ref`。

@@ -40,3 +40,36 @@
 - 活动插件目录最终只保留 `dsht-program-card`；干净重启、同局显式重入和退役后真实模型推进均通过。
 - 对主隔离 DSH 执行停止后的整目录冷备份，确认关键配置摘要一致后才移动插件。
 - 从 `3182` 环境归档 13 个旧插件或历史目录，清除旧激活项；干净重启、设置页和浏览器刷新通过。
+- 新增 4A 第一阶段边界决策、共享开局契约和多卡验收矩阵。
+- 新增 `dsht-opening-card-declaration-v2`、`dsht-opening-configuration-v2`、`dsht-opening-request-v1` 和 `dsht-opening-receipt-v1` 四个生产 Schema。
+- 新增 34 项 Python 契约测试，覆盖声明式 Profile、选项与默认值、binding、冻结配置、最小消费请求和 `opening_ready` Receipt。
+- 批准 4A，并新增声明式共享入口、Card Declaration v2 语义校验、受信任模块目录和通用字段引擎。
+- 新增共享 `opening` GameMode、全局启停、三个窄 Host RPC、Opening Session 和 Draft 保存/恢复。
+- 新增无 Profile 专属代码的通用 Schema UI、声明式浏览器 bundle 生成器和双卡同入口测试。
+- Node 测试增至 481 项，全部通过。
+- 新增卡内嵌与宿主绑定世界书目录，以及来源和条目选择界面。
+- 浏览器只提交来源 ID、条目 ID、字段值和可选模块；服务端重新读取世界书并生成 revision、摘要和权威来源证据。
+- 新增填写设定、基础资料和审核三个页内步骤，必需资料缺失时阻止保存。
+- 新增资料目录、条目读取、来源证据和客户端窄 RPC 测试。
+- Node 测试增至 489 项，全部通过。
+- 新增服务端冻结流程：严格重建配置、复核世界书证据、计算 Digest 并持久化 Snapshot。
+- 新增最小 Consumer、持久化 Request 和 `opening_ready` Receipt。
+- 新增冻结、消费 Host RPC，以及“保存并完成开局”和回执页。
+- 新增 `outcome_unknown` 原 Request 重试、重复消费幂等和进程重启读取测试。
+- 浏览器不能提交配置、Digest、Snapshot、Request 或 Receipt。
+- Node 测试增至 497 项，全部通过。
+- 新增 4E 双卡合成夹具、技术预览候选包构建和安装回归测试。
+- 生成 `dsht-program-card@0.1.0-rc.1` 候选包，固定 ZIP、package Digest、来源提交、`technical-preview` 和 `publishable: false`。
+- 在 DSH Tavern 3.6.0 / DSH 0.2.2-rc.5 隔离宿主完成 Web UI 安装、刷新、重启、禁用、卸载和重装。
+- Card A 通过条件字段、Draft、审核、冻结、消费、`opening_ready` Receipt 和重启保留全路径。
+- Card B 通过必需世界书、条目选择、Draft 恢复，以及卡片变化和世界书变化失败关闭。
+- 脱敏真实卡结构冒烟通过；旧卡无 v2 声明时改为中文失败关闭，并补充运行时测试。
+- 默认关闭、显式启用、设置持久化和共享入口恢复通过。
+- Node 测试增至 505 项；完整检查同时通过 51 项 fixture 和 222 项 Python 契约测试。
+- 第一阶段发布判定为 `technical-preview`，不宣称 production、持续游玩或逐卡独立世界书完整支持。
+- 恢复逐卡关联作为单卡总入口：只保存 `cardId / name / revision`，未关联卡继续走宿主原流程。
+- “通用开局”归入宿主侧栏“插件”分组，不再注册独立启动分组。
+- 修复声明式运行期误用旧 gate 导致 `opening-settings` 处理器缺失的问题，并允许通用开局显式支持 v2 卡片声明。
+- 新增 Provider 刚注册后的首次页面加载自动重试，首次关联后无需手动刷新。
+- 生成 `dsht-program-card@0.1.0-rc.4` 隔离技术预览包，并完成未关联、关联、取消关联和重启持久化验收。
+- Node 核心测试增至 506 项；完整 `npm run check` 通过。
