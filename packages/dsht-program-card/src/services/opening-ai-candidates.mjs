@@ -6,7 +6,7 @@ import {
 } from "./opening-extraction.mjs";
 
 export const OPENING_AI_CANDIDATE_SCHEMA_VERSION = 1;
-export const OPENING_AI_PROMPT_VERSION = "opening-ai-residual-v1";
+export const OPENING_AI_PROMPT_VERSION = "opening-ai-residual-v3";
 export const OPENING_AI_INPUT_LIMIT = 6000;
 export const OPENING_AI_OUTPUT_LIMIT = 3000;
 export const OPENING_AI_SLOT_LIMIT = 8;
@@ -18,7 +18,9 @@ export const OPENING_AI_SYSTEM_PROMPT = [
   "你只处理输入中明确列出的残差槽位，只返回 JSON。",
   "不得读取或臆测完整人物卡、整本世界书、玩家隐私或未提供的资料。",
   "不得输出隐藏推理，不得创建新的引擎变量或开场 ID。",
-  "每个候选必须引用输入提供的 evidenceRefIds，证据不足时不要返回该槽位。",
+  "每个候选的 evidenceRefIds 必须只来自同一 slotId 的 allowedEvidenceRefIds；禁止跨槽位引用。",
+  "value 必须严格符合同一槽位的 valueShape；字符串和 JSON 数组不得互相替代。",
+  "证据不足时不要返回该槽位。",
   "玩家称呼与程序变量不得由你补全。",
 ].join("\n");
 
@@ -151,6 +153,11 @@ function aiRequestSlots(analysis, sceneDraft) {
         confidence: candidate.confidence,
         origin: candidate.origin,
       })),
+      valueShape: SLOT_SPECS.get(slotId)?.valueType === "text-list"
+        ? 'JSON string array, for example ["Guide"]'
+        : SLOT_SPECS.get(slotId)?.valueType === "relationships"
+          ? 'JSON object array, each item {"person":"name","relation":"relation"}'
+          : "JSON string",
       evidence,
     });
     if (slots.length >= OPENING_AI_SLOT_LIMIT) break;
@@ -170,13 +177,15 @@ function aiRequestPrompt({ analysis, slots, sceneDraft }) {
       status: slot.status,
       currentValue: slot.currentValue,
       localCandidates: slot.localCandidates,
+      valueShape: slot.valueShape,
+      allowedEvidenceRefIds: slot.evidence.map(item => item.refId),
       evidence: slot.evidence,
     })),
     outputContract: {
       candidates: [{
         slotId: "必须来自 slots",
-        value: "按槽位类型给值",
-        evidenceRefIds: ["必须来自该槽位的 evidence"],
+        value: "严格使用该 slotId 的 valueShape：字符串或数组，不得混用",
+        evidenceRefIds: ["只能是同一 slotId 的 allowedEvidenceRefIds 的非空子集"],
         confidence: "0..1",
         rationale: "不超过 240 字",
         warnings: ["可选，最多 3 条"],
@@ -186,6 +195,8 @@ function aiRequestPrompt({ analysis, slots, sceneDraft }) {
   return [
     "只返回一个 JSON 对象，不要 Markdown 围栏或解释。",
     "没有可靠证据时不返回该槽位。",
+    "每个候选的 evidenceRefIds 只能使用同一 slotId 的 allowedEvidenceRefIds，不得跨槽位借用证据。",
+    "value 必须严格遵守同一 slotId 的 valueShape；cast.present 必须是 JSON 字符串数组，relationships 必须是 JSON 对象数组。",
     "最多 12 个候选，每个槽位最多 3 个。",
     "输入：",
     JSON.stringify(input),
@@ -401,6 +412,37 @@ function normalizeCandidate({ raw, slot, allowedEvidence, inputDigest, index }) 
   };
 }
 
+function responseCandidates(payload, slots) {
+  const keys = Object.keys(payload);
+  if (keys.length === 1 && keys[0] === "candidates") {
+    if (!Array.isArray(payload.candidates)) {
+      throw aiError("OPENING_AI_PAYLOAD_INVALID", "AI residual payload must contain candidates[]");
+    }
+    return payload.candidates;
+  }
+  if (keys.length > 0 && keys.every(key => slots.has(key))) {
+    const candidates = [];
+    for (const [slotId, value] of Object.entries(payload)) {
+      const items = Array.isArray(value) ? value : [value];
+      for (const item of items) {
+        if (!isPlainObject(item)
+          || (item.slotId !== undefined && item.slotId !== slotId)) {
+          throw aiError(
+            "OPENING_AI_CANDIDATE_INVALID",
+            "AI candidate map contains a malformed slot candidate",
+          );
+        }
+        candidates.push({ ...item, slotId });
+      }
+    }
+    return candidates;
+  }
+  throw aiError(
+    "OPENING_AI_PAYLOAD_INVALID",
+    "AI residual payload must contain only candidates[] or requested slot keys",
+  );
+}
+
 export function buildOpeningAiCandidateSet({
   request,
   responseText,
@@ -423,21 +465,18 @@ export function buildOpeningAiCandidateSet({
     );
   }
   const payload = parseJsonObject(responseText);
-  if (Object.keys(payload).some(key => key !== "candidates")
-    || !Array.isArray(payload.candidates)) {
-    throw aiError("OPENING_AI_PAYLOAD_INVALID", "AI residual payload must contain only candidates[]");
-  }
-  if (payload.candidates.length > OPENING_AI_CANDIDATE_LIMIT) {
+  const slots = new Map(request.slots.map(slot => [slot.slotId, slot]));
+  const rawCandidates = responseCandidates(payload, slots);
+  if (rawCandidates.length > OPENING_AI_CANDIDATE_LIMIT) {
     throw aiError(
       "OPENING_AI_CANDIDATE_LIMIT",
       "AI residual payload exceeds the candidate limit",
     );
   }
-  const slots = new Map(request.slots.map(slot => [slot.slotId, slot]));
   const counts = new Map();
   const seen = new Set();
   const candidates = [];
-  for (const [index, raw] of payload.candidates.entries()) {
+  for (const [index, raw] of rawCandidates.entries()) {
     if (!isPlainObject(raw) || typeof raw.slotId !== "string") {
       throw aiError("OPENING_AI_CANDIDATE_INVALID", "AI candidate has no slotId");
     }

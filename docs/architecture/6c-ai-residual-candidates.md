@@ -1,6 +1,6 @@
 # 6C AI 残差候选
 
-- 状态：已实现并通过自动化验收
+- 状态：已实现，并通过自动化与真实 Gemma4-26B 隔离验收
 - 日期：2026-12-12
 - 前置：[`6A 本地抽取`](./6a-opening-extraction.md)、[`6B 页面接入`](./6b-local-extraction-integration.md)
 - 决策：[`0006`](../decisions/0006-local-extraction-ai-residual-and-freeze.md)
@@ -17,7 +17,7 @@
   → 只选择 requiresAi=true 的槽位
   → 最多 8 个槽位、每槽 3 条最短证据
   → tavern.member + tavern.runTask
-  → 严格解析 JSON
+  → 严格解析标准 candidates[] 或槽位映射 JSON
   → aiCandidateSet
   → 玩家逐项接受或拒绝
   → 接受只填入当前编辑器
@@ -38,7 +38,7 @@ AI 使用宿主当前对局模型，不接入产品二自己的模型账户，�
 | 并发 | 同一局 `1` 个 |
 | 自动重试 | 无 |
 
-请求摘要绑定 `analysisId`、卡 revision、`sceneDraft` revision、抽取摘要和提示词版本。同一摘要、草稿 revision 和提示词版本命中缓存时直接复用，不重复调用模型。
+请求摘要绑定 `analysisId`、卡 revision、`sceneDraft` revision、抽取摘要和提示词版本。提示词 `opening-ai-residual-v3` 显式提供每个槽位的 `allowedEvidenceRefIds` 和 `valueShape`。同一摘要、草稿 revision 和提示词版本命中缓存时直接复用，不重复调用模型。
 
 ## 4. 候选校验
 
@@ -50,6 +50,8 @@ AI 使用宿主当前对局模型，不接入产品二自己的模型账户，�
 - 超长文本、列表、关系或非法置信度；
 - 重复候选、超过单槽或总数限制；
 - 不在当前允许集合内的来源引用。
+
+模型可以返回标准 `{ candidates: [...] }`，也可以返回 `{ "slotId": [candidate, ...] }` 映射；后者只允许使用本次请求的槽位键，并在展开后执行完全相同的逐项校验。其他额外字段仍失败关闭。
 
 候选默认 `pending`。接受后只变更浏览器编辑器，不自动保存、冻结或启动引擎。`candidateSet` 由服务端规范化并以 revision 保护写入单局信封。
 

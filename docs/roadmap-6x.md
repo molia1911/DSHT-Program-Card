@@ -31,7 +31,7 @@ Page 1–2 关联与资料范围
 |---|---|---|
 | 6A | 通用字段与本地解析契约 | 已完成 |
 | 6B | Page 2–4 本地解析接入 | 已完成 |
-| 6C | AI 残差候选与 Token 控制 | 自动化与隔离失败关闭完成；真实本地模型阻塞 |
+| 6C | AI 残差候选与 Token 控制 | 自动化、真实 Gemma、缓存与候选审核完成 |
 | 6D | Page 5 审核与冻结 | 自动化、隔离视觉与刷新完成 |
 | 6E | Page 6 引擎交接与 Receipt | 适配器、隔离 unavailable 与失败关闭完成；真实引擎闭环阻塞 |
 
@@ -82,7 +82,7 @@ Page 1–2 关联与资料范围
 
 ## 5. 6C：AI 残差候选与 Token 控制
 
-当前状态：自动化与隔离失败关闭完成，真实本地模型仍阻塞。实现见 [`6c-ai-residual-candidates.md`](./architecture/6c-ai-residual-candidates.md)，验收见 [`6c-ai-residual-candidates.md`](./acceptance/6c-ai-residual-candidates.md)。
+当前状态：自动化、真实 Gemma4-26B 返回、缓存复用和候选审核完成；强制缓存未命中的长响应取消仍需补验。实现见 [`6c-ai-residual-candidates.md`](./architecture/6c-ai-residual-candidates.md)，验收见 [`6c-ai-residual-candidates.md`](./acceptance/6c-ai-residual-candidates.md)。
 
 ### 工作项
 

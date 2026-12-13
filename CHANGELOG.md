@@ -169,3 +169,9 @@
 - 6E 在隔离宿主显示 0 个适配器、“当前无法交接”和无伪造 Receipt；刷新重入后冻结 revision `1` 保留，结论不变。
 - 390px 复验 `documentElement.scrollWidth` 与 `clientWidth` 均为 `390px`，没有页面级横向溢出；阶段轨道在自身容器内滚动。
 - 当前公开宿主 API 不能跨插件枚举、调用或读回任意 GameMode，真实 `.dshcard` 初始化闭环仍阻塞。
+- 6C 真实模型适配升级：请求显式提供每槽位 `allowedEvidenceRefIds` 和 `valueShape`，禁止跨槽位借证据或用字符串替代数组。
+- 候选解析兼容标准 `candidates[]` 与模型常见的 `slotId → candidate[]` 映射，但仍逐项执行未知槽位、证据、类型、长度、置信度和数量校验。
+- 使用本地 Gemma4-26B 完成真实闭环：返回 `3` 个候选，接受 `1` 个后未自动保存；再次请求命中缓存。
+- 生成并安装 `dsht-program-card@0.1.0-rc.27` 到隔离 DSH `3382`，插件状态为 `ok: true`。
+- Page 5 冻结 revision `2`，Digest 为 `sha256:a6ae8822b5cdd19055dbe9c0b2c78ef9c1cf6a1ebf38ef700f5e169d0327166b`，采用 AI 候选 `1` 个；Page 6 保持 unavailable，未生成 Receipt。
+- Node 核心测试增至 `584` 项，fixture 与 Python 契约测试继续全部通过。

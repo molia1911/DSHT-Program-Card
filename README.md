@@ -4,8 +4,8 @@ DSHT 程序式人物卡的独立后续仓库，用于重新建立产品边界、
 
 ## 当前状态
 
-> **阶段：6C–6E 已实现；6D 隔离验收通过，6C 真实模型和 6E 真实引擎仍受外部条件阻塞；判定仍为 `technical-preview`。**
-> Page 1–4 连续工作台、本地解析、宿主 AI 残差候选、Page 5 审核冻结和 Page 6 显式适配器交接已接通。AI 只处理 `missing/ambiguous` 槽位，接受候选后仍需手动保存；冻结只生成产品二快照，不启动目标引擎。无适配器时 Page 6 明确失败关闭，不伪造 Receipt。Node 核心测试 583 项、fixture 测试 51 项、Python 契约测试 222 项全部通过。最新隔离候选为 `dsht-program-card@0.1.0-rc.24`，`publishable: false`；Page 5 冻结、刷新恢复、Page 6 unavailable 和 390px 无页面级横向溢出已实测，真实本地模型与 `.dshcard` 引擎闭环仍待完成。
+> **阶段：6C–6D 隔离验收通过，6E 协议与失败关闭完成；真实 `.dshcard` 引擎闭环仍阻塞；判定为 `technical-preview`。**
+> Page 1–4 连续工作台、本地解析、宿主 AI 残差候选、Page 5 审核冻结和 Page 6 显式适配器交接已接通。AI 只处理 `missing/ambiguous` 槽位，接受候选后仍需手动保存；冻结只生成产品二快照，不启动目标引擎。无适配器时 Page 6 明确失败关闭，不伪造 Receipt。Node 核心测试 584 项、fixture 测试 51 项、Python 契约测试 222 项全部通过。最新隔离候选为 `dsht-program-card@0.1.0-rc.27`，`publishable: false`；Gemma 真实返回、候选审核、AI provenance、Page 5 冻结/刷新和 Page 6 unavailable 已实测。
 
 旧仓库 `molia1911/DSHT-Program-Card-Issue` 已转为私密，保持为历史来源，不再作为新开发的默认入口。审查与迁移基线为 `38e03270559ef3bbd0111d37c4c8f81491044b27`。
 
@@ -66,7 +66,7 @@ npm run check
 - 两个 fixture 的逐文件来源与摘要模式是否合法；
 - 项目文本中是否出现常见密钥模式；
 - 根规则是否保留关键边界；
-- 222 项 Python 契约测试、583 项 Node 核心测试和 51 项 fixture 测试是否全部通过。
+- 222 项 Python 契约测试、584 项 Node 核心测试和 51 项 fixture 测试是否全部通过。
 
 仅运行 Node 侧的仓库校验可执行 `npm test`；Python 测试单独执行 `npm run test:python`。
 
@@ -90,11 +90,11 @@ npm run build:candidate -- \
   --version=0.1.0-rc.22
 ```
 
-`0.1.0-rc.24` 已安装到隔离 DSH `3382`。Page 1–4 连续工作台、深海/晨雾主题、Stage 2–4 返回、Stage 3 分节折叠、Stage 4 三种开场方式、起始包变化后的 stale 提示、刷新/进程重启恢复、确认层键盘路径和 390px 无页面横向溢出均已验收。Page 5 实际冻结 revision `1`，刷新后仍保留 `sha256:45922b581fa6c622c508968d2aabfb55d84ed1fbb8d5bd55831a5e18711f300c`；Page 6 无适配器时保持 unavailable，不生成 Receipt。宿主 AI 请求已实际发起，但本地端点 `127.0.0.1:18080` 未监听，页面按失败关闭恢复，未写入候选。相关证据见 6C–6E 验收文档。
+`0.1.0-rc.27` 已安装到隔离 DSH `3382`。Page 1–4、Gemma4-26B 真实残差候选、候选接受与缓存复用、Page 5 审核冻结和 Page 6 unavailable 均已验收。真实请求返回 `3` 个通过校验的候选；接受 `1` 个后冻结 revision `2`，Digest 为 `sha256:a6ae8822b5cdd19055dbe9c0b2c78ef9c1cf6a1ebf38ef700f5e169d0327166b`，采用 AI 候选 `1` 个。Page 6 保留冻结 revision `2`，没有适配器时不生成 Receipt。相关证据见 6C–6E 验收文档。
 
 ## 下一步
 
-1. 启动隔离宿主可访问的本地模型端点后，补验 6C 的真实返回结构、取消和迟到结果；当前端点阻塞不能用测试替身冒充真实模型验收。
+1. 在强制缓存未命中的场景补验 6C 长响应取消和迟到结果；当前缓存命中已证明不会重复调用模型。
 2. 等待宿主公开跨插件 GameMode 调用/读回 API，或让目标 `.dshcard` 显式注册 6E 适配器；完成真实读回后再宣称引擎闭环完成。
 3. 在没有 production Profile、License、Catalog 和发布策略前，保持 `technical-preview`，不扩大发布声明。
 

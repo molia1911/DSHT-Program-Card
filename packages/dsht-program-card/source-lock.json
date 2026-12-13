@@ -73,7 +73,7 @@
     "src/opening/runtime.mjs": "a00388129818a9b1bbca77c40f23cf8e7bdbed3e77b29f50f03750eac982fef2",
     "src/opening/session-service.mjs": "8c7754148ec59cf25e95398add9af12c8d49397d07b0ecee486259ffca9a81ef",
     "src/services/opening-draft.mjs": "f1769214170342ae327902d313b12a0a328a8a4be9e9b992330d73b118adfdef",
-    "src/services/opening-ai-candidates.mjs": "ec842942bb08a45ea27be48c31dc018fe059b94bffe76e9035afc820d6e59e75",
+    "src/services/opening-ai-candidates.mjs": "bf3bf061594678ac3eab54d39e2326ff94a2c7b73cb1d521666279bbb94a8e35",
     "src/services/opening-engine-handoff.mjs": "8816859ecf947f24bac49121a5e02ddebcb03a27ca88ab4391353edfcfaf1602",
     "src/services/opening-extraction.mjs": "df394f6df621bb6540a7304f2fa0b2965bed289f618b8f38d11c8ae7fe20fb1c",
     "src/services/opening-review.mjs": "3215a837f0acf8c1a18486b5dea6903b4de6fef6ab7c0a76403907f9314ef24f",

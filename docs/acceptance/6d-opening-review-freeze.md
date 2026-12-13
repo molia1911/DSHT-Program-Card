@@ -19,16 +19,17 @@
 
 ## 2. 当前结果
 
-- Node 核心测试 `583` 项通过。
+- Node 核心测试 `584` 项通过。
 - 页面测试覆盖 Page 5 冻结后再进入 Page 6 失败关闭路径。
 - 冻结不调用 `tavern.runTask`，也不产生引擎 Receipt。
 
 ## 3. 隔离宿主验收
 
-- 候选包：`dsht-program-card@0.1.0-rc.24`。
+- `rc.24` 基线：候选包 `dsht-program-card@0.1.0-rc.24`，技术检查通过并冻结 revision `1`，Digest 为 `sha256:45922b581fa6c622c508968d2aabfb55d84ed1fbb8d5bd55831a5e18711f300c`，采用 AI 候选 `0` 个。
+- `rc.27` 当前基线：接受 `1` 个真实 Gemma 候选后，Page 5 显示 `1` 个已接受、`0` 个已拒绝、`2` 个未处理，并提示旧冻结快照 stale。
+- 重新冻结 revision `2`，Digest 为 `sha256:a6ae8822b5cdd19055dbe9c0b2c78ef9c1cf6a1ebf38ef700f5e169d0327166b`，采用 AI 候选 `1` 个。
 - Stage 5 技术检查通过，显示 `1` 条叙事提示 `OPENING_NARRATIVE_CAST_NOT_MENTIONED`，提示不阻止冻结。
-- 实际冻结 revision `1`，快照 Digest 为 `sha256:45922b581fa6c622c508968d2aabfb55d84ed1fbb8d5bd55831a5e18711f300c`。
-- 本局采用 AI 候选 `0` 个；冻结没有启动引擎，也没有生成 Receipt。
+- 冻结没有启动引擎，也没有生成 Receipt。
 - 刷新并重新进入后，冻结 revision 和 Digest 保持不变。
 - 390px 复验页面 `scrollWidth` 与 `clientWidth` 均为 `390px`，没有页面级横向溢出。
 

@@ -69,4 +69,4 @@ client.js
 npm run test:core
 ```
 
-当前 Node 测试为 583 项；两个 test-only fixture 共 51 项测试，由根目录 `npm run test:fixtures` 执行。交付用 `client.js` 由 `npm --prefix packages/dsht-program-card run build:client` 从连续开局客户端源文件生成。`build:opening-client` 生成独立命名的声明式客户端文件；`build:legacy-client` 只用于保留旧 v1 回归，不作为候选包默认产物。6C–6D 已接通 AI 残差、Page 5 冻结；6E 的显式适配器和无适配器失败关闭已完成。隔离宿主 `rc.24` 已通过 Page 5 冻结/刷新和 Page 6 unavailable；真实本地模型和真实目标引擎闭环仍受外部端点与宿主公开 API 限制。
+当前 Node 测试为 584 项；两个 test-only fixture 共 51 项测试，由根目录 `npm run test:fixtures` 执行。交付用 `client.js` 由 `npm --prefix packages/dsht-program-card run build:client` 从连续开局客户端源文件生成。`build:opening-client` 生成独立命名的声明式客户端文件；`build:legacy-client` 只用于保留旧 v1 回归，不作为候选包默认产物。6C 已通过本地 Gemma4-26B 真实候选验收，6D 已验证 AI provenance 和冻结；6E 的显式适配器和无适配器失败关闭已完成。隔离宿主 `rc.27` 已通过 Page 5 冻结/刷新和 Page 6 unavailable；真实目标引擎闭环仍受宿主公开 API 限制。

@@ -119,6 +119,20 @@ test("AI request contains only residual slots and bounded evidence", () => {
   assert.ok(request.prompt.includes("scene.time"));
   assert.ok(!request.prompt.includes("protagonist.identity"));
   assert.ok(request.slots.every(slot => slot.evidence.length <= 3));
+  assert.ok(request.prompt.includes("allowedEvidenceRefIds"));
+  assert.ok(request.prompt.includes("不得跨槽位借用证据"));
+  const promptInput = JSON.parse(request.prompt.slice(request.prompt.indexOf("{")));
+  assert.deepEqual(
+    promptInput.slots.find(slot => slot.slotId === "scene.time")
+      .allowedEvidenceRefIds,
+    request.slots.find(slot => slot.slotId === "scene.time")
+      .evidence.map(item => item.refId),
+  );
+  assert.equal(
+    promptInput.slots.find(slot => slot.slotId === "scene.time").valueShape,
+    "JSON string",
+  );
+  assert.match(request.prompt, /valueShape/);
   assert.equal(request.sceneDraftRevision, 1);
 });
 
@@ -183,6 +197,34 @@ test("AI candidate parsing accepts only evidence-bound bounded candidates", () =
   });
   assert.equal(accepted.revision, 2);
   assert.equal(accepted.candidates[0].status, "accepted");
+});
+
+test("AI candidate parsing accepts a slot-keyed map without weakening candidate checks", () => {
+  const request = buildOpeningAiRequest({
+    analysis: analysis(),
+    sceneDraft: sceneDraft(),
+  });
+  const { slotId, ...candidate } = validCandidate(request);
+  const set = buildOpeningAiCandidateSet({
+    request,
+    responseText: JSON.stringify({ [slotId]: [candidate] }),
+    generatedAt: 1000,
+  });
+  assert.equal(set.candidates.length, 1);
+  assert.equal(set.candidates[0].targetSlotId, "scene.time");
+  assert.equal(set.candidates[0].value, "清晨");
+
+  assert.throws(
+    () => buildOpeningAiCandidateSet({
+      request,
+      responseText: JSON.stringify({
+        candidates: [validCandidate(request)],
+        explanation: "not part of the contract",
+      }),
+      generatedAt: 1000,
+    }),
+    error => error?.code === "OPENING_AI_PAYLOAD_INVALID",
+  );
 });
 
 test("AI candidates fail closed for forged evidence, slots, confidence, and values", () => {

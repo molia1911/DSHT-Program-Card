@@ -190,7 +190,7 @@ function sampleAiCandidateSet(revision = 1) {
     candidateSetId: "ai-candidates:test",
     requestId: "ai-request:test",
     inputDigest: "sha256:" + "1".repeat(64),
-    promptVersion: "opening-ai-residual-v1",
+    promptVersion: "opening-ai-residual-v3",
     analysisId: "analysis:test",
     cardId: "card-001",
     cardRevision: 2,
