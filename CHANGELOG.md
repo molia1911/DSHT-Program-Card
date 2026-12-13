@@ -175,3 +175,4 @@
 - 生成并安装 `dsht-program-card@0.1.0-rc.27` 到隔离 DSH `3382`，插件状态为 `ok: true`。
 - Page 5 冻结 revision `2`，Digest 为 `sha256:a6ae8822b5cdd19055dbe9c0b2c78ef9c1cf6a1ebf38ef700f5e169d0327166b`，采用 AI 候选 `1` 个；Page 6 保持 unavailable，未生成 Receipt。
 - Node 核心测试增至 `584` 项，fixture 与 Python 契约测试继续全部通过。
+- 在全新临时局补验 6C 真实 cache miss 取消：宿主约 `46 ms` 停止请求，等待 `190` 秒后候选集仍为空、草稿 revision 未变化，迟到结果未写入。

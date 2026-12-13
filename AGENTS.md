@@ -7,7 +7,7 @@
 ## 项目概览
 
 - 产品目标：产品二为 DSH-Tavern 提供可选的检索、抓取、解析与程序式转译能力。玩家自行决定是否需要开局设定，手动选择抓取和 AI 解析范围，审核转译结果后进入统一开局、冻结配置和最小 Consumer。持续游玩与 Playable Runtime 属于后续阶段。
-- 当前阶段：6C–6E 已实现。6C 已通过本地 Gemma4-26B 真实返回、候选审核和缓存复用验收，接受候选只更新编辑器；6D 已在隔离 DSH 验证 Page 5 审核、技术/叙事分级、AI provenance、冻结 revision `2` 和刷新恢复。6E 已实现显式目标引擎适配器、读回校验、持久化 Receipt 和无适配器失败关闭，但公开宿主 API 仍不能跨插件调用/读回任意 GameMode，真实 `.dshcard` 初始化闭环阻塞。仓库含十个生产 Schema、222 项 Python 契约测试、584 项 Node 测试和 51 项 fixture 测试，尚无 production Profile 或生产发行版。
+- 当前阶段：6C–6E 已实现。6C 已通过本地 Gemma4-26B 真实返回、候选审核、缓存复用和真实 cache miss 取消验收，接受候选只更新编辑器；6D 已在隔离 DSH 验证 Page 5 审核、技术/叙事分级、AI provenance、冻结 revision `2` 和刷新恢复。6E 已实现显式目标引擎适配器、读回校验、持久化 Receipt 和无适配器失败关闭，但公开宿主 API 仍不能跨插件调用/读回任意 GameMode，真实 `.dshcard` 初始化闭环阻塞。仓库含十个生产 Schema、222 项 Python 契约测试、584 项 Node 测试和 51 项 fixture 测试，尚无 production Profile 或生产发行版。
 - 默认分支：`main`。
 - 运行时：Node.js 24 或更高版本。
 - 契约测试运行时：Python 3.13，依赖固定于 `requirements-test.txt`。

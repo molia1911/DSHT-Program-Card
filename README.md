@@ -5,7 +5,7 @@ DSHT 程序式人物卡的独立后续仓库，用于重新建立产品边界、
 ## 当前状态
 
 > **阶段：6C–6D 隔离验收通过，6E 协议与失败关闭完成；真实 `.dshcard` 引擎闭环仍阻塞；判定为 `technical-preview`。**
-> Page 1–4 连续工作台、本地解析、宿主 AI 残差候选、Page 5 审核冻结和 Page 6 显式适配器交接已接通。AI 只处理 `missing/ambiguous` 槽位，接受候选后仍需手动保存；冻结只生成产品二快照，不启动目标引擎。无适配器时 Page 6 明确失败关闭，不伪造 Receipt。Node 核心测试 584 项、fixture 测试 51 项、Python 契约测试 222 项全部通过。最新隔离候选为 `dsht-program-card@0.1.0-rc.27`，`publishable: false`；Gemma 真实返回、候选审核、AI provenance、Page 5 冻结/刷新和 Page 6 unavailable 已实测。
+> Page 1–4 连续工作台、本地解析、宿主 AI 残差候选、Page 5 审核冻结和 Page 6 显式适配器交接已接通。AI 只处理 `missing/ambiguous` 槽位，接受候选后仍需手动保存；冻结只生成产品二快照，不启动目标引擎。无适配器时 Page 6 明确失败关闭，不伪造 Receipt。Node 核心测试 584 项、fixture 测试 51 项、Python 契约测试 222 项全部通过。最新隔离候选为 `dsht-program-card@0.1.0-rc.27`，`publishable: false`；Gemma 真实返回、候选审核、AI provenance、cache miss 取消、Page 5 冻结/刷新和 Page 6 unavailable 已实测。
 
 旧仓库 `molia1911/DSHT-Program-Card-Issue` 已转为私密，保持为历史来源，不再作为新开发的默认入口。审查与迁移基线为 `38e03270559ef3bbd0111d37c4c8f81491044b27`。
 
@@ -90,11 +90,11 @@ npm run build:candidate -- \
   --version=0.1.0-rc.22
 ```
 
-`0.1.0-rc.27` 已安装到隔离 DSH `3382`。Page 1–4、Gemma4-26B 真实残差候选、候选接受与缓存复用、Page 5 审核冻结和 Page 6 unavailable 均已验收。真实请求返回 `3` 个通过校验的候选；接受 `1` 个后冻结 revision `2`，Digest 为 `sha256:a6ae8822b5cdd19055dbe9c0b2c78ef9c1cf6a1ebf38ef700f5e169d0327166b`，采用 AI 候选 `1` 个。Page 6 保留冻结 revision `2`，没有适配器时不生成 Receipt。相关证据见 6C–6E 验收文档。
+`0.1.0-rc.27` 已安装到隔离 DSH `3382`。Page 1–4、Gemma4-26B 真实残差候选、候选接受与缓存复用、cache miss 长响应取消、Page 5 审核冻结和 Page 6 unavailable 均已验收。真实请求返回 `3` 个通过校验的候选；接受 `1` 个后冻结 revision `2`，Digest 为 `sha256:a6ae8822b5cdd19055dbe9c0b2c78ef9c1cf6a1ebf38ef700f5e169d0327166b`，采用 AI 候选 `1` 个。另在全新临时局验证真实 cache miss 请求取消，宿主约 `46 ms` 停止，等待 `190` 秒后候选集仍为空且草稿 revision 未变化。Page 6 保留冻结 revision `2`，没有适配器时不生成 Receipt。相关证据见 6C–6E 验收文档。
 
 ## 下一步
 
-1. 在强制缓存未命中的场景补验 6C 长响应取消和迟到结果；当前缓存命中已证明不会重复调用模型。
+1. 在复杂真实卡上验收 AI 候选密度、人工确认体验和返回结构稳定性。
 2. 等待宿主公开跨插件 GameMode 调用/读回 API，或让目标 `.dshcard` 显式注册 6E 适配器；完成真实读回后再宣称引擎闭环完成。
 3. 在没有 production Profile、License、Catalog 和发布策略前，保持 `technical-preview`，不扩大发布声明。
 

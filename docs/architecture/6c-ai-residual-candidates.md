@@ -1,6 +1,6 @@
 # 6C AI 残差候选
 
-- 状态：已实现，并通过自动化与真实 Gemma4-26B 隔离验收
+- 状态：已实现，并通过自动化、真实 Gemma4-26B 隔离验收和真实 cache miss 取消验收
 - 日期：2026-12-12
 - 前置：[`6A 本地抽取`](./6a-opening-extraction.md)、[`6B 页面接入`](./6b-local-extraction-integration.md)
 - 决策：[`0006`](../decisions/0006-local-extraction-ai-residual-and-freeze.md)
@@ -58,6 +58,8 @@ AI 使用宿主当前对局模型，不接入产品二自己的模型账户，�
 ## 5. 取消与迟到结果
 
 同一局只允许一个在途请求。取消会中止宿主任务并移除活动令牌；迟到结果即使返回，也不能写入候选集。失败后本地草稿和手动编辑仍完整可用。
+
+`rc.27` 已在全新隔离临时局完成真实 cache miss 取消：请求运行约 `11.9` 秒后由玩家取消，宿主在约 `46 ms` 内标记 `MODEL_STREAM_ABORTED`。等待 `190` 秒后，候选集仍为空、草稿 revision 未变化，插件数据文件也未发生写入。
 
 ## 6. 跨草稿 provenance
 

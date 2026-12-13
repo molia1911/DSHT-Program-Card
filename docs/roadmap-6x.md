@@ -1,6 +1,6 @@
 # 6X：本地解析、AI 残差、审核冻结与引擎交接
 
-- 状态：6A–6B 已完成；6C 自动化与失败关闭完成，真实模型受阻；6D 完成；6E 适配器协议与失败关闭完成，真实目标引擎闭环受阻
+- 状态：6A–6C 已完成；6D 完成；6E 适配器协议与失败关闭完成，真实目标引擎闭环受阻
 - 更新日期：2026-12-12
 - 前置基线：5D Page 1–4 连续开局工作台已完成
 - 决策依据：[`0006-local-extraction-ai-residual-and-freeze.md`](./decisions/0006-local-extraction-ai-residual-and-freeze.md)
@@ -31,7 +31,7 @@ Page 1–2 关联与资料范围
 |---|---|---|
 | 6A | 通用字段与本地解析契约 | 已完成 |
 | 6B | Page 2–4 本地解析接入 | 已完成 |
-| 6C | AI 残差候选与 Token 控制 | 自动化、真实 Gemma、缓存与候选审核完成 |
+| 6C | AI 残差候选与 Token 控制 | 自动化、真实 Gemma、缓存、cache miss 取消与候选审核完成 |
 | 6D | Page 5 审核与冻结 | 自动化、隔离视觉与刷新完成 |
 | 6E | Page 6 引擎交接与 Receipt | 适配器、隔离 unavailable 与失败关闭完成；真实引擎闭环阻塞 |
 
@@ -82,7 +82,7 @@ Page 1–2 关联与资料范围
 
 ## 5. 6C：AI 残差候选与 Token 控制
 
-当前状态：自动化、真实 Gemma4-26B 返回、缓存复用和候选审核完成；强制缓存未命中的长响应取消仍需补验。实现见 [`6c-ai-residual-candidates.md`](./architecture/6c-ai-residual-candidates.md)，验收见 [`6c-ai-residual-candidates.md`](./acceptance/6c-ai-residual-candidates.md)。
+当前状态：自动化、真实 Gemma4-26B 返回、缓存复用、cache miss 长响应取消和候选审核完成。实现见 [`6c-ai-residual-candidates.md`](./architecture/6c-ai-residual-candidates.md)，验收见 [`6c-ai-residual-candidates.md`](./acceptance/6c-ai-residual-candidates.md)。
 
 ### 工作项
 
@@ -175,6 +175,6 @@ Page 1–2 关联与资料范围
 
 ## 9. 当前下一步
 
-1. 启动隔离宿主可访问的本地模型端点，补验 6C 的真实返回结构、取消和迟到结果。
+1. 在复杂真实卡上验收 AI 候选的密度、人工确认体验和返回结构稳定性。
 2. 等待宿主公开跨插件 GameMode 调用/读回 API，或让目标 `.dshcard` 显式注册 6E 适配器。
 3. 在真实程序式卡完成一次“冻结 → 初始化 → 读回 → Receipt”后，才把 6E 标记为完整。

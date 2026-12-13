@@ -2,7 +2,7 @@
 
 ## 当前里程碑
 
-保留 4A–4E 技术预览与隔离宿主成果；5A 的旧入口假设已被 5X 设计修订。5B 已批准，5C 基础入口已完成，5D 已完成 Page 1–4。6A 已实现本地 `openingExtraction`；6B 已接入 Page 2–4；6C 已接通并实测宿主 AI 残差候选、预算、缓存、中止和人工审核；6D 已实现并实测 Page 5 服务端审核、冻结与 stale；6E 已实现显式适配器、读回校验、持久化 Receipt 和无适配器失败关闭。`rc.27` 已在隔离 DSH 完成 Gemma 真实候选、AI provenance、冻结 revision `2` 和 Page 6 unavailable 验收；真实 `.dshcard` 初始化仍因宿主缺少跨插件 GameMode 调用/读回接口而阻塞。
+保留 4A–4E 技术预览与隔离宿主成果；5A 的旧入口假设已被 5X 设计修订。5B 已批准，5C 基础入口已完成，5D 已完成 Page 1–4。6A 已实现本地 `openingExtraction`；6B 已接入 Page 2–4；6C 已接通并实测宿主 AI 残差候选、预算、缓存、真实 cache miss 取消和人工审核；6D 已实现并实测 Page 5 服务端审核、冻结与 stale；6E 已实现显式适配器、读回校验、持久化 Receipt 和无适配器失败关闭。`rc.27` 已在隔离 DSH 完成 Gemma 真实候选、AI provenance、冻结 revision `2`、cache miss 取消和 Page 6 unavailable 验收；真实 `.dshcard` 初始化仍因宿主缺少跨插件 GameMode 调用/读回接口而阻塞。
 
 ## 已完成
 
@@ -157,6 +157,7 @@
 - 接受 `1` 个候选后只更新编辑器，没有自动保存；同一输入摘要再次请求时直接复用缓存，没有重复调用模型。
 - Page 5 重新冻结 revision `2`，Digest 为 `sha256:a6ae8822b5cdd19055dbe9c0b2c78ef9c1cf6a1ebf38ef700f5e169d0327166b`，采用 AI 候选 `1` 个。
 - Page 6 保留冻结 revision `2`、注册适配器 `0` 个，并继续显示“当前无法交接”；没有生成 Receipt。
+- 在全新临时局完成 6C 真实 cache miss 取消：请求运行 `11,943 ms`，玩家取消后宿主约 `46 ms` 标记 `MODEL_STREAM_ABORTED`；等待 `190` 秒后候选集仍为 `null`、草稿 revision 仍为 `1`，插件数据文件哈希和 mtime 未变化。
 - 完整 `npm run check` 通过：584 项 Node 核心测试、51 项 fixture 测试和 222 项 Python 契约测试。
 
 ## 当前限制
@@ -178,12 +179,12 @@
 - Page 1–4 已完成极光玻璃视觉、返回、未保存保护和窄屏技术验收；产品所有者对最终视觉、复杂世界书卡和实际游玩体验的反馈仍待补充。
 - Page 5 审核冻结已完成；目标 `.dshcard` 初始化、真实读回和通用游玩前端仍未完成。
 - 当前公开宿主 API 不能跨插件枚举/调用/读回任意 GameMode；现有真实程序式卡也不接受起始包注入，因此 Page 6 真实闭环阻塞。
-- 6C 的真实模型成功返回、缓存复用、候选接受、6D 的冻结/刷新和 6E 的 unavailable 已点验；强制缓存未命中的长响应取消时延和迟到结果仍需补验。
+- 6C 的真实模型成功返回、缓存复用、cache miss 取消、候选接受、6D 的冻结/刷新和 6E 的 unavailable 已点验；复杂真实卡上的候选密度、返回结构稳定性和人工确认体验仍待验收。
 - 5C 三选一的浏览器视觉、交互和重启恢复已基础验收；场景开局的完整页面体验与本地模型实玩仍待 5D 后续阶段。
 
 ## 下一阶段
 
-1. 在强制缓存未命中的场景补验 6C 的长响应取消和迟到结果。
+1. 在复杂真实卡上验收 6C AI 候选密度、人工确认体验和返回结构稳定性。
 2. 等待宿主公开跨插件 GameMode 调用/读回 API，或让目标 `.dshcard` 显式注册 6E 适配器。
 3. 在真实程序式卡完成“冻结 → 初始化 → 读回 → Receipt”后，才把 6E 标记为端到端完成。
 4. 在真实宿主和产品所有者体验验收通过前保持 `technical-preview`，不提前处理 production Profile、Catalog、License 和正式发布。
