@@ -295,6 +295,8 @@ test("a selected cover or interview never becomes stage evidence", async () => {
 
   assert.equal(analysis.selectedOpening.usableForFacts, false);
   assert.equal(field(extraction, "cast.present").status, "missing");
+  assert.equal(field(extraction, "scene.location").status, "missing");
+  assert.equal(field(extraction, "scene.time").status, "missing");
   assert.equal(
     field(extraction, "scene.situation").valueCandidates.some(candidate =>
       String(candidate.value).includes("请选择")),
@@ -397,6 +399,65 @@ test("relationships use explicit player-facing roles instead of character biogra
   assert.equal(
     JSON.stringify(relationships.valueCandidates).includes("母亲早逝"),
     false,
+  );
+});
+
+test("character profile titles, identity questions, and metadata do not become facts", async () => {
+  const harness = createHarness({
+    card: rawCard({
+      description: "你是不是很喜欢看我的脚呀？",
+      scenario: "",
+      first_mes: "# Day 1\n夜\nTurn 1/3\n\n"
+        + "放学铃响过四十分钟，高三306教室里终于静了下来。"
+        + "你坐在靠窗的位置，Alice把书包放在桌边。",
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [
+      {
+        title: "【Alice】角色档案",
+        keys: ["Alice"],
+        content: "Alice是隔壁班的同学，与你是普通朋友。",
+      },
+    ],
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const extraction = analysis.extraction;
+
+  assert.equal(field(extraction, "protagonist.identity").status, "missing");
+  assert.deepEqual(candidateValues(field(extraction, "cast.present")), [["Alice"]]);
+  assert.equal(
+    candidateValues(field(extraction, "scene.situation"))
+      .some(value => String(value).startsWith("#") || String(value).includes("Turn 1/3")),
+    false,
+  );
+  assert.equal(
+    candidateValues(field(extraction, "scene.location"))
+      .some(value => String(value).includes("306教室")),
+    true,
+  );
+});
+
+test("encrypted opening placeholders never become scene situations", async () => {
+  const encrypted = String.fromCharCode(123, 123)
+    + "//"
+    + "a8c95eb715e292be:"
+    + "x".repeat(120);
+  const harness = createHarness({
+    card: rawCard({
+      scenario: encrypted,
+      first_mes: "[真实世界模拟器-开局器]",
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [],
+    worldbooks: false,
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+
+  assert.equal(
+    field(analysis.extraction, "scene.situation").status,
+    "missing",
   );
 });
 

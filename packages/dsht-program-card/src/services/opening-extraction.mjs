@@ -136,6 +136,13 @@ const SORTED_RELATION_TERMS = [...RELATION_TERMS]
     right.length - left.length
     || left.localeCompare(right));
 
+const NON_NARRATIVE_OPENING_KINDS = new Set([
+  "cover",
+  "interview",
+  "workshop",
+  "empty",
+]);
+
 function extractionError(code, message, cause) {
   const error = new Error(message || code, cause === undefined ? undefined : { cause });
   error.code = code;
@@ -187,13 +194,13 @@ function uniqueTextList(values, limit, itemLimit) {
 
 export function normalizeOpeningExtractionText(value, limit = 600) {
   if (typeof value !== "string") return "";
-  return value
+  const normalized = value
     .normalize("NFC")
     .replace(/\r\n?/g, "\n")
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
-    .trim()
-    .slice(0, limit);
+    .trim();
+  return normalized.slice(0, limit).trimEnd();
 }
 
 export function normalizeOpeningExtractionSlotValue(slotId, value) {
@@ -644,8 +651,11 @@ function protagonistNameCandidates(entries, selected) {
 
 function identityCandidates(card, entries, selected) {
   const candidates = [];
+  if (selected.opening && NON_NARRATIVE_OPENING_KINDS.has(selected.kind)) {
+    return candidates;
+  }
   const patterns = [
-    /(?:你是|你是一位|你是一名|你将扮演(?:一位|一名)?|玩家(?:是|扮演)(?:一位|一名)?|你的身份(?:是|为)?)\s*([^\n，,。！？!?；;]{2,100})/giu,
+    /(?:(?<![与和跟同])你是|你是一位|你是一名|你将扮演(?:一位|一名)?|玩家(?:是|扮演)(?:一位|一名)?|你的身份(?:是|为)?)\s*([^\n，,。！？!?；;]{2,100})/giu,
     /(?:^|[\n。.!?])\s*you are (?:a |an |the )?([^\n,.!?;]{2,100})/giu,
   ];
   for (const source of cardFields(card)) {
@@ -658,7 +668,7 @@ function identityCandidates(card, entries, selected) {
       source.field === "personality" ? 0.72 : 0.84,
       cardEvidence(source.field, source.label, source.value),
       patterns,
-    ));
+    ).filter(candidate => isPlausibleIdentityValue(candidate.value)));
   }
   for (const entry of entries) {
     if (!["character", "culture"].includes(entry.entryType)) continue;
@@ -670,7 +680,7 @@ function identityCandidates(card, entries, selected) {
       0.7,
       entryEvidence(entry),
       patterns,
-    ));
+    ).filter(candidate => isPlausibleIdentityValue(candidate.value)));
   }
   if (selected.text) {
     candidates.push(...candidateMatches(
@@ -681,20 +691,61 @@ function identityCandidates(card, entries, selected) {
       0.78,
       openingEvidence(selected.opening),
       patterns,
-    ));
+    ).filter(candidate => isPlausibleIdentityValue(candidate.value)));
   }
   return candidates;
 }
 
+function isPlausibleIdentityValue(value) {
+  const identity = normalizeOpeningExtractionText(value, 120);
+  if (!identity || identity.length < 2 || identity.length > 60) return false;
+  if (/^(?:普通|好|旧|男|女|\u4f34\u4fa3)?(?:朋友|同学|恋人|未婚妻|未婚夫|妻子|丈夫|母亲|父亲|姐姐|妹妹|哥哥|弟弟)$/u.test(identity)) {
+    return false;
+  }
+  if (/[“”"「」『』]/u.test(identity)) return false;
+  if (/^(?:不|没|否|谁|哪|什么|怎么|为什么|多少|几|是不是)/u.test(identity)) {
+    return false;
+  }
+  if (/(?:我的|你的|我们的|你们|他们|她们|是不是)/u.test(identity)) {
+    return false;
+  }
+  if (/(?:吗|呢|么|呀|吧|？|\?)$/u.test(identity)) return false;
+  return true;
+}
+
+function isNarrativeMetadata(value) {
+  const line = normalizeOpeningExtractionText(value, 240);
+  if (!line) return true;
+  if (/^#{1,6}\s/u.test(line)) return true;
+  if (/^(?:day|turn|chapter|scene)\s*[0-9:：/_-]*/iu.test(line)) return true;
+  if (/^(?:日|夜|昼|晨|清晨|上午|中午|下午|傍晚|黄昏|晚上|深夜)$/u.test(line)) {
+    return true;
+  }
+  if (/^(?:第?[0-9一二三四五六七八九十百零]+(?:日|天|夜|幕|章|回合)?)(?:\s*[|｜/].*)?$/u.test(line)) {
+    return true;
+  }
+  if (/turn\s*[0-9]+\s*[/／]\s*[0-9]+/iu.test(line)) return true;
+  if (/^[\[【][^\]】]{1,40}(?:开局器|开场器|场景描述|正文|档案)[\]】]$/u.test(line)) {
+    return true;
+  }
+  if (/^[|｜\s]+$/u.test(line)) return true;
+  return false;
+}
+
 function situationFromSelectedOpening(opening, textValue) {
   const cleaned = stripPresentationMarkup(textValue)
-    .replace(/\{\{\s*(?:user|player)\s*\}\}|\{\s*(?:user|player)\s*\}/giu, "你");
+    .replace(/\{\{\s*(?:user|player)\s*\}\}|\{\s*(?:user|player)\s*\}/giu, "你")
+    .replace(/^\s*(?:【[^】]{1,24}】|\[[^\]]{1,24}\])\s*/u, "");
   if (!cleaned || /(?:HTML\s*展示内容|不包含可直接作为叙事的开场文本)/iu.test(cleaned)) {
     return "";
   }
   const paragraphs = cleaned
     .split(/\n{2,}/u)
-    .map(value => value.trim())
+    .map(value => value
+      .split(/\n+/u)
+      .map(line => line.trim())
+      .filter(line => line && !isNarrativeMetadata(line))
+      .join(" "))
     .filter(Boolean);
   const sentences = paragraphs
     .flatMap(value => value.split(/(?<=[。！？!?；;])/u))
@@ -719,6 +770,7 @@ function situationFromSelectedOpening(opening, textValue) {
 function isNarrativeSituation(value) {
   const situation = normalizeOpeningExtractionText(value, MAX_SITUATION);
   if (!situation) return false;
+  if (/^\s*\{\{\/\/[\s\S]{16,}/u.test(situation)) return false;
   if (/^#{1,6}\s/mu.test(situation)) return false;
   if (/(?:HTML\s*展示内容|不包含可直接作为叙事的开场文本|请确认|请提供|推荐使用|帮我设计|请选择|后台日志|正则|版本|主角：|欢迎来到)/iu.test(situation)) {
     return false;
@@ -727,6 +779,7 @@ function isNarrativeSituation(value) {
 }
 
 function situationCandidates(card, selected) {
+  if (selected.opening && NON_NARRATIVE_OPENING_KINDS.has(selected.kind)) return [];
   if (selected.text) {
     const situation = situationFromSelectedOpening(
       selected.opening,
@@ -744,7 +797,7 @@ function situationCandidates(card, selected) {
       : [];
   }
   const scenario = cardScalar(card, "scenario");
-  if (!scenario) return [];
+  if (!scenario || !isNarrativeSituation(scenario)) return [];
   return [createCandidate(
     "scene.situation",
     scenario,
@@ -769,6 +822,44 @@ function isPlausibleLocation(value) {
     return false;
   }
   if (/(?:怀里|怀抱|脸蛋|小脸|脸肉|肉里|温水里|水里|梦里|心里|嘴里|手里|眼里|身上|腿上|脚上|房门的时候|的时候|之后|之前|瞬间|突然|已经|正在|不由|忍不住|还没|似乎|仿佛)/iu.test(location)) {
+    return false;
+  }
+  if (/(?:临走|按门铃|拍篮球|闷响|落到|阳光|暮光|灯光|声音|视线|方向|屏幕|图片|文字|进度|回合|奖励)/iu.test(location)) {
+    return false;
+  }
+  if (/(?:锁好|下楼|上楼|开门|关门|空教室)/u.test(location)) return false;
+  if (/[|｜]/u.test(location)) return false;
+  if (/(?:乳房|胸口|大腿|睡裤|衣服|空隙|边缘|心跳|雨声|听见|看不见|风景|外地出差|车门|车内)/u.test(location)) {
+    return false;
+  }
+  if (/(?:脑海里|回想|天空|海面|木屋|从侧厅|拿回|拿进|取回|穿着|女人)/u.test(location)) {
+    return false;
+  }
+  if (/^(?:窗边|分局|家|工地)$/u.test(location)) return false;
+  if (/^[\p{Script=Han}]{2,3}$/u.test(location)
+    && !/(?:楼|院|店|馆|厅|家|城|市|街|巷|校|室|场|站|厂|局|港|房|屋)/u.test(location)) {
+    return false;
+  }
+  if (/^窗边/u.test(location)
+    && !/(?:楼|室|院|校|舍|堂|店|馆|厅)/u.test(location)) {
+    return false;
+  }
+  if (/^(?:在|平时|此时|当时|此刻)/u.test(location)
+    || /(?:空荡荡|空无一人|安静|寂静|昏暗|明亮|崭新|破旧|夕阳|金色|温暖|冷清)/u.test(location)) {
+    return false;
+  }
+  if (/^(?:要|准备|换|从|被|让|把|将)/u.test(location)
+    || /(?:换鞋|走进|驶进|吹进|坐在|躺在|站在|跑到|来到|回到|挤进)/u.test(location)) {
+    return false;
+  }
+  if (/(?:现在|此刻|这时|此时|课间|夜间|日间|期间|时间|瞬间)/u.test(location)) {
+    return false;
+  }
+  if (/^(?:与|和|跟|同)/u.test(location) || /(?:同住|一起住|幼年住)/u.test(location)) {
+    return false;
+  }
+  if (location.length > 28
+    && /(?:的|在|到|向|从|把|被|将|让)/u.test(location)) {
     return false;
   }
   if (/(?:[脸胸怀梦嘴手眼身腿脚腹胸腰背肩颈头唇舌牙]里|[脸胸怀梦嘴手眼身腿脚腹胸腰背肩颈头唇舌牙]中|[脸胸怀梦嘴手眼身腿脚腹胸腰背肩颈头唇舌牙]上)$/u.test(location)) {
@@ -836,7 +927,7 @@ function trimLocationLead(value) {
   for (let index = 0; index < 4; index += 1) {
     const next = current
       .replace(
-        /^(?:(?:你|他|她|我们|玩家|正在|刚刚|已经|来到|走进|身处|抵达|住在|前往|回到|在|于|把|将|这|那)+|(?:you|he|she|we|they|at|in|on|to|from|the|a|an)\s+)/iu,
+        /^(?:(?:故事始于|故事发生(?:在)?|背景设定(?:在)?|设定在|你|他|她|我们|玩家|正在|刚刚|已经|来到|走进|进入|身处|抵达|住在|前往|回到|返回|站在|在|于|把|将|这|那)+|(?:you|he|she|we|they|at|in|on|to|from|the|a|an)\s+)/iu,
         "",
       )
       .trim();
@@ -849,7 +940,8 @@ function trimLocationLead(value) {
 function locationCaptures(textValue) {
   const values = [];
   const explicitPatterns = [
-    /(?:地点|场景|位置|位于|坐落于|来到|走进|推开|进了?|身处|抵达|住在|前往|回到)\s*[：:]?\s*([^\n，。；！？!?;]{2,40})/giu,
+    /(?:地点|场景|位置)\s*[:：]\s*([^\n，。；！？!?;]{2,40})/gmu,
+    /(?:位于|坐落于|来到|走进|进入|进了|进到|推开|身处|抵达|住在|前往|回到|返回|站在)\s*[：:]?\s*([^\n，。；！？!?;]{2,40})/giu,
     /(?:location|setting|place)\s*[:：]\s*([^\n,.;!?]{2,60})/gi,
   ];
   for (const pattern of explicitPatterns) {
@@ -857,26 +949,45 @@ function locationCaptures(textValue) {
       values.push(match[1]);
     }
   }
-  if (values.length === 0) {
-    const nounPattern = /([\p{Script=Han}A-Za-z0-9·'\-\s]{1,40}(?:旅店|旅馆|酒店|客栈|公寓|宅邸|庄园|学校|学院|大学|医院|公司|咖啡馆|酒吧|餐厅|小镇|城市|村庄|岛屿|港口|车站|机场|宫殿|城堡|森林|沙漠|洞穴|楼|阁|院|府|宅|馆|店|厅|堂|房|间|屋|室|码头|街|巷|坊|inn|hotel|hostel|apartment|manor|school|college|university|hospital|company|cafe|bar|restaurant|town|city|village|island|port|station|airport|palace|castle|forest|desert|cave))/giu;
-    for (const match of textValue.matchAll(nounPattern)) {
-      values.push(match[1]);
-    }
+  const nounPattern = /([\p{Script=Han}0-9A-Za-z_·'\-\s]{1,40}(?:旅店|旅馆|酒店|客栈|公寓|宅邸|庄园|学校|学院|大学|医院|公司|咖啡馆|酒吧|餐厅|小镇|城市|村庄|岛屿|港口|车站|机场|宫殿|城堡|森林|沙漠|洞穴|楼|阁|院|府|宅|馆|店|厅|堂|房间|房|屋|室|码头|街|巷|坊|教室|办公室|办公楼|教学楼|走廊|宿舍|食堂|操场|图书馆|实验室|公安分局|分局|派出所|警局|inn|hotel|hostel|apartment|manor|school|college|university|hospital|company|cafe|bar|restaurant|town|city|village|island|port|station|airport|palace|castle|forest|desert|cave))/giu;
+  for (const match of textValue.matchAll(nounPattern)) {
+    values.push(match[1]);
   }
-  return uniqueTextList(
+  const unique = uniqueTextList(
     values.map(trimLocationLead).filter(isPlausibleLocation),
-    MAX_CANDIDATES_PER_SLOT,
+    MAX_CANDIDATES_PER_SLOT * 2,
     120,
   );
+  const generic = new Set([
+    "家",
+    "城市",
+    "工地",
+    "分局",
+    "走廊",
+    "卧室",
+    "客厅",
+    "房间",
+    "办公室",
+    "办公楼",
+  ]);
+  const specific = unique.filter(value => !generic.has(value));
+  return (specific.length ? specific : unique).slice(0, MAX_CANDIDATES_PER_SLOT);
 }
 
 function locationCandidates(card, entries, selected) {
   const candidates = [];
+  if (selected.opening && NON_NARRATIVE_OPENING_KINDS.has(selected.kind)) {
+    return candidates;
+  }
   if (selected.text) {
     for (const entry of referencedEntries(entries, selected.text, "location")) {
       const lower = selected.text.toLocaleLowerCase("zh-Hans-CN");
-      const value = locationNamesForEntry(entry).find(name =>
-        lower.includes(name.toLocaleLowerCase("zh-Hans-CN")))
+      const value = locationNamesForEntry(entry)
+        .filter(name => lower.includes(name.toLocaleLowerCase("zh-Hans-CN")))
+        .sort((left, right) =>
+          right.length - left.length
+          || lower.indexOf(left.toLocaleLowerCase("zh-Hans-CN"))
+            - lower.indexOf(right.toLocaleLowerCase("zh-Hans-CN")))[0]
         || entryLocationName(entry);
       if (!value) continue;
       candidates.push(createCandidate(
@@ -933,6 +1044,9 @@ function locationCandidates(card, entries, selected) {
 
 function timeCandidates(card, selected) {
   const candidates = [];
+  if (selected.opening && NON_NARRATIVE_OPENING_KINDS.has(selected.kind)) {
+    return candidates;
+  }
   if (selected.text) {
     for (const match of selected.text.matchAll(TIME_PATTERN)) {
       candidates.push(createCandidate(
@@ -968,13 +1082,18 @@ function timeCandidates(card, selected) {
 }
 
 function characterName(entry) {
-  const stripped = normalizeOpeningExtractionText(
+  let stripped = normalizeOpeningExtractionText(
     entry.title.replace(
       /^(?:人物资料|角色资料|登场人物|人物|角色|npc|character)\s*[·:：\-—]\s*/iu,
       "",
     ),
     120,
   );
+  const bracketed = stripped.match(/^[【\[]([^】\]]{1,40})[】\]]/u);
+  if (bracketed) stripped = bracketed[1].trim();
+  stripped = stripped
+    .replace(/[_\s-]*(?:角色档案|人物档案|角色资料|人物资料|档案)$/u, "")
+    .trim();
   if (stripped
     && !/^(?:人物|角色|登场人物|npc|character)$/iu.test(stripped)
     && isPlausibleCharacterName(stripped)) {
@@ -992,6 +1111,9 @@ function characterName(entry) {
 }
 
 function castCandidates(entries, selected, protagonistNames) {
+  if (selected.opening && NON_NARRATIVE_OPENING_KINDS.has(selected.kind)) {
+    return [];
+  }
   if (!selected.text) return [];
   const names = [];
   const evidenceRefs = [];

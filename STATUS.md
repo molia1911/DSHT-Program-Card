@@ -2,7 +2,7 @@
 
 ## 当前里程碑
 
-保留 4A–4E 技术预览与隔离宿主成果；5A 的旧入口假设已被 5X 设计修订。5B 已批准，5C 基础入口已完成，5D 已完成 Page 1–4。6A 已实现本地 `openingExtraction`；6B 已接入 Page 2–4；6C 已接通并实测宿主 AI 残差候选、预算、缓存、真实 cache miss 取消和人工审核；6D 已实现并实测 Page 5 服务端审核、冻结与 stale；6E 已实现显式适配器、读回校验、持久化 Receipt 和无适配器失败关闭。7A 已冻结 Starting Package v2 契约；7B 已实现按局 Repository、v1 只读映射和 core-only RPC；7C 已实现 Target Capability v1、按卡变量 Schema 和沙盘模块校验；7D 已实现沙盘 Page 3 v2、自动只读目标绑定、动态模块和失败关闭；7E 已实现沙盘 v2 审核、冻结、target 交接和字段级读回；7F 已实现解除关联确认、原生返回提醒、归档语义和宿主删除事件清理。8A–8F 已实现 Opening Preset v1、最多 256 个开场的本地索引、Stage 2 预检、Stage 3 选中开场绑定、Stage 4 开场白投影和 Repository v3。`rc.38` 已在隔离 DSH `3382` 用 54 开场真实卡完成 Stage 2–6 验收：正式叙事自动绑定，天赐、凤来楼和前两短句情境正确解析；人物背景不再冒充初始关系；Stage 4 沿用卡内开场，Stage 5 冻结 revision 1，Stage 6 无适配器时明确 unavailable 且不伪造 Receipt。页面刷新后通用开局入口保留，390px 无页面级横向溢出。真实 `.dshcard` 初始化仍因宿主缺少跨插件 GameMode 调用/读回接口而阻塞。
+保留 4A–4E 技术预览与隔离宿主成果；5A 的旧入口假设已被 5X 设计修订。5B 已批准，5C 基础入口已完成，5D 已完成 Page 1–4。6A 已实现本地 `openingExtraction`；6B 已接入 Page 2–4；6C 已接通并实测宿主 AI 残差候选、预算、缓存、真实 cache miss 取消和人工审核；6D 已实现并实测 Page 5 服务端审核、冻结与 stale；6E 已实现显式适配器、读回校验、持久化 Receipt 和无适配器失败关闭。7A 已冻结 Starting Package v2 契约；7B 已实现按局 Repository、v1 只读映射和 core-only RPC；7C 已实现 Target Capability v1、按卡变量 Schema 和沙盘模块校验；7D 已实现沙盘 Page 3 v2、自动只读目标绑定、动态模块和失败关闭；7E 已实现沙盘 v2 审核、冻结、target 交接和字段级读回；7F 已实现解除关联确认、原生返回提醒、归档语义和宿主删除事件清理。8A–8F 已实现 Opening Preset v1、最多 256 个开场的本地索引、Stage 2 预检、Stage 3 选中开场绑定、Stage 4 开场白投影和 Repository v3。`rc.41` 已用 13 张真实卡和 54 开场复杂卡完成 8G 隔离验收：问询/工坊、MVU、加密开场器、多开场和超长世界书均无崩溃；人物档案标题、问句身份、伪地点和加密占位被清洗；同卡不同开局保存后互不串值；54 开场卡完成 Stage 4–6 冻结与无适配器失败关闭。真实 `.dshcard` 初始化仍因宿主缺少跨插件 GameMode 调用/读回接口而阻塞。
 
 ## 已完成
 
@@ -11,14 +11,16 @@
 - 8B 支持 `<initvar>`、`<stat_data>` 和 `<opening_state>` 的有界扁平状态种子；非法 JSON 保留 `review` 和原文 Digest，不丢弃开场。
 - 8B 将开场与受限世界书条目联动，命中禁用条目时生成 C 级影响和 warning；不自动切换世界书。
 - 真实卡只读验证：`猎笼计划` 识别问询，`岁岁年年` 的 6 个备选均解析 `initvar`，`鹿知予` 的 3 个阶段开场均携带 `initvar`，`脂粉丛中养玉郎` 的 54 个开场全部索引且未截断。
-- 完整 `npm run check` 通过：13 个生产 Schema、70 个生产源文件、3 个入口文件、648 项 Node 核心测试、51 项 fixture 测试和 229 项 Python 契约测试。
+- 完整 `npm run check` 通过：13 个生产 Schema、70 个生产源文件、3 个入口文件、650 项 Node 核心测试、51 项 fixture 测试和 229 项 Python 契约测试。
 - 8C 修复开场标签/预览上限不一致造成的复杂卡阻断，并新增回归测试：证据标签支持契约上限 `160`，候选预览支持 `320`。
 - 8C 将整段 fenced HTML `first_mes` 识别为“封面 / 展示”，不再把 CSS/HTML 正文展示为正式叙事；预览使用安全说明文本。
-- `rc.38` 在隔离 DSH `3382` 完成 54 开场真实卡验证：Stage 2 首分析自动绑定正式叙事开场，默认详情显示“凤来楼 / 正午”；选择第 6 个开场后 Stage 3 显示天赐、凤来楼、晚上和前两短句情境。
+- `rc.41` 在隔离 DSH `3382` 完成 13 张真实卡抽检：`猎笼计划` 问询 fail closed，`真实世界模拟器` 加密工坊不生成情境，`鹿知予` 教室地点与情境可用，`妓院窑姐儿` 54 开场和同卡双局均正常。
+- 修复 120 字证据截断的尾空格校验问题，`未婚妻的旅行` 两份资产不再报 `Evidence excerpt`；人物 `【名称】角色档案` 标题清洗为名称，问句不再成为身份。
+- 54 开场卡第 6 开场 Stage 3 显示天赐、凤来楼、3/3 必填；保存草稿 revision 1 后刷新仍保留。同卡默认开场局与第 6 开场局的情境、地点、人物和关系数量不同，未串值。
 - 初始关系改为只接受带玩家指向的明确亲属或角色关系；真实卡输出“亲生母亲、姐姐、贴身丫鬟、姐姐”，不再把人物背景传记当成关系。
 - Stage 4 沿用卡内原开场，Stage 5 技术检查通过并冻结 revision 1，Stage 6 在 0 个适配器时明确 unavailable；刷新后继续入口保留。
 - 54 开场真实卡在 390px 下 `innerWidth`、`scrollWidth` 和 `clientWidth` 均为 `390`，未出现页面级横向溢出。
-- 生成并安装 `dsht-program-card@0.1.0-rc.38`：Package Digest `sha256:2e9ee20491665274025643e1e4ae57401ecf306cb0d78118422a9b8b1c45a91a`，ZIP SHA-256 `8cffe1dec7e2d194e0a575bf21d33d6ea279b5997b5d7536e77e27c2f18cee4d`，重启后 `.tavern-status.json` 为 `ok: true`。
+- 生成并安装 `dsht-program-card@0.1.0-rc.41`：Package Digest `sha256:d21a5060141b246113c9e4992566a968c52b5a9f1b4f3e040bb221c71cf320cb`，ZIP SHA-256 `5d78d6c739083cb293a156079051185b0a3d7d2ba2004114d1d9995ff769ee4e`，重启后 `.tavern-status.json` 为 `ok: true`。
 - 创建独立公开仓库 `molia1911/DSHT-Program-Card`。
 - 部署 `codex-rules@v1.0.0` 不可变快照。
 - 建立项目级 `AGENTS.md`，替换通用模板占位符。

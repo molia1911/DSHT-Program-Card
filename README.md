@@ -4,8 +4,8 @@ DSHT 程序式人物卡的独立后续仓库，用于重新建立产品边界、
 
 ## 当前状态
 
-> **阶段：8A–8F 已实现；8G 已在 54 开场真实卡完成隔离宿主技术验收；最新候选为 `dsht-program-card@0.1.0-rc.38`，真实 `.dshcard` 引擎闭环仍阻塞；判定为 `technical-preview`。**
-> Page 1–6 连续工作台、本地解析、宿主 AI 残差候选、Page 5 审核冻结和 Page 6 显式适配器交接已接通。7D 新增沙盘 Page 3，7E 继续接通沙盘开场白、v2 模块冻结、target 交接和字段级读回，7F 增加解除关联确认、原生返回提醒和宿主删除事件清理。8A–8F 新增 Opening Preset v1、最多 256 个开场的本地索引、Stage 2 预检、Stage 3 选中开场绑定、Stage 4 开场白投影和 Repository v3 引用。`rc.38` 在 54 开场真实卡上完成 Stage 2–6 实机验收：正式叙事开场自动绑定，天赐、凤来楼和前两短句情境正确解析；人物传记不再冒充初始关系；Stage 4 沿用卡内开场，Stage 5 可冻结 revision 1，Stage 6 在无适配器时明确失败关闭且不生成 Receipt。Node 核心测试 648 项、fixture 测试 51 项、Python 契约测试 229 项全部通过；生产边界为 70 个源文件和 3 个入口文件；390px 下无页面级横向溢出。其他真实样本、最终视觉与交互体验仍待产品所有者确认。真实 Target Capability 与适配器尚未注册。
+> **阶段：8A–8F 已实现；8G 已用 13 张真实卡和 54 开场复杂卡完成隔离宿主技术验收；最新候选为 `dsht-program-card@0.1.0-rc.41`，真实 `.dshcard` 引擎闭环仍阻塞；判定为 `technical-preview`。**
+> Page 1–6 连续工作台、本地解析、宿主 AI 残差候选、Page 5 审核冻结和 Page 6 显式适配器交接已接通。7D 新增沙盘 Page 3，7E 继续接通沙盘开场白、v2 模块冻结、target 交接和字段级读回，7F 增加解除关联确认、原生返回提醒和宿主删除事件清理。8A–8F 新增 Opening Preset v1、最多 256 个开场的本地索引、Stage 2 预检、Stage 3 选中开场绑定、Stage 4 开场白投影和 Repository v3 引用。8G 验证了问询/工坊、MVU、加密开场器、多开场、超长世界书和同卡双局：无意义问询不会生成舞台事实，加密占位不会成为情境，人物档案标题与问句身份被清洗，学校/办公楼地点可识别，同卡不同开局保存后互不串值。Node 核心测试 650 项、fixture 测试 51 项、Python 契约测试 229 项全部通过；生产边界为 70 个源文件和 3 个入口文件；390px 下无页面级横向溢出。最终视觉和部分真实卡字段仍需人工补全确认。真实 Target Capability 与适配器尚未注册。
 
 旧仓库 `molia1911/DSHT-Program-Card-Issue` 已转为私密，保持为历史来源，不再作为新开发的默认入口。审查与迁移基线为 `38e03270559ef3bbd0111d37c4c8f81491044b27`。
 
@@ -45,6 +45,7 @@ docs/
   roadmap-6x.md   本地解析、AI 残差、审核冻结与引擎交接
   roadmap-7x.md   Page 3 Starting Package v2、目标模块和生命周期
   roadmap-8x.md   作者开场预设、状态种子和单局装配
+  roadmap-9x.md   生产化讨论稿
 schemas/          JSON Schema 等机器可验证协议
 packages/         生产插件及可交付代码
 fixtures/         test-only Profile、测试卡和假宿主
@@ -52,7 +53,7 @@ tests/            跨包测试与仓库级验证
 scripts/          仓库级校验脚本
 ```
 
-当前已包含 4A–4E 技术预览基线、5B–5D Page 1–4 连续开局、6A–6E 本地解析与交接实现、7A Starting Package v2 契约、7B 按局 Repository 与 v1 映射、7C 目标卡能力注册与沙盘模块校验、7D 沙盘 Page 3 v2、7E 沙盘审核冻结与字段级交接、7F 解除关联与删除生命周期、7G `rc.28` 隔离验收、8A–8F Opening Preset v1、完整本地开场索引、Stage 2 预检、Stage 3 选中开场绑定、Stage 4 开场白投影和 Repository v3，以及 8G `rc.38` 54 开场卡技术验收；同时保留十三个生产 Schema、229 项 Python 契约测试、`ordinary-life` 与脱敏后的 `journey-minimal` test-only 资产，以及 `packages/dsht-program-card/` 下的生产候选入口。
+当前已包含 4A–4E 技术预览基线、5B–5D Page 1–4 连续开局、6A–6E 本地解析与交接实现、7A Starting Package v2 契约、7B 按局 Repository 与 v1 映射、7C 目标卡能力注册与沙盘模块校验、7D 沙盘 Page 3 v2、7E 沙盘审核冻结与字段级交接、7F 解除关联与删除生命周期、7G `rc.28` 隔离验收、8A–8F Opening Preset v1、完整本地开场索引、Stage 2 预检、Stage 3 选中开场绑定、Stage 4 开场白投影和 Repository v3，以及 8G `rc.40` 13 张真实卡与 54 开场卡技术验收；同时保留十三个生产 Schema、229 项 Python 契约测试、`ordinary-life` 与脱敏后的 `journey-minimal` test-only 资产，以及 `packages/dsht-program-card/` 下的生产候选入口。
 
 ## 验证
 
@@ -70,7 +71,7 @@ npm run check
 - 两个 fixture 的逐文件来源与摘要模式是否合法；
 - 项目文本中是否出现常见密钥模式；
 - 根规则是否保留关键边界；
-- 229 项 Python 契约测试、648 项 Node 核心测试和 51 项 fixture 测试是否全部通过。
+- 229 项 Python 契约测试、650 项 Node 核心测试和 51 项 fixture 测试是否全部通过。
 
 仅运行 Node 侧的仓库校验可执行 `npm test`；Python 测试单独执行 `npm run test:python`。
 
@@ -94,7 +95,7 @@ npm run build:candidate -- \
   --version=0.1.0-rc.22
 ```
 
-`0.1.0-rc.38` 已由宿主 ZIP 安装器装入隔离 DSH `3382`，ZIP SHA-256 为 `8cffe1dec7e2d194e0a575bf21d33d6ea279b5997b5d7536e77e27c2f18cee4d`，Package Digest 为 `sha256:2e9ee20491665274025643e1e4ae57401ecf306cb0d78118422a9b8b1c45a91a`，重启后 `.tavern-status.json` 为 `ok: true`。Page 2–6、Stage 4 沿用卡内开场、Stage 5 冻结 revision 1、Stage 6 unavailable、刷新入口保留和 390px 已实测。该卡包含 54 个开场和超长 HTML 首开场；首开场正确归类为“封面 / 展示”，选中第 6 个正式叙事开场后 Stage 3 推导出天赐、凤来楼和前两短句情境。相关证据见 8C、8D–8G 验收文档。
+`0.1.0-rc.41` 已由宿主 ZIP 安装器装入隔离 DSH `3382`，ZIP SHA-256 为 `5d78d6c739083cb293a156079051185b0a3d7d2ba2004114d1d9995ff769ee4e`，Package Digest 为 `sha256:d21a5060141b246113c9e4992566a968c52b5a9f1b4f3e040bb221c71cf320cb`，重启后 `.tavern-status.json` 为 `ok: true`。13 张真实卡均完成 Stage 2–3 抽检；问询/工坊、MVU、加密开场器、多开场、超长世界书和同卡双局覆盖无崩溃。54 开场卡完成 Stage 4–6：沿用卡内开场、冻结 revision 1、Page 6 无适配器 unavailable。相关证据见 8C、8D–8G 验收文档。
 
 ## 下一步
 

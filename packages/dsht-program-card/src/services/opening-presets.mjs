@@ -76,7 +76,7 @@ const SHOWCASE_PATTERN =
   /(https?:\/\/|discord\.gg|qq群|交流群|爱发电|afdian|作品介绍|版本说明|更新日志|作者的话|封面说明|下载地址)/iu;
 
 const WORKSHOP_PATTERN =
-  /(开局工坊|启程准备|创意工坊|角色创建|创建角色|生成角色|角色捏人|初始化|落印|随机开局|设定生成|开场设置|世界生成)/iu;
+  /(开局工坊|启程准备|创意工坊|角色创建|创建角色|生成角色|角色捏人|初始化|落印|随机开局|设定生成|开场设置|世界生成|开局器|开场器)/iu;
 
 const INTERVIEW_PATTERN =
   /(请选择|请提供|请确认|请输入|请填写|告诉我|回复我|帮我设计|直接扮演|偏好|排除项|推进节奏|角色档案|角色设定|玩家设定|开局问询|建档)/iu;
@@ -423,7 +423,7 @@ function trimLocationLead(value) {
     const tail = current.slice(possessive + 1).trim();
     if (tail
       && tail.length <= 24
-      && /(?:旅店|旅馆|酒店|客栈|公寓|宅邸|庄园|学校|学院|大学|医院|公司|咖啡馆|酒吧|餐厅|小镇|城市|村庄|岛屿|港口|车站|机场|宫殿|城堡|森林|沙漠|洞穴|楼|阁|院|府|宅|馆|店|厅|堂|房|间|屋|室|码头|街|巷|坊|inn|hotel|hostel|apartment|manor|school|college|university|hospital|company|cafe|bar|restaurant|town|city|village|island|port|station|airport|palace|castle|forest|desert|cave)$/iu.test(tail)) {
+      && /(?:旅店|旅馆|酒店|客栈|公寓|宅邸|庄园|学校|学院|大学|医院|公司|咖啡馆|酒吧|餐厅|小镇|城市|村庄|岛屿|港口|车站|机场|宫殿|城堡|森林|沙漠|洞穴|楼|阁|院|府|宅|馆|店|厅|堂|房间|房|屋|室|码头|街|巷|坊|教室|办公室|办公楼|教学楼|走廊|宿舍|食堂|操场|图书馆|实验室|公安分局|分局|派出所|警局|inn|hotel|hostel|apartment|manor|school|college|university|hospital|company|cafe|bar|restaurant|town|city|village|island|port|station|airport|palace|castle|forest|desert|cave)$/iu.test(tail)) {
       current = tail;
     }
   }
@@ -454,7 +454,7 @@ function locationHints(visible) {
     }
   }
   for (const match of visible.slice(0, 2000).matchAll(
-    /([\p{Script=Han}A-Za-z0-9·'\-\s]{1,40}(?:旅店|旅馆|酒店|客栈|公寓|宅邸|庄园|学校|学院|大学|医院|公司|咖啡馆|酒吧|餐厅|小镇|城市|村庄|岛屿|港口|车站|机场|宫殿|城堡|森林|沙漠|洞穴|楼|阁|院|府|宅|馆|店|厅|堂|房|间|屋|室|码头|街|巷|坊|inn|hotel|hostel|apartment|manor|school|college|university|hospital|company|cafe|bar|restaurant|town|city|village|island|port|station|airport|palace|castle|forest|desert|cave))/giu,
+    /([\p{Script=Han}0-9A-Za-z_·'\-\s]{1,40}(?:旅店|旅馆|酒店|客栈|公寓|宅邸|庄园|学校|学院|大学|医院|公司|咖啡馆|酒吧|餐厅|小镇|城市|村庄|岛屿|港口|车站|机场|宫殿|城堡|森林|沙漠|洞穴|楼|阁|院|府|宅|馆|店|厅|堂|房间|房|屋|室|码头|街|巷|坊|教室|办公室|办公楼|教学楼|走廊|宿舍|食堂|操场|图书馆|实验室|公安分局|分局|派出所|警局|inn|hotel|hostel|apartment|manor|school|college|university|hospital|company|cafe|bar|restaurant|town|city|village|island|port|station|airport|palace|castle|forest|desert|cave))/giu,
   )) {
     const value = trimLocationLead(match[1]);
     if (isPlausibleLocation(value)) values.push(value);
@@ -490,13 +490,18 @@ function relationshipStageHints(visible) {
 }
 
 function characterNameFromEntry(entry) {
-  const stripped = boundedText(
+  let stripped = boundedText(
     String(entry.title ?? "").replace(
       /^(?:人物资料|角色资料|登场人物|人物|角色|npc|character)\s*[·:：\-—]\s*/iu,
       "",
     ),
     120,
   );
+  const bracketed = stripped.match(/^[【\[]([^】\]]{1,40})[】\]]/u);
+  if (bracketed) stripped = bracketed[1].trim();
+  stripped = stripped
+    .replace(/[_\s-]*(?:角色档案|人物档案|角色资料|人物资料|档案)$/u, "")
+    .trim();
   if (stripped
     && !/^(?:人物|角色|登场人物|npc|character)$/iu.test(stripped)
     && !/(?:阶段|规则|机制|定义|引擎|推进|配置|系统)$/iu.test(stripped)) {

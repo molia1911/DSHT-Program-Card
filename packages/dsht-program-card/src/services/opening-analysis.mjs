@@ -243,7 +243,7 @@ function classifyEntryType(title, keys, content) {
   const heading = [title, ...keys].join(" ").toLowerCase();
   const body = text(content, 320).toLowerCase();
   const headingRules = [
-    ["character", /(人物资料|角色资料|登场人物|人物卡|角色卡|npc|character\s*(?:profile|sheet|card)?|(?:^|[\s·:：\-—])(?:人物|角色)(?:[\s·:：\-—]|$)|\{\{\s*(?:PERSON|CHAR|NPC)_[^}]+\}\})/i],
+    ["character", /(人物资料|角色资料|角色档案|人物档案|登场人物|人物卡|角色卡|npc|character\s*(?:profile|sheet|card)?|(?:^|[\s·:：\-—])(?:人物|角色)(?:[\s·:：\-—]|$)|\{\{\s*(?:PERSON|CHAR|NPC)_[^}]+\}\})/i],
     ["location", /(地点资料|场景资料|(?:^|[\s·:：\-—])(?:地点|场景|位置)(?:[\s·:：\-—]|$)|城市|区域|建筑|地图|location|place)/i],
     ["location", /(?:^|[/｜])(?:柳巷|街|楼|城|府|院|店|馆|厅|场|镇|村|岛|山|湖)(?:$|[/｜])/i],
     ["organization", /(组织|势力|阵营|机构|公司|家族|organization|faction)/i],
@@ -256,7 +256,7 @@ function classifyEntryType(title, keys, content) {
     if (pattern.test(heading)) return type;
   }
   const bodyRules = [
-    ["character", /(人物资料|角色资料|登场人物|npc|character\s+(?:profile|sheet|card)|(?:^|\n)\s*(?:\*\*)?姓名\s*[:：])/i],
+    ["character", /(人物资料|角色资料|角色档案|人物档案|登场人物|npc|character\s+(?:profile|sheet|card)|(?:^|\n)\s*(?:\*\*)?姓名\s*[:：])/i],
     ["location", /(地点资料|场景资料|location\s*[:：]|place\s*[:：]|所在地段|坐落于|位于|地处|地址)/i],
     ["organization", /(组织资料|势力资料|organization\s*[:：]|faction\s*[:：])/i],
     ["rule", /(规则资料|系统资料|rule\s*[:：]|system\s*[:：])/i],
