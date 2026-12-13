@@ -15,6 +15,7 @@
 - [`6c-ai-residual-candidates.md`](./6c-ai-residual-candidates.md)：6C 的宿主任务调用、Token 预算、缓存、取消和候选 provenance。
 - [`6d-opening-review-freeze.md`](./6d-opening-review-freeze.md)：6D 的服务端审核、技术/叙事分级和冻结快照。
 - [`6e-engine-handoff.md`](./6e-engine-handoff.md)：6E 的显式引擎适配器、读回校验、Receipt 和当前宿主能力阻塞。
+- [`6x-backend-review.md`](./6x-backend-review.md)：6X 开局后端的数据所有权、并发、读回、适配器和 Page 3 扩展风险审查。
 
 区分规则：
 
