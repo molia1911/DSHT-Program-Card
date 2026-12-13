@@ -2,7 +2,7 @@
 
 ## 当前里程碑
 
-保留 4A–4E 技术预览与隔离宿主成果；5A 的旧入口假设已被 5X 设计修订。5B 已批准，5C 基础入口已完成，5D 已完成 Page 1–4。6A 已实现本地 `openingExtraction`；6B 已接入 Page 2–4；6C 已接通并实测宿主 AI 残差候选、预算、缓存、真实 cache miss 取消和人工审核；6D 已实现并实测 Page 5 服务端审核、冻结与 stale；6E 已实现显式适配器、读回校验、持久化 Receipt 和无适配器失败关闭。`rc.27` 已在隔离 DSH 完成 Gemma 真实候选、AI provenance、冻结 revision `2`、cache miss 取消和 Page 6 unavailable 验收；真实 `.dshcard` 初始化仍因宿主缺少跨插件 GameMode 调用/读回接口而阻塞。
+保留 4A–4E 技术预览与隔离宿主成果；5A 的旧入口假设已被 5X 设计修订。5B 已批准，5C 基础入口已完成，5D 已完成 Page 1–4。6A 已实现本地 `openingExtraction`；6B 已接入 Page 2–4；6C 已接通并实测宿主 AI 残差候选、预算、缓存、真实 cache miss 取消和人工审核；6D 已实现并实测 Page 5 服务端审核、冻结与 stale；6E 已实现显式适配器、读回校验、持久化 Receipt 和无适配器失败关闭。7A 已冻结 Starting Package v2 契约；7B 已实现按局 Repository、v1 只读映射和 core-only RPC；7C 已实现 Target Capability v1、按卡变量 Schema 和沙盘模块校验；7D 已实现沙盘 Page 3 v2、自动只读目标绑定、动态模块和失败关闭；7E 已实现沙盘 v2 审核、冻结、target 交接和字段级读回；7F 已实现解除关联确认、原生返回提醒、归档语义和宿主删除事件清理，场景路径继续使用 v1 兼容流程。`rc.28` 已安装到隔离 DSH `3382`，并完成解除关联、提醒、重新关联、归档/恢复、彻底删除、删卡后的对局清理、390px、宿主重启和真实 Gemma 长响应取消实机验收。宿主会拒绝删除带活动子代理的会话；取消后删除和迟到写入失败关闭均已验证。真实 `.dshcard` 初始化仍因宿主缺少跨插件 GameMode 调用/读回接口而阻塞。
 
 ## 已完成
 
@@ -158,7 +158,45 @@
 - Page 5 重新冻结 revision `2`，Digest 为 `sha256:a6ae8822b5cdd19055dbe9c0b2c78ef9c1cf6a1ebf38ef700f5e169d0327166b`，采用 AI 候选 `1` 个。
 - Page 6 保留冻结 revision `2`、注册适配器 `0` 个，并继续显示“当前无法交接”；没有生成 Receipt。
 - 在全新临时局完成 6C 真实 cache miss 取消：请求运行 `11,943 ms`，玩家取消后宿主约 `46 ms` 标记 `MODEL_STREAM_ABORTED`；等待 `190` 秒后候选集仍为 `null`、草稿 revision 仍为 `1`，插件数据文件哈希和 mtime 未变化。
-- 完整 `npm run check` 通过：584 项 Node 核心测试、51 项 fixture 测试和 222 项 Python 契约测试。
+- 7A 新增 `dsht-starting-package-draft-v2` Schema、Starting Package v2 契约、目标绑定、模块、provenance 和 v1 映射验收矩阵。
+- 7B 新增 `starting-package-draft.mjs`，严格规范化 v2 core/target/modules/provenance/validation，并从当前 analysis 生成来源摘要和字段 provenance。
+- 7B 在单局 Repository 中新增 `startingPackageDraft`，复用按局队列、revision CAS、写入读回和字节上限；旧信封自动补 `null`。
+- 7B 新增 v1 `sceneDraft` 到 v2 core 的只读映射；首次保存 v2 生成独立 `draftId` 和 revision 1，不原地改写 v1。
+- 7B 新增 `readStartingPackageDraft` / `saveStartingPackageDraft`；读取返回 `v2 / sceneDraft-v1 / empty`，保存返回 `draft / unchanged`。
+- 7B 阶段 RPC 只开放共同核心；7C 已扩展为沙盘能力解析和服务端 target 绑定。
+- 7B 未修改 Page 3 前端，未生成候选包，也未在隔离 DSH 执行 v2 交互验收。
+- 7C 新增 `target-capability-registry.mjs`，按精确 `cardId` 解析变量 Schema、模块、字段和读回字段。
+- 7C 新增 `dsht-target-capability-v1` 生产 Schema；同一引擎不同卡不能串用模块，多适配器在底层 RPC 显式选择，7D 页面失败关闭。
+- 7C 新增 `readStartingPackageTargets`；沙盘 RPC 由服务端生成 target，浏览器不能提交 target。
+- 7C 场景开局提交 target/modules 失败关闭；沙盘未知模块、版本不匹配、未知字段、类型/范围错误失败关闭，必需项缺失写入 `validation.missing`。
+- 7C 未修改 Page 3 前端，未注册真实 `.dshcard` 能力，未生成候选包，也未在隔离 DSH 执行沙盘验收。
+- 7D 新增沙盘 Page 3 v2：目标由服务端自动只读绑定，不显示适配器选择；多目标或只有核心时失败关闭。
+- 7D 将共同核心拆为 `PROTAGONIST / SCENE / CAST / RELATIONSHIPS` 四个可折叠分节，并按能力描述动态显示模块和字段。
+- 7D 保存只提交 `core`、`modules` 和 `expectedRevision`，不提交 `target`；页面打开、折叠和保存不调用 AI。
+- 7D 保持场景 Page 3 的 `sceneDraft v1` 兼容路径，既有 Stage 4 回归测试继续通过。
+- 7D 未接通沙盘 Stage 4、Page 5 模块冻结/Page 6 读回，也未生成候选包或执行隔离宿主沙盘验收。
+- 7E 新增 `opening-package-review.mjs`：沙盘 v2 审核重新校验 target、能力摘要、共同核心、必需模块、字段类型/范围、开场绑定和 stale。
+- 7E 让 Page 5 按开局决定分流 v1/v2；沙盘冻结保存 core、modules、target、provenance、opening、handoff 字段声明和 `snapshotDigest`。
+- 7E 新增 `handoffFrozenStartingPackage` 和 Receipt v2：只有目标引擎读回证明的字段进入 `appliedFieldPaths`，未读回字段写入 `unsupportedFields.path`，必需字段缺失时失败关闭。
+- 7E 已接通沙盘 Stage 4 开场白、Page 5 冻结和 Page 6 字段级交接；真实 Target Capability 与适配器尚未注册，不能宣称真实引擎闭环。
+- 7F 在单局信封新增 `unlinkReminder`，按 `gameId` 保存解除关联阶段、卡片身份和关闭状态，不复制卡或世界书正文。
+- 7F 将取消关联改为确认流程；当前局解除关联后关闭产品二覆层，由宿主原生流程继续。
+- 7F 注册状态页提醒，支持重新关联、查看管理页和关闭提醒；重新关联清除提醒但保留数据。
+- 7F 注册 `tavern.onGameRemoved`：取消在途 AI、在按局队列建立墓碑，并让后续读写返回 `GAME_REMOVED`。
+- 删除后不调用 `saveGameData` 写空值；单局草稿、冻结、Receipt 和提醒由宿主 Game Data 生命周期移除。
+- 归档不触发删除事件，产品二数据保持不变；重复删除事件幂等，插件卸载时注销监听。
+- 完整 `npm run check` 通过：618 项 Node 核心测试、51 项 fixture 测试和 222 项 Python 契约测试；生产包边界为 67 个源文件和 3 个入口文件。
+- 生成 `dsht-program-card@0.1.0-rc.28`，分类为 `technical-preview`、`publishable: false`；Package Digest 为 `sha256:3276d1186f91c113a1adaef81765b2e7a01157cc5707bfbfc525b8552c793eca`，ZIP SHA-256 为 `123e9af09c3fb6af98b1e0e2218c05714cbf443fd1f63e010ac49ec697fc2e54`。
+- 通过隔离 DSH `3382` 插件页上传 `rc.28`，重启后版本、启用状态和 `ok: true` 均正确。
+- 取消关联首次点击只显示确认；确认后产品二入口消失、状态页显示 `draft` 提醒；关闭提醒在刷新后保持关闭，重新关联后入口和 Stage 2 既有草稿恢复。
+- 临时对局归档与恢复前后，plugin-data 文件的摘要、mtime、Repository revision 和 sceneDraft revision 完全一致。
+- 彻底删除临时对局后，chat 目录、索引和 plugin-data 均删除；刷新与宿主重启后没有复活。
+- 宿主删卡只删除卡片文件并保留历史对局；随后批量彻底删除对局，对应 plugin-data 被移除，三张基线卡保持不变。
+- 390px 下宿主、通用开局管理页和提醒条无页面级横向溢出；`scrollWidth` 与 `clientWidth` 均为 `390`。
+- 最终宿主重启后 PID 为 `108121`，插件 `rc.28` 正常加载，`.tavern-status.json` 为 `ok: true`。
+- 在 `127.0.0.1:8190` 拉起本地 Gemma4-26B，真实发起 4 个槽位残差请求；请求运行 `62,362 ms` 后被取消，宿主标记 `MODEL_STREAM_ABORTED`，页面约 `372 ms` 恢复空闲。
+- 取消后再等待 `221 s`，plugin-data 文件摘要与 mtime、`repositoryRevision = 3`、`aiCandidates = null`、`sceneDraft.revision = 1` 均未变化，迟到结果没有写回。
+- 在请求仍运行时尝试彻底删除对局，宿主以 `workspace/session-active` 和“active (subagent)”拒绝；取消后再次删除成功，chat、plugin-data 和 model-request 目录均移除。
 
 ## 当前限制
 
@@ -180,16 +218,21 @@
 - Page 5 审核冻结已完成；目标 `.dshcard` 初始化、真实读回和通用游玩前端仍未完成。
 - 当前公开宿主 API 不能跨插件枚举/调用/读回任意 GameMode；现有真实程序式卡也不接受起始包注入，因此 Page 6 真实闭环阻塞。
 - 6C 的真实模型成功返回、缓存复用、cache miss 取消、候选接受、6D 的冻结/刷新和 6E 的 unavailable 已点验；复杂真实卡上的候选密度、返回结构稳定性和人工确认体验仍待验收。
+- 7C–7E 已能按卡注册目标变量 Schema、模块和读回字段，在沙盘 Page 3 编辑、Page 5 冻结并向 Page 6 交接；真实 `.dshcard` 能力描述和真实适配器尚未注册。
+- `rc.28` 已包含 7D–7F，但它仍是隔离技术预览，不是生产发行版。
+- 7E 的冻结和 Receipt v2 只有合成能力与测试适配器证据；真实目标卡拒绝初始化、字段读回或部分支持仍未在真实引擎验证。
+- 7F/7G 已覆盖归档恢复、批量彻底删除、删卡后的对局清理、提醒实机视觉和真实 Gemma 长响应取消；宿主禁止在活动子代理未结束时直接删除会话，`onGameRemoved` 期间的任务取消仍只有自动化覆盖。
 - 5C 三选一的浏览器视觉、交互和重启恢复已基础验收；场景开局的完整页面体验与本地模型实玩仍待 5D 后续阶段。
 
 ## 下一阶段
 
-1. 在复杂真实卡上验收 6C AI 候选密度、人工确认体验和返回结构稳定性。
-2. 等待宿主公开跨插件 GameMode 调用/读回 API，或让目标 `.dshcard` 显式注册 6E 适配器。
-3. 在真实程序式卡完成“冻结 → 初始化 → 读回 → Receipt”后，才把 6E 标记为端到端完成。
-4. 在真实宿主和产品所有者体验验收通过前保持 `technical-preview`，不提前处理 production Profile、Catalog、License 和正式发布。
+1. 为真实 `.dshcard` 注册 Target Capability 描述与 6E 适配器，验证同引擎多 Schema。
+2. 在复杂真实卡上验收 6C AI 候选密度、人工确认体验和返回结构稳定性。
+3. 与宿主确认是否提供可审计的“停止活动任务并立即删除”路径；当前删除活动会话会被安全拒绝。
+4. 等待宿主公开跨插件 GameMode 调用/读回 API，或让目标 `.dshcard` 显式注册 6E 适配器。
+5. 在真实宿主和产品所有者体验验收通过前保持 `technical-preview`，不提前处理 production Profile、Catalog、License 和正式发布。
 
-4A–4E 技术基线见 [`docs/roadmap.md`](./docs/roadmap.md)，5X 场景入口见 [`docs/roadmap-5x.md`](./docs/roadmap-5x.md)，后续执行路线见 [`docs/roadmap-6x.md`](./docs/roadmap-6x.md)。
+4A–4E 技术基线见 [`docs/roadmap.md`](./docs/roadmap.md)，5X 场景入口见 [`docs/roadmap-5x.md`](./docs/roadmap-5x.md)，6X 执行记录见 [`docs/roadmap-6x.md`](./docs/roadmap-6x.md)，7X 路线见 [`docs/roadmap-7x.md`](./docs/roadmap-7x.md)。
 
 ## 禁止事项
 

@@ -7,6 +7,9 @@ import {
   createOpeningSessionRepository,
   DEFAULT_OPENING_DATA_MAX_BYTES,
 } from "../src/storage/opening-session-repository.mjs";
+import {
+  buildStartingPackageDraftRecord,
+} from "../src/services/starting-package-draft.mjs";
 
 const PRODUCT_OWNER = "dsht-program-card";
 const GAME_MODE_OWNER = "@tavern/game-mode";
@@ -180,6 +183,83 @@ function sampleSceneDraft(revision = 1) {
       relationships: "player",
     },
     savedAt: 100,
+  };
+}
+
+function sampleStartingPackageAnalysis(cardId = "card-001", cardRevision = 2) {
+  return {
+    analysisId: "analysis:test",
+    card: {
+      cardId,
+      revision: cardRevision,
+    },
+    sourceScope: {
+      selectedSources: [{
+        sourceId: "source:a",
+        kind: "card",
+        name: "当前卡世界书",
+        entryCount: 3,
+      }],
+      selectedEntries: [{
+        sourceId: "source:a",
+        entryId: "entry:a",
+        digest: "sha256:" + "a".repeat(64),
+        title: "地点·旅店",
+      }],
+    },
+    slotCandidates: [],
+  };
+}
+
+function sampleStartingPackageDraft({
+  gameId = "game-001",
+  existing = null,
+  analysis = sampleStartingPackageAnalysis(),
+  target = null,
+  modules = [],
+  savedAt = 100,
+} = {}) {
+  return buildStartingPackageDraftRecord({
+    gameId,
+    analysis,
+    existing,
+    mode: target === null ? "scene" : "sandbox",
+    target,
+    core: {
+      protagonist: {
+        displayName: "林",
+        identity: "旅人",
+      },
+      scene: {
+        location: "海边旅店",
+        time: "清晨",
+        situation: "旅店刚刚开门。",
+      },
+      cast: {
+        present: ["店主"],
+      },
+      relationships: [{
+        person: "店主",
+        relation: "初次见面",
+      }],
+    },
+    modules,
+    savedAt,
+  });
+}
+
+function sampleStartingPackageTarget(cardId = "card-001", cardRevision = 2) {
+  return {
+    cardId,
+    cardRevision,
+    engineFamily: "tavern:program-card",
+    engineVersion: "1.0.0",
+    gameMode: "program-card",
+    variableSchemaId: "program-card.linwei",
+    variableSchemaVersion: "1.0.0",
+    adapterId: "dshcard-linwei",
+    adapterVersion: "1.0.0",
+    capabilityDigest: "sha256:" + "a".repeat(64),
   };
 }
 
@@ -370,6 +450,88 @@ test("opening decision persists per game with repository revision protection", a
     }),
     assertErrorCode("OPENING_DECISION_CARD_CONFLICT"),
   );
+});
+
+test("unlink reminders persist, dismiss, clear, and remain bound to one game", async () => {
+  const host = createFakeTavern(["game-001", "game-002"]);
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+  const reminder = {
+    schemaVersion: 1,
+    cardId: "card-001",
+    cardName: "Program Card",
+    phase: "draft",
+    createdAt: 100,
+    dismissedAt: null,
+  };
+
+  assert.deepEqual(await repository.saveUnlinkReminder({
+    gameId: "game-001",
+    reminder,
+  }), reminder);
+  assert.deepEqual(await repository.readUnlinkReminder({
+    gameId: "game-001",
+  }), reminder);
+  assert.equal(await repository.readUnlinkReminder({
+    gameId: "game-002",
+  }), null);
+
+  assert.deepEqual(await repository.dismissUnlinkReminder({
+    gameId: "game-001",
+    dismissedAt: 120,
+  }), { ...reminder, dismissedAt: 120 });
+  assert.equal(await repository.clearUnlinkReminder({
+    gameId: "game-001",
+  }), null);
+});
+
+test("a removed game is tombstoned so late reads and writes cannot recreate data", async () => {
+  const host = createFakeTavern(["game-001", "game-002"]);
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+  await repository.setOpeningDecision({
+    gameId: "game-001",
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "card-001",
+      cardRevision: 1,
+    },
+  });
+  const saveCallsBeforeRemoval = host.saveCalls.get("game-001");
+
+  assert.deepEqual(await repository.discardGame({
+    gameId: "game-001",
+  }), {
+    gameId: "game-001",
+    discarded: true,
+  });
+  assert.deepEqual(await repository.discardGame({
+    gameId: "game-001",
+  }), {
+    gameId: "game-001",
+    discarded: true,
+  });
+  assert.equal(host.saveCalls.get("game-001"), saveCallsBeforeRemoval);
+  await assert.rejects(
+    repository.read({ gameId: "game-001" }),
+    assertErrorCode("GAME_REMOVED"),
+  );
+  await assert.rejects(
+    repository.setOpeningDecision({
+      gameId: "game-001",
+      decision: {
+        schemaVersion: 1,
+        mode: "native",
+        status: "native-opt-out",
+        cardId: "card-001",
+        cardRevision: 1,
+      },
+    }),
+    assertErrorCode("GAME_REMOVED"),
+  );
+  assert.deepEqual(await repository.read({ gameId: "game-002" }), (
+    createEmptyOpeningSessionEnvelope()
+  ));
 });
 
 test("legacy envelopes without an opening decision migrate without losing data", async () => {
@@ -1293,7 +1455,157 @@ test("legacy envelopes gain empty AI, frozen, and handoff fields on read", async
   };
   const repository = createOpeningSessionRepository({ tavern: host.tavern });
   const record = await repository.read({ gameId: "game-001" });
+  assert.equal(record.startingPackageDraft, null);
   assert.equal(record.aiCandidateSet, null);
   assert.equal(record.frozenOpening, null);
   assert.equal(record.openingHandoff, null);
+  assert.equal(record.unlinkReminder, null);
+});
+
+test("starting package v2 drafts persist per game with revision and identity protection", async () => {
+  const host = createFakeTavern(["game-001", "game-002"]);
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+
+  const empty = await repository.readStartingPackageDraft({ gameId: "game-001" });
+  assert.deepEqual(empty, { draft: null, source: "empty" });
+
+  const first = sampleStartingPackageDraft();
+  const savedFirst = await repository.saveStartingPackageDraft({
+    gameId: "game-001",
+    draft: first,
+    expectedRevision: null,
+  });
+  assert.equal(savedFirst.unchanged, false);
+  assert.equal(savedFirst.draft.revision, 1);
+  assert.deepEqual(
+    await repository.readStartingPackageDraft({ gameId: "game-001" }),
+    { draft: first, source: "v2" },
+  );
+  assert.deepEqual(
+    await repository.readStartingPackageDraft({ gameId: "game-002" }),
+    { draft: null, source: "empty" },
+  );
+
+  const secondGame = sampleStartingPackageDraft({
+    gameId: "game-002",
+    savedAt: 200,
+  });
+  await repository.saveStartingPackageDraft({
+    gameId: "game-002",
+    draft: secondGame,
+    expectedRevision: null,
+  });
+  const gameOne = await repository.readStartingPackageDraft({ gameId: "game-001" });
+  const gameTwo = await repository.readStartingPackageDraft({ gameId: "game-002" });
+  assert.notEqual(gameOne.draft.draftId, gameTwo.draft.draftId);
+  assert.equal(gameOne.draft.core.protagonist.displayName, "林");
+  assert.equal(gameTwo.draft.savedAt, 200);
+
+  const unchanged = await repository.saveStartingPackageDraft({
+    gameId: "game-001",
+    draft: first,
+    expectedRevision: 1,
+  });
+  assert.equal(unchanged.unchanged, true);
+  await assert.rejects(
+    repository.saveStartingPackageDraft({
+      gameId: "game-001",
+      draft: {
+        ...sampleStartingPackageDraft({
+          existing: first,
+          savedAt: 300,
+        }),
+        draftId: "starting-package:other",
+      },
+      expectedRevision: 1,
+    }),
+    assertErrorCode("STARTING_PACKAGE_ID_CONFLICT"),
+  );
+  await assert.rejects(
+    repository.saveStartingPackageDraft({
+      gameId: "game-001",
+      draft: sampleStartingPackageDraft({
+        existing: first,
+        savedAt: 300,
+      }),
+      expectedRevision: null,
+    }),
+    assertErrorCode("STARTING_PACKAGE_REVISION_CONFLICT"),
+  );
+});
+
+test("v1 scene drafts are read through a non-destructive v2 mapping", async () => {
+  const host = createFakeTavern();
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+  await repository.saveSceneDraft({
+    gameId: "game-001",
+    draft: sampleSceneDraft(1),
+    expectedRevision: null,
+  });
+
+  const legacy = await repository.readStartingPackageDraft({ gameId: "game-001" });
+  assert.equal(legacy.source, "sceneDraft-v1");
+  assert.equal(legacy.draft.revision, 1);
+  assert.equal(legacy.draft.core.scene.location, "海边旅店");
+  assert.equal(legacy.draft.target, null);
+  assert.deepEqual(legacy.draft.modules, []);
+  assert.equal(
+    legacy.draft.provenance.fields["core.scene.location"].suggestedBy,
+    "worldbook",
+  );
+  assert.equal(
+    (await repository.readSceneDraft({ gameId: "game-001" })).schemaVersion,
+    1,
+  );
+
+  const saved = await repository.saveStartingPackageDraft({
+    gameId: "game-001",
+    draft: legacy.draft,
+    expectedRevision: null,
+  });
+  assert.equal(saved.draft.revision, 1);
+  assert.equal(
+    (await repository.readStartingPackageDraft({ gameId: "game-001" })).source,
+    "v2",
+  );
+});
+
+test("starting package v2 persists target modules and rejects card switches", async () => {
+  const host = createFakeTavern();
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+  const first = sampleStartingPackageDraft({
+    target: sampleStartingPackageTarget(),
+    modules: [{
+      moduleId: "party",
+      moduleVersion: "1.0.0",
+      enabled: true,
+      values: {
+        members: ["店主"],
+      },
+    }],
+  });
+  await repository.saveStartingPackageDraft({
+    gameId: "game-001",
+    draft: first,
+    expectedRevision: null,
+  });
+  const reopened = await repository.readStartingPackageDraft({ gameId: "game-001" });
+  assert.equal(reopened.draft.mode, "sandbox");
+  assert.equal(reopened.draft.target.gameMode, "program-card");
+  assert.deepEqual(reopened.draft.modules[0].values.members, ["店主"]);
+
+  const changedCardAnalysis = sampleStartingPackageAnalysis("card-002", 2);
+  await assert.rejects(
+    repository.saveStartingPackageDraft({
+      gameId: "game-001",
+      draft: sampleStartingPackageDraft({
+        existing: first,
+        analysis: changedCardAnalysis,
+        target: sampleStartingPackageTarget("card-002", 2),
+        savedAt: 200,
+      }),
+      expectedRevision: 1,
+    }),
+    assertErrorCode("STARTING_PACKAGE_CARD_CONFLICT"),
+  );
 });

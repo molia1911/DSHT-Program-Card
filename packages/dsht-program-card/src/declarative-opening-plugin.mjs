@@ -12,6 +12,8 @@ export function createDeclarativeOpeningPluginDefinition({
   clock,
   engineAdapterRegistry = null,
   engineAdapters = [],
+  targetCapabilityRegistry = null,
+  sandboxModeAvailable = false,
 } = {}) {
   if (!runtimeOptions || typeof runtimeOptions !== "object" || Array.isArray(runtimeOptions)) {
     throw new TypeError("Declarative opening runtimeOptions must be an object");
@@ -19,6 +21,9 @@ export function createDeclarativeOpeningPluginDefinition({
   if (runtimeOptions.openingSetupEnabled !== undefined
     && typeof runtimeOptions.openingSetupEnabled !== "boolean") {
     throw new TypeError("openingSetupEnabled must be a boolean");
+  }
+  if (typeof sandboxModeAvailable !== "boolean") {
+    throw new TypeError("sandboxModeAvailable must be a boolean");
   }
 
   return Object.freeze({
@@ -40,6 +45,8 @@ export function createDeclarativeOpeningPluginDefinition({
         cardDeclarationSchemaVersion: 2,
         engineAdapterRegistry,
         engineAdapters,
+        targetCapabilityRegistry,
+        sandboxModeAvailable,
         logger: ctx?.logger,
         startFeature({ isCardLinked, repository } = {}) {
           runtime ??= createDeclarativeOpeningRuntime({

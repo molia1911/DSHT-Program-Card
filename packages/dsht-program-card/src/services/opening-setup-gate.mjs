@@ -15,6 +15,16 @@ import {
   sceneDraftStaleReason,
 } from "./opening-scene-draft.mjs";
 import {
+  buildStartingPackageDraftRecord,
+  startingPackageDraftStaleReason,
+} from "./starting-package-draft.mjs";
+import {
+  buildTargetBinding,
+  createTargetCapabilityRegistry,
+  targetCapabilityStaleReason,
+  validateTargetModules,
+} from "./target-capability-registry.mjs";
+import {
   buildOpeningDraftRecord,
   openingDraftStaleReason,
 } from "./opening-draft.mjs";
@@ -37,8 +47,14 @@ import {
   frozenOpeningStaleReason,
 } from "./opening-review.mjs";
 import {
+  buildFrozenStartingPackage,
+  buildStartingPackageReview,
+  frozenStartingPackageStaleReason,
+} from "./opening-package-review.mjs";
+import {
   createOpeningEngineAdapterRegistry,
   handoffFrozenOpening,
+  handoffFrozenStartingPackage,
   openingHandoffStaleReason,
 } from "./opening-engine-handoff.mjs";
 
@@ -89,6 +105,7 @@ export function createOpeningSetupGate({
   sandboxModeAvailable = false,
   engineAdapterRegistry = null,
   engineAdapters = [],
+  targetCapabilityRegistry = null,
   startFeature,
   logger = console,
 } = {}) {
@@ -120,6 +137,15 @@ export function createOpeningSetupGate({
   }
   const importedEngineAdapterRegistry = engineAdapterRegistry
     ?? createOpeningEngineAdapterRegistry({ adapters: engineAdapters });
+  const importedTargetCapabilityRegistry = targetCapabilityRegistry
+    ?? createTargetCapabilityRegistry();
+  if (!importedTargetCapabilityRegistry
+    || typeof importedTargetCapabilityRegistry.resolve !== "function"
+    || typeof importedTargetCapabilityRegistry.list !== "function") {
+    throw new TypeError(
+      "Opening setup gate targetCapabilityRegistry must expose resolve/list",
+    );
+  }
 
   return Object.freeze({
     async apply(ctx) {
@@ -157,6 +183,7 @@ export function createOpeningSetupGate({
       const activeAiRequests = new Map();
       let aiMemberDispose = null;
       let aiMemberRegistered = false;
+      let disposeGameRemoved = () => {};
       let serial = Promise.resolve();
 
       try {
@@ -397,7 +424,7 @@ export function createOpeningSetupGate({
         });
       }
 
-      async function linkCard(cardId) {
+      async function linkCard(cardId, gameId = null) {
         if (typeof cardId !== "string" || !cardId.trim()) {
           throw gateError(
             "OPENING_SETUP_CARD_ID_INVALID",
@@ -446,6 +473,24 @@ export function createOpeningSetupGate({
           try {
             if (desiredEnabled && !featureDispose) await startRuntime();
             await writeLinks(normalized);
+            if (decisionRepository
+              && typeof gameId === "string"
+              && gameId.trim()
+              && typeof tavern.getGameCardId === "function") {
+              const currentCardId = await tavern.getGameCardId({
+                gameId: gameId.trim(),
+              });
+              if (currentCardId === card.cardId) {
+                await decisionRepository.clearUnlinkReminder({
+                  gameId: gameId.trim(),
+                }).catch(error => {
+                  logger?.warn?.(
+                    "[dsht-program-card] failed to clear the unlink reminder",
+                    error,
+                  );
+                });
+              }
+            }
           } catch (error) {
             linkedCards = previousLinks;
             if (!wasActive) disposeFeature();
@@ -458,7 +503,51 @@ export function createOpeningSetupGate({
         });
       }
 
-      async function unlinkCard(cardId) {
+      function unlinkReminderPhase(record) {
+        if (record.openingSession !== null
+          || record.openingHandoff !== null) {
+          return "running";
+        }
+        if (record.frozenOpening !== null) return "frozen";
+        if (record.openingDecision !== null
+          || record.sceneDraft !== null
+          || record.startingPackageDraft !== null
+          || record.openingDraft !== null
+          || record.aiCandidateSet !== null) {
+          return "draft";
+        }
+        return "none";
+      }
+
+      async function rememberUnlinkForCurrentGame(cardId, gameId, cardName) {
+        if (!decisionRepository
+          || typeof gameId !== "string"
+          || !gameId.trim()
+          || typeof tavern.getGameCardId !== "function") {
+          return null;
+        }
+        const normalizedGameId = gameId.trim();
+        const currentCardId = await tavern.getGameCardId({
+          gameId: normalizedGameId,
+        });
+        if (currentCardId !== cardId) return null;
+        const record = await decisionRepository.read({
+          gameId: normalizedGameId,
+        });
+        return decisionRepository.saveUnlinkReminder({
+          gameId: normalizedGameId,
+          reminder: {
+            schemaVersion: 1,
+            cardId,
+            cardName: cardName || cardId,
+            phase: unlinkReminderPhase(record),
+            createdAt: Date.now(),
+            dismissedAt: null,
+          },
+        });
+      }
+
+      async function unlinkCard(cardId, gameId = null) {
         if (typeof cardId !== "string" || !cardId.trim()) {
           throw gateError(
             "OPENING_SETUP_CARD_ID_INVALID",
@@ -472,15 +561,88 @@ export function createOpeningSetupGate({
               "Opening setup settings are no longer available",
             );
           }
-          const nextLinks = linkedCards.filter(link => link.cardId !== cardId.trim());
+          const normalizedCardId = cardId.trim();
+          const removedLink = linkedCards.find(
+            link => link.cardId === normalizedCardId,
+          );
+          const nextLinks = linkedCards.filter(link => link.cardId !== normalizedCardId);
           if (nextLinks.length !== linkedCards.length) {
             await writeLinks(nextLinks);
             linkedCards = nextLinks;
             persisted = true;
+            try {
+              await rememberUnlinkForCurrentGame(
+                normalizedCardId,
+                gameId,
+                removedLink?.name,
+              );
+            } catch (error) {
+              logger?.warn?.(
+                "[dsht-program-card] failed to persist the unlink reminder",
+                error,
+              );
+            }
           }
           syncRuntimeToLinks();
           return snapshot();
         });
+      }
+
+      async function readUnlinkReminder(args) {
+        const gameId = typeof args.gameId === "string" ? args.gameId.trim() : "";
+        if (!gameId) {
+          throw gateError(
+            "OPENING_SETUP_GAME_ID_INVALID",
+            "Reading an unlink reminder requires a non-empty gameId",
+          );
+        }
+        if (!decisionRepository) {
+          throw decisionRepositoryError || gateError(
+            "OPENING_SETUP_STORAGE_UNAVAILABLE",
+            "The opening setup data repository is unavailable",
+          );
+        }
+        const reminder = await decisionRepository.readUnlinkReminder({ gameId });
+        if (!reminder
+          || reminder.dismissedAt !== null
+          || isCardLinked(reminder.cardId)) {
+          return null;
+        }
+        return reminder;
+      }
+
+      async function dismissUnlinkReminder(args) {
+        const gameId = typeof args.gameId === "string" ? args.gameId.trim() : "";
+        if (!gameId) {
+          throw gateError(
+            "OPENING_SETUP_GAME_ID_INVALID",
+            "Dismissing an unlink reminder requires a non-empty gameId",
+          );
+        }
+        if (!decisionRepository) {
+          throw decisionRepositoryError || gateError(
+            "OPENING_SETUP_STORAGE_UNAVAILABLE",
+            "The opening setup data repository is unavailable",
+          );
+        }
+        return decisionRepository.dismissUnlinkReminder({ gameId });
+      }
+
+      async function handleGameRemoved(event) {
+        const gameId = typeof event?.gameId === "string"
+          ? event.gameId.trim()
+          : "";
+        if (!gameId) return;
+        const active = activeAiRequests.get(gameId);
+        if (active) {
+          activeAiRequests.delete(gameId);
+          active.controller.abort(
+            gateError("OPENING_AI_CANCELLED", "宿主删除了这一局"),
+          );
+        }
+        if (decisionRepository) {
+          await decisionRepository.discardGame({ gameId });
+        }
       }
 
       async function currentCard(args) {
@@ -618,6 +780,45 @@ export function createOpeningSetupGate({
         return { gameId, current, decision };
       }
 
+      async function requireStartingPackageOpening(args, operation) {
+        const gameId = typeof args.gameId === "string" ? args.gameId.trim() : "";
+        if (!gameId) {
+          throw gateError(
+            "OPENING_SETUP_GAME_ID_INVALID",
+            operation + " requires a non-empty gameId",
+          );
+        }
+        const current = await currentCard({ gameId });
+        if (current.linked !== true
+          || current.openingSetupState !== OPENING_SETUP_CARD_STATES.READY
+          || !current.cardId) {
+          throw gateError(
+            "OPENING_SETUP_CARD_NOT_READY",
+            "A linked and readable card is required for a starting package",
+          );
+        }
+        const decision = await requireDecisionRepository().readOpeningDecision({ gameId });
+        if (decision === null
+          || ![
+            OPENING_DECISION_MODES.SCENE,
+            OPENING_DECISION_MODES.SANDBOX,
+          ].includes(decision.mode)
+          || decision.cardId !== current.cardId) {
+          throw gateError(
+            "OPENING_SETUP_OPENING_DECISION_REQUIRED",
+            "This game has no active scene or sandbox opening decision",
+          );
+        }
+        if (decision.mode === OPENING_DECISION_MODES.SANDBOX
+          && !sandboxModeAvailable) {
+          throw gateError(
+            "OPENING_SETUP_SANDBOX_UNAVAILABLE",
+            "沙盘开局尚未接通，当前不会保存虚假的沙盘配置",
+          );
+        }
+        return { gameId, current, decision };
+      }
+
       async function sceneDraftContext({ gameId, analysis, draft }) {
         return {
           schemaVersion: 1,
@@ -721,6 +922,233 @@ export function createOpeningSetupGate({
         return sceneDraftContext({ gameId, analysis, draft: saved });
       }
 
+      function targetCapabilityContext({
+        analysis,
+        draft = null,
+        selectedAdapterId = null,
+      }) {
+        let resolution;
+        try {
+          resolution = importedTargetCapabilityRegistry.resolve({
+            analysis,
+            selectedAdapterId,
+          });
+        } catch (error) {
+          if (error?.code !== "TARGET_CAPABILITY_SELECTION_INVALID") throw error;
+          resolution = {
+            status: "unavailable",
+            selected: null,
+            candidates: [],
+            reason: error.message,
+          };
+        }
+        return {
+          schemaVersion: 1,
+          status: resolution.status,
+          reason: resolution.reason,
+          selected: resolution.selected,
+          candidates: resolution.candidates,
+          staleReason: draft?.target
+            ? targetCapabilityStaleReason(draft.target, resolution.selected)
+            : null,
+        };
+      }
+
+      function startingPackageDraftContext({
+        gameId,
+        analysis,
+        state,
+        selectedAdapterId = null,
+      }) {
+        return {
+          schemaVersion: 2,
+          gameId,
+          analysisId: analysis.analysisId,
+          sourceDigest: sceneDraftSourceDigest(analysis),
+          card: analysis.card,
+          source: state.source,
+          draft: state.draft,
+          staleReason: state.draft
+            ? startingPackageDraftStaleReason(state.draft, analysis)
+            : null,
+          capabilities: targetCapabilityContext({
+            analysis,
+            draft: state.draft,
+            selectedAdapterId,
+          }),
+        };
+      }
+
+      async function requireCurrentStartingPackageAnalysis(args, operation) {
+        const { gameId, current, decision } = await requireStartingPackageOpening(
+          args,
+          operation,
+        );
+        if (typeof args.analysisId !== "string" || !args.analysisId.trim()) {
+          throw gateError(
+            "OPENING_ANALYSIS_ID_REQUIRED",
+            operation + " requires the current analysisId",
+          );
+        }
+        const analysis = await analyzeOpening({
+          gameId,
+          ...(args.selectedSourceIds === undefined
+            ? {}
+            : { selectedSourceIds: args.selectedSourceIds }),
+        });
+        if (analysis.analysisId !== args.analysisId.trim()) {
+          throw gateError(
+            "OPENING_SETUP_STARTING_PACKAGE_STALE",
+            "人物卡或资料范围已变化；请回到资料检测页重新确认后再继续。",
+          );
+        }
+        if (analysis.card.cardId !== current.cardId
+          || analysis.card.revision !== decision.cardRevision) {
+          throw gateError(
+            "OPENING_SETUP_STARTING_PACKAGE_STALE",
+            "The card changed after this scene opening was selected",
+          );
+        }
+        return { gameId, current, decision, analysis };
+      }
+
+      async function readStartingPackageDraft(args) {
+        const { gameId, analysis } = await requireCurrentStartingPackageAnalysis(
+          args,
+          "Reading a starting package draft",
+        );
+        const state = await requireDecisionRepository().readStartingPackageDraft({
+          gameId,
+        });
+        return startingPackageDraftContext({
+          gameId,
+          analysis,
+          state,
+          selectedAdapterId: state.draft?.target?.adapterId ?? null,
+        });
+      }
+
+      async function readStartingPackageTargets(args) {
+        const { gameId, analysis } = await requireCurrentStartingPackageAnalysis(
+          args,
+          "Reading starting package targets",
+        );
+        return {
+          schemaVersion: 1,
+          gameId,
+          analysisId: analysis.analysisId,
+          card: analysis.card,
+          capabilities: targetCapabilityContext({
+            analysis,
+            selectedAdapterId: args.selectedAdapterId ?? null,
+          }),
+        };
+      }
+
+      async function saveStartingPackageDraft(args) {
+        const { gameId, decision, analysis } = await requireCurrentStartingPackageAnalysis(
+          args,
+          "Saving a starting package draft",
+        );
+        if (args.expectedRevision !== null
+          && (!Number.isSafeInteger(args.expectedRevision)
+            || args.expectedRevision < 1)) {
+          throw gateError(
+            "STARTING_PACKAGE_REVISION_INVALID",
+            "expectedRevision must be null or a positive integer",
+          );
+        }
+        if (args.target !== undefined && args.target !== null) {
+          throw gateError(
+            "STARTING_PACKAGE_TARGET_SERVER_OWNED",
+            "目标绑定必须由服务端根据已注册能力生成，浏览器不能提交 target。",
+          );
+        }
+        const inputModules = args.modules ?? [];
+        if (!Array.isArray(inputModules) || inputModules.length > 32) {
+          throw gateError(
+            "STARTING_PACKAGE_MODULES_INVALID",
+            "modules must be an array with at most 32 items",
+          );
+        }
+        if (!isPlainObject(args.core)) {
+          throw gateError(
+            "STARTING_PACKAGE_CORE_REQUIRED",
+            "Saving a starting package requires core values",
+          );
+        }
+        const repository = requireDecisionRepository();
+        const state = await repository.readStartingPackageDraft({ gameId });
+        const existing = state.source === "v2" ? state.draft : null;
+        let target = null;
+        let modules = [];
+        let extraMissing = [];
+        let selectedAdapterId = args.selectedAdapterId ?? null;
+        if (decision.mode === OPENING_DECISION_MODES.SCENE) {
+          if (selectedAdapterId !== null) {
+            throw gateError(
+              "STARTING_PACKAGE_SCENE_TARGET_NOT_ALLOWED",
+              "场景开局只保存共同核心；目标模块需要先选择沙盘开局。",
+            );
+          }
+          if (inputModules.length) {
+            throw gateError(
+              "STARTING_PACKAGE_SCENE_MODULES_NOT_ALLOWED",
+              "场景开局只保存共同核心；目标模块需要先选择沙盘开局。",
+            );
+          }
+        } else {
+          const resolution = importedTargetCapabilityRegistry.resolve({
+            analysis,
+            selectedAdapterId,
+          });
+          if (resolution.status !== "available") {
+            throw gateError(
+              resolution.status === "ambiguous"
+                ? "STARTING_PACKAGE_TARGET_AMBIGUOUS"
+                : "STARTING_PACKAGE_TARGET_UNAVAILABLE",
+              resolution.reason || "当前卡没有可用的目标能力。",
+            );
+          }
+          const validated = validateTargetModules({
+            capability: resolution.selected,
+            modules: inputModules,
+            allowIncomplete: true,
+          });
+          target = buildTargetBinding({
+            analysis,
+            capability: resolution.selected,
+          });
+          modules = validated.modules;
+          extraMissing = validated.missing;
+          selectedAdapterId = resolution.selected.adapterId;
+        }
+        const draft = buildStartingPackageDraftRecord({
+          gameId,
+          analysis,
+          existing,
+          mode: decision.mode,
+          target,
+          core: args.core,
+          modules,
+          extraMissing,
+        });
+        const saved = await repository.saveStartingPackageDraft({
+          gameId,
+          draft,
+          expectedRevision: args.expectedRevision,
+        });
+        return startingPackageDraftContext({
+          gameId,
+          analysis,
+          state: {
+            draft: saved.draft,
+            source: "v2",
+          },
+          selectedAdapterId,
+        });
+      }
+
       function requireCompleteSceneDraft(sceneDraft) {
         if (sceneDraft === null) {
           throw gateError(
@@ -740,11 +1168,72 @@ export function createOpeningSetupGate({
         return sceneDraft;
       }
 
+      function openingBaseFromStartingPackage({
+        analysis,
+        draft,
+      }) {
+        return {
+          draftId: draft.draftId,
+          revision: draft.revision,
+          cardId: analysis.card.cardId,
+          cardRevision: analysis.card.revision,
+          analysisId: analysis.analysisId,
+          sourceDigest: draft.provenance.sourceDigest,
+          values: draft.core,
+          origins: {},
+          sourceRefs: draft.provenance.sourceRefs.map(source => ({
+            sourceId: source.sourceId,
+            kind: source.kind === "card-worldbook" ? "card" : "global",
+            name: source.name,
+            entryCount: source.entryCount,
+          })),
+          entryRefs: draft.provenance.entryRefs,
+        };
+      }
+
+      async function readOpeningBase({
+        gameId,
+        analysis,
+        decision,
+      }) {
+        const repository = requireDecisionRepository();
+        if (decision.mode === OPENING_DECISION_MODES.SCENE) {
+          return {
+            mode: decision.mode,
+            sceneDraft: requireCompleteSceneDraft(
+              await repository.readSceneDraft({ gameId }),
+            ),
+            startingPackageDraft: null,
+          };
+        }
+        const state = await repository.readStartingPackageDraft({ gameId });
+        if (state.source !== "v2" || state.draft === null) {
+          throw gateError(
+            "OPENING_SETUP_STARTING_PACKAGE_REQUIRED",
+            "请先保存沙盘起始包，再编排开场白。",
+          );
+        }
+        const stale = startingPackageDraftStaleReason(state.draft, analysis);
+        if (stale) {
+          throw gateError("OPENING_SETUP_STARTING_PACKAGE_STALE", stale);
+        }
+        return {
+          mode: decision.mode,
+          sceneDraft: openingBaseFromStartingPackage({
+            analysis,
+            draft: state.draft,
+          }),
+          startingPackageDraft: state.draft,
+        };
+      }
+
       async function openingDraftContext({
         gameId,
         analysis,
         sceneDraft,
         draft,
+        openingMode = "scene",
+        startingPackageDraft = null,
       }) {
         return {
           schemaVersion: 1,
@@ -757,6 +1246,8 @@ export function createOpeningSetupGate({
             revision: sceneDraft.revision,
             values: sceneDraft.values,
           },
+          openingMode,
+          startingPackageDraft,
           openings: analysis.openings,
           draft,
           staleReason: draft
@@ -766,7 +1257,8 @@ export function createOpeningSetupGate({
       }
 
       async function readOpeningDraft(args) {
-        const { gameId, current, decision } = await requireSceneOpening(args);
+        const { gameId, current, decision } =
+          await requireStartingPackageOpening(args, "Reading an opening draft");
         if (typeof args.analysisId !== "string" || !args.analysisId.trim()) {
           throw gateError(
             "OPENING_ANALYSIS_ID_REQUIRED",
@@ -793,20 +1285,26 @@ export function createOpeningSetupGate({
           );
         }
         const repository = requireDecisionRepository();
-        const sceneDraft = requireCompleteSceneDraft(
-          await repository.readSceneDraft({ gameId }),
-        );
+        const openingBase = await readOpeningBase({
+          gameId,
+          analysis,
+          decision,
+        });
+        const sceneDraft = openingBase.sceneDraft;
         const draft = await repository.readOpeningDraft({ gameId });
         return openingDraftContext({
           gameId,
           analysis,
           sceneDraft,
           draft,
+          openingMode: openingBase.mode,
+          startingPackageDraft: openingBase.startingPackageDraft,
         });
       }
 
       async function saveOpeningDraft(args) {
-        const { gameId, current, decision } = await requireSceneOpening(args);
+        const { gameId, current, decision } =
+          await requireStartingPackageOpening(args, "Saving an opening draft");
         if (typeof args.analysisId !== "string" || !args.analysisId.trim()) {
           throw gateError(
             "OPENING_ANALYSIS_ID_REQUIRED",
@@ -841,9 +1339,12 @@ export function createOpeningSetupGate({
           );
         }
         const repository = requireDecisionRepository();
-        const sceneDraft = requireCompleteSceneDraft(
-          await repository.readSceneDraft({ gameId }),
-        );
+        const openingBase = await readOpeningBase({
+          gameId,
+          analysis,
+          decision,
+        });
+        const sceneDraft = openingBase.sceneDraft;
         const existing = await repository.readOpeningDraft({ gameId });
         const draft = buildOpeningDraftRecord({
           gameId,
@@ -863,6 +1364,8 @@ export function createOpeningSetupGate({
           analysis,
           sceneDraft,
           draft: saved,
+          openingMode: openingBase.mode,
+          startingPackageDraft: openingBase.startingPackageDraft,
         });
       }
 
@@ -1096,7 +1599,8 @@ export function createOpeningSetupGate({
       }
 
       async function loadOpeningReviewContext(args) {
-        const { gameId, current, decision } = await requireSceneOpening(args);
+        const { gameId, current, decision } =
+          await requireStartingPackageOpening(args, "Reading opening review");
         if (typeof args.analysisId !== "string" || !args.analysisId.trim()) {
           throw gateError(
             "OPENING_ANALYSIS_ID_REQUIRED",
@@ -1123,38 +1627,84 @@ export function createOpeningSetupGate({
           );
         }
         const repository = requireDecisionRepository();
-        const [sceneDraft, openingDraft, aiCandidateSet, frozenOpening, openingHandoff] =
-          await Promise.all([
-            repository.readSceneDraft({ gameId }),
-            repository.readOpeningDraft({ gameId }),
-            repository.readAiCandidateSet({ gameId }),
-            repository.readFrozenOpening({ gameId }),
-            repository.readOpeningHandoff({ gameId }),
-          ]);
-        const aiStaleReason = openingAiCandidateSetStaleReason(aiCandidateSet, {
-          analysis,
+        const [
           sceneDraft,
-        });
-        const review = buildOpeningReview({
-          analysis,
-          sceneDraft,
+          startingPackageState,
           openingDraft,
           aiCandidateSet,
+          frozenOpening,
+          openingHandoff,
+        ] = await Promise.all([
+          repository.readSceneDraft({ gameId }),
+          repository.readStartingPackageDraft({ gameId }),
+          repository.readOpeningDraft({ gameId }),
+          repository.readAiCandidateSet({ gameId }),
+          repository.readFrozenOpening({ gameId }),
+          repository.readOpeningHandoff({ gameId }),
+        ]);
+        const sandbox = decision.mode === OPENING_DECISION_MODES.SANDBOX;
+        const startingPackageDraft = sandbox
+          && startingPackageState.source === "v2"
+          ? startingPackageState.draft
+          : null;
+        const openingBase = sandbox
+          ? (startingPackageDraft
+              ? openingBaseFromStartingPackage({
+                  analysis,
+                  draft: startingPackageDraft,
+                })
+              : null)
+          : sceneDraft;
+        const capabilities = sandbox
+          ? targetCapabilityContext({
+              analysis,
+              draft: startingPackageDraft,
+              selectedAdapterId:
+                startingPackageDraft?.target?.adapterId ?? null,
+            })
+          : null;
+        const aiStaleReason = openingAiCandidateSetStaleReason(aiCandidateSet, {
+          analysis,
+          sceneDraft: openingBase,
         });
+        const review = sandbox
+          ? buildStartingPackageReview({
+              analysis,
+              startingPackageDraft,
+              openingDraft,
+              capability: capabilities?.selected ?? null,
+            })
+          : buildOpeningReview({
+              analysis,
+              sceneDraft,
+              openingDraft,
+              aiCandidateSet,
+            });
+        const frozenStaleReason = sandbox
+          ? frozenStartingPackageStaleReason(frozenOpening, {
+              analysis,
+              startingPackageDraft,
+              openingDraft,
+              capability: capabilities?.selected ?? null,
+            })
+          : frozenOpeningStaleReason(frozenOpening, {
+              analysis,
+              sceneDraft,
+              openingDraft,
+              aiCandidateSet,
+            });
         return {
           gameId,
+          mode: decision.mode,
           analysis,
-          sceneDraft,
+          sceneDraft: openingBase,
+          startingPackageDraft,
+          capabilities,
           openingDraft,
           aiCandidateSet,
           aiStaleReason,
           frozenOpening,
-          frozenStaleReason: frozenOpeningStaleReason(frozenOpening, {
-            analysis,
-            sceneDraft,
-            openingDraft,
-            aiCandidateSet,
-          }),
+          frozenStaleReason,
           openingHandoff,
           openingHandoffStaleReason: openingHandoffStaleReason(openingHandoff, {
             analysis,
@@ -1170,8 +1720,11 @@ export function createOpeningSetupGate({
           schemaVersion: 1,
           gameId: context.gameId,
           analysisId: context.analysis.analysisId,
-          sourceDigest: sceneDraftSourceDigest(context.analysis),
+          sourceDigest: context.startingPackageDraft
+            ? context.startingPackageDraft.provenance.sourceDigest
+            : sceneDraftSourceDigest(context.analysis),
           card: context.analysis.card,
+          openingMode: context.mode,
           sceneDraft: context.sceneDraft
             ? {
                 draftId: context.sceneDraft.draftId,
@@ -1180,12 +1733,19 @@ export function createOpeningSetupGate({
                 origins: context.sceneDraft.origins,
                 sourceRefs: context.sceneDraft.sourceRefs,
                 entryRefs: context.sceneDraft.entryRefs,
-                staleReason: sceneDraftStaleReason(
-                  context.sceneDraft,
-                  context.analysis,
-                ),
+                staleReason: context.startingPackageDraft
+                  ? startingPackageDraftStaleReason(
+                      context.startingPackageDraft,
+                      context.analysis,
+                    )
+                  : sceneDraftStaleReason(
+                      context.sceneDraft,
+                      context.analysis,
+                    ),
               }
             : null,
+          startingPackageDraft: context.startingPackageDraft,
+          capabilities: context.capabilities,
           openingDraft: context.openingDraft,
           aiCandidateSet: context.aiCandidateSet,
           aiStaleReason: context.aiStaleReason,
@@ -1233,17 +1793,27 @@ export function createOpeningSetupGate({
             allowSceneDraftAdvance: true,
           },
         );
-        const frozenOpening = buildFrozenOpening({
-          gameId: context.gameId,
-          analysis: context.analysis,
-          sceneDraft: context.sceneDraft,
-          openingDraft: context.openingDraft,
-          review: context.review,
-          aiCandidateSet: freezeAiStaleReason === null
-            ? context.aiCandidateSet
-            : null,
-          existing: context.frozenOpening,
-        });
+        const frozenOpening = context.mode === OPENING_DECISION_MODES.SANDBOX
+          ? buildFrozenStartingPackage({
+              gameId: context.gameId,
+              analysis: context.analysis,
+              startingPackageDraft: context.startingPackageDraft,
+              openingDraft: context.openingDraft,
+              capability: context.capabilities?.selected ?? null,
+              review: context.review,
+              existing: context.frozenOpening,
+            })
+          : buildFrozenOpening({
+              gameId: context.gameId,
+              analysis: context.analysis,
+              sceneDraft: context.sceneDraft,
+              openingDraft: context.openingDraft,
+              review: context.review,
+              aiCandidateSet: freezeAiStaleReason === null
+                ? context.aiCandidateSet
+                : null,
+              existing: context.frozenOpening,
+            });
         context.frozenOpening = await context.repository.saveFrozenOpening({
           gameId: context.gameId,
           frozenOpening,
@@ -1352,13 +1922,21 @@ export function createOpeningSetupGate({
         }
         const handoffRevision =
           (context.openingHandoff?.handoffRevision ?? 0) + 1;
-        const receipt = await handoffFrozenOpening({
-          registry: importedEngineAdapterRegistry,
-          gameId: context.gameId,
-          analysis: context.analysis,
-          frozenOpening: context.frozenOpening,
-          handoffRevision,
-        });
+        const receipt = context.frozenOpening.schemaVersion === 2
+          ? await handoffFrozenStartingPackage({
+              registry: importedEngineAdapterRegistry,
+              gameId: context.gameId,
+              analysis: context.analysis,
+              frozenOpening: context.frozenOpening,
+              handoffRevision,
+            })
+          : await handoffFrozenOpening({
+              registry: importedEngineAdapterRegistry,
+              gameId: context.gameId,
+              analysis: context.analysis,
+              frozenOpening: context.frozenOpening,
+              handoffRevision,
+            });
         context.openingHandoff = await context.repository.saveOpeningHandoff({
           gameId: context.gameId,
           receipt,
@@ -1405,7 +1983,7 @@ export function createOpeningSetupGate({
             available: sandboxModeAvailable,
             reason: sandboxModeAvailable
               ? null
-              : "沙盘配置尚未接通；当前可先选择场景开局或宿主原生开局。",
+              : "沙盘开局尚未启用；需要当前卡注册目标变量 Schema 后才能使用。",
           },
         ];
       }
@@ -1511,6 +2089,9 @@ export function createOpeningSetupGate({
         if (operation === "analyzeOpening") return analyzeOpening(args);
         if (operation === "readSceneDraft") return readSceneDraft(args);
         if (operation === "saveSceneDraft") return saveSceneDraft(args);
+        if (operation === "readStartingPackageDraft") return readStartingPackageDraft(args);
+        if (operation === "readStartingPackageTargets") return readStartingPackageTargets(args);
+        if (operation === "saveStartingPackageDraft") return saveStartingPackageDraft(args);
         if (operation === "readOpeningDraft") return readOpeningDraft(args);
         if (operation === "saveOpeningDraft") return saveOpeningDraft(args);
         if (operation === "readResidualCandidates") return readResidualCandidates(args);
@@ -1525,8 +2106,10 @@ export function createOpeningSetupGate({
         if (operation === "set") {
           return setEnabled(args.openingSetupEnabled);
         }
-        if (operation === "linkCard") return linkCard(args.cardId);
-        if (operation === "unlinkCard") return unlinkCard(args.cardId);
+        if (operation === "linkCard") return linkCard(args.cardId, args.gameId);
+        if (operation === "unlinkCard") return unlinkCard(args.cardId, args.gameId);
+        if (operation === "readUnlinkReminder") return readUnlinkReminder(args);
+        if (operation === "dismissUnlinkReminder") return dismissUnlinkReminder(args);
         throw gateError(
           "OPENING_SETUP_SETTING_OPERATION_INVALID",
           "Unknown opening setup settings operation",
@@ -1550,9 +2133,13 @@ export function createOpeningSetupGate({
             aiMemberDispose = null;
             aiMemberRegistered = false;
             try {
-              disposeFeature();
+              disposeGameRemoved();
             } finally {
-              disposeHandler?.();
+              try {
+                disposeFeature();
+              } finally {
+                disposeHandler?.();
+              }
             }
           }
         }
@@ -1560,6 +2147,17 @@ export function createOpeningSetupGate({
 
       const disposeHandler = tavern.handle(handlerName, settings);
       try {
+        if (typeof tavern.onGameRemoved === "function") {
+          const dispose = tavern.onGameRemoved(event => {
+            void handleGameRemoved(event).catch(error => {
+              logger?.warn?.(
+                "[dsht-program-card] failed to discard removed game data",
+                error,
+              );
+            });
+          });
+          if (typeof dispose === "function") disposeGameRemoved = dispose;
+        }
         const preference = await readPreference();
         desiredEnabled = preference.enabled;
         linkedCards = preference.links;

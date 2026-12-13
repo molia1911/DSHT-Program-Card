@@ -295,12 +295,17 @@ export function createV3PluginDefinition(runtimeOptions = {}) {
   }
   const {
     openingSetupEnabled,
+    targetCapabilityRegistry,
+    sandboxModeAvailable = false,
     ...definitionOptions
   } = runtimeOptions;
   if (typeof openingSetupEnabled !== "boolean") {
     if (openingSetupEnabled !== undefined) {
       throw new TypeError("openingSetupEnabled must be a boolean");
     }
+  }
+  if (typeof sandboxModeAvailable !== "boolean") {
+    throw new TypeError("sandboxModeAvailable must be a boolean");
   }
 
   return Object.freeze({
@@ -316,6 +321,8 @@ export function createV3PluginDefinition(runtimeOptions = {}) {
         tavern: ctx?.tavern,
         pluginName: DSHT_PROGRAM_CARD_PACKAGE_NAME,
         defaultEnabled,
+        targetCapabilityRegistry,
+        sandboxModeAvailable,
         logger: ctx?.logger,
         startFeature({ isCardLinked, repository } = {}) {
           runtime ??= createV3PluginRuntime({

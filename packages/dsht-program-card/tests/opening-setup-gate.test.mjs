@@ -5,6 +5,9 @@ import {
   createOpeningSetupGate,
   openingSetupSettingsHandlerName,
 } from "../src/services/opening-setup-gate.mjs";
+import {
+  createTargetCapabilityRegistry,
+} from "../src/services/target-capability-registry.mjs";
 
 const PLUGIN_NAME = "dsht-program-card";
 const HANDLER = openingSetupSettingsHandlerName(PLUGIN_NAME);
@@ -53,6 +56,7 @@ function createHarness({ data = null, updatePluginData = true } = {}) {
   let featureStarts = 0;
   let featureStops = 0;
   let lastStartArgs = null;
+  const gameRemovedHandlers = new Set();
   const tavern = {
     async readPluginData() {
       return stored === null ? null : structuredClone(stored);
@@ -98,6 +102,10 @@ function createHarness({ data = null, updatePluginData = true } = {}) {
       handlers.set(name, handler);
       return () => handlers.delete(name);
     },
+    onGameRemoved(handler) {
+      gameRemovedHandlers.add(handler);
+      return () => gameRemovedHandlers.delete(handler);
+    },
   };
   if (updatePluginData) {
     tavern.updatePluginData = async update => {
@@ -114,6 +122,12 @@ function createHarness({ data = null, updatePluginData = true } = {}) {
     get featureStarts() { return featureStarts; },
     get featureStops() { return featureStops; },
     get lastStartArgs() { return lastStartArgs; },
+    async emitGameRemoved(gameId) {
+      for (const handler of gameRemovedHandlers) {
+        await handler({ gameId });
+      }
+      await new Promise(resolve => setImmediate(resolve));
+    },
     startFeature(args) {
       featureStarts += 1;
       lastStartArgs = args;
@@ -389,6 +403,73 @@ test("linking and unlinking a supported card changes only the plugin preference"
   assert.deepEqual(harness.stored.openingSetupCardLinks, []);
 });
 
+test("unlinking the current card retains game data and exposes one dismissible reminder", async () => {
+  const harness = createHarness({
+    data: {
+      openingSetupEnabled: true,
+      openingSetupCardLinks: [{
+        cardId: SUPPORTED_CARD.cardId,
+        name: SUPPORTED_CARD.name,
+        revision: 1,
+      }],
+    },
+  });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+
+  await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "scene",
+  });
+  const beforeUnlink = structuredClone(harness.gameData.get("game-001"));
+  await settings({
+    op: "unlinkCard",
+    cardId: SUPPORTED_CARD.cardId,
+    gameId: "game-001",
+  });
+
+  assert.deepEqual(harness.stored.openingSetupCardLinks, []);
+  assert.deepEqual(
+    harness.gameData.get("game-001").openingDecision,
+    beforeUnlink.openingDecision,
+  );
+  const reminder = await settings({
+    op: "readUnlinkReminder",
+    gameId: "game-001",
+  });
+  assert.equal(reminder.cardId, SUPPORTED_CARD.cardId);
+  assert.equal(reminder.cardName, SUPPORTED_CARD.name);
+  assert.equal(reminder.phase, "draft");
+  assert.equal(reminder.dismissedAt, null);
+
+  const dismissed = await settings({
+    op: "dismissUnlinkReminder",
+    gameId: "game-001",
+  });
+  assert.ok(Number.isSafeInteger(dismissed.dismissedAt));
+  assert.equal(await settings({
+    op: "readUnlinkReminder",
+    gameId: "game-001",
+  }), null);
+
+  await settings({
+    op: "linkCard",
+    cardId: SUPPORTED_CARD.cardId,
+    gameId: "game-001",
+  });
+  assert.equal(harness.gameData.get("game-001").unlinkReminder, null);
+  assert.deepEqual(
+    harness.gameData.get("game-001").openingDecision,
+    beforeUnlink.openingDecision,
+  );
+});
+
 test("current-card lookup exposes gameplay only for a linked ready card", async () => {
   const harness = createHarness({
     data: {
@@ -659,6 +740,603 @@ test("a linked ordinary card can run bounded Page 2 analysis", async () => {
   assert.equal(entry.analysisAvailable, true);
 });
 
+test("Page 3 v2 starting package saves the common core through narrow RPC", async () => {
+  const harness = createHarness();
+  harness.tavern.readCardRaw = async () => ({
+    raw: {
+      data: {
+        name: "Plain Story",
+        description: "海边小镇里的生活流故事。",
+        tags: ["现代", "生活流"],
+        first_mes: "清晨，旅店刚刚开门。",
+        extensions: {},
+      },
+    },
+  });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  await settings({ op: "linkCard", cardId: SUPPORTED_CARD.cardId });
+  await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "scene",
+  });
+  const analysis = await settings({
+    op: "analyzeOpening",
+    gameId: "game-001",
+    selectedSourceIds: [],
+  });
+
+  const empty = await settings({
+    op: "readStartingPackageDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(empty.draft, null);
+  assert.equal(empty.source, "empty");
+
+  const saved = await settings({
+    op: "saveStartingPackageDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: null,
+    core: sceneValues(),
+  });
+  assert.equal(saved.draft.schemaVersion, 2);
+  assert.equal(saved.draft.revision, 1);
+  assert.equal(saved.draft.target, null);
+  assert.deepEqual(saved.draft.modules, []);
+  assert.equal(saved.draft.core.scene.location, "海边旅店");
+  assert.equal(
+    saved.draft.provenance.fields["core.scene.location"].suggestedBy,
+    "player",
+  );
+  assert.equal(saved.capabilities.status, "core-only");
+  assert.equal(saved.staleReason, null);
+
+  const reopened = await settings({
+    op: "readStartingPackageDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(reopened.source, "v2");
+  assert.equal(reopened.draft.revision, 1);
+  assert.equal(reopened.draft.core.protagonist.displayName, "林");
+  assert.equal(reopened.capabilities.status, "core-only");
+
+  const targets = await settings({
+    op: "readStartingPackageTargets",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(targets.capabilities.status, "core-only");
+  assert.deepEqual(targets.capabilities.candidates, []);
+
+  await assert.rejects(
+    settings({
+      op: "saveStartingPackageDraft",
+      gameId: "game-001",
+      analysisId: analysis.analysisId,
+      selectedSourceIds: [],
+      expectedRevision: 1,
+      core: sceneValues(),
+      target: {
+        cardId: SUPPORTED_CARD.cardId,
+      },
+    }),
+    error => error?.code === "STARTING_PACKAGE_TARGET_SERVER_OWNED",
+  );
+  await assert.rejects(
+    settings({
+      op: "saveStartingPackageDraft",
+      gameId: "game-001",
+      analysisId: analysis.analysisId,
+      selectedSourceIds: [],
+      expectedRevision: 1,
+      core: sceneValues(),
+      modules: [{
+        moduleId: "party",
+      }],
+    }),
+    error => error?.code === "STARTING_PACKAGE_SCENE_MODULES_NOT_ALLOWED",
+  );
+  await assert.rejects(
+    settings({
+      op: "saveStartingPackageDraft",
+      gameId: "game-001",
+      analysisId: analysis.analysisId,
+      selectedSourceIds: [],
+      expectedRevision: null,
+      core: sceneValues(),
+    }),
+    error => error?.code === "STARTING_PACKAGE_REVISION_CONFLICT",
+  );
+  await assert.rejects(
+    settings({
+      op: "readStartingPackageDraft",
+      gameId: "game-001",
+      analysisId: "analysis:stale",
+      selectedSourceIds: [],
+    }),
+    error => error?.code === "OPENING_SETUP_STARTING_PACKAGE_STALE",
+  );
+});
+
+test("Page 3 v2 reads an existing v1 scene draft without rewriting it", async () => {
+  const harness = createHarness();
+  harness.tavern.readCardRaw = async () => ({
+    raw: {
+      data: {
+        name: "Plain Story",
+        description: "海边小镇里的生活流故事。",
+        tags: ["现代", "生活流"],
+        first_mes: "清晨，旅店刚刚开门。",
+        extensions: {},
+      },
+    },
+  });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  await settings({ op: "linkCard", cardId: SUPPORTED_CARD.cardId });
+  await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "scene",
+  });
+  const analysis = await settings({
+    op: "analyzeOpening",
+    gameId: "game-001",
+    selectedSourceIds: [],
+  });
+  await settings({
+    op: "saveSceneDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: null,
+    values: sceneValues(),
+  });
+
+  const migrated = await settings({
+    op: "readStartingPackageDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(migrated.source, "sceneDraft-v1");
+  assert.equal(migrated.draft.revision, 1);
+  assert.equal(migrated.draft.core.scene.location, "海边旅店");
+  assert.deepEqual(migrated.draft.modules, []);
+  assert.equal(
+    (await settings({
+      op: "readSceneDraft",
+      gameId: "game-001",
+      analysisId: analysis.analysisId,
+      selectedSourceIds: [],
+    })).draft.schemaVersion,
+    1,
+  );
+});
+
+test("sandbox v2 resolves a target capability and saves declared modules", async () => {
+  const harness = createHarness();
+  harness.tavern.readCardRaw = async () => ({
+    raw: {
+      data: {
+        name: "Plain Story",
+        description: "海边小镇里的生活流故事。",
+        tags: ["现代", "生活流"],
+        first_mes: "清晨，旅店刚刚开门。",
+        extensions: {},
+      },
+    },
+  });
+  const registry = createTargetCapabilityRegistry({
+    descriptors: [targetDescriptor()],
+  });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    sandboxModeAvailable: true,
+    targetCapabilityRegistry: registry,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  await settings({ op: "linkCard", cardId: SUPPORTED_CARD.cardId });
+  await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "sandbox",
+  });
+  const analysis = await settings({
+    op: "analyzeOpening",
+    gameId: "game-001",
+    selectedSourceIds: [],
+  });
+
+  const targets = await settings({
+    op: "readStartingPackageTargets",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(targets.capabilities.status, "available");
+  assert.equal(targets.capabilities.selected.adapterId, "adapter-a");
+  assert.equal(
+    targets.capabilities.selected.target.variableSchemaId,
+    "linwei.variables",
+  );
+  assert.equal(targets.capabilities.selected.modules[0].moduleId, "party");
+
+  const saved = await settings({
+    op: "saveStartingPackageDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: null,
+    core: sceneValues(),
+    modules: [{
+      moduleId: "party",
+      enabled: true,
+      values: {
+        members: ["店主"],
+      },
+    }],
+  });
+  assert.equal(saved.draft.mode, "sandbox");
+  assert.equal(saved.draft.target.adapterId, "adapter-a");
+  assert.equal(saved.draft.modules[0].moduleId, "party");
+  assert.equal(saved.draft.modules[0].moduleVersion, "1.0.0");
+  assert.deepEqual(saved.draft.modules[0].values.members, ["店主"]);
+  assert.deepEqual(saved.draft.validation.missing, []);
+  assert.equal(saved.capabilities.status, "available");
+  assert.equal(saved.capabilities.selected.adapterId, "adapter-a");
+
+  const reopened = await settings({
+    op: "readStartingPackageDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(reopened.draft.target.adapterId, "adapter-a");
+  assert.equal(reopened.capabilities.selected.adapterId, "adapter-a");
+
+  const incomplete = await settings({
+    op: "saveStartingPackageDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: 1,
+    core: sceneValues(),
+    modules: [{
+      moduleId: "party",
+      enabled: true,
+      values: {},
+    }],
+  });
+  assert.equal(incomplete.draft.revision, 2);
+  assert.equal(
+    incomplete.draft.validation.missing.includes("modules.party.members"),
+    true,
+  );
+
+  await assert.rejects(
+    settings({
+      op: "saveStartingPackageDraft",
+      gameId: "game-001",
+      analysisId: analysis.analysisId,
+      selectedSourceIds: [],
+      expectedRevision: 2,
+      core: sceneValues(),
+      modules: [{
+        moduleId: "inventory",
+        enabled: true,
+        values: {
+          money: 100,
+        },
+      }],
+    }),
+    error => error?.code === "TARGET_MODULE_UNSUPPORTED",
+  );
+  await assert.rejects(
+    settings({
+      op: "saveStartingPackageDraft",
+      gameId: "game-001",
+      analysisId: analysis.analysisId,
+      selectedSourceIds: [],
+      expectedRevision: 2,
+      core: sceneValues(),
+      target: {
+        adapterId: "adapter-a",
+      },
+    }),
+    error => error?.code === "STARTING_PACKAGE_TARGET_SERVER_OWNED",
+  );
+});
+
+test("7E freezes a sandbox starting package and reads back target modules", async () => {
+  const harness = createHarness();
+  harness.tavern.readCardRaw = async () => ({
+    raw: {
+      data: {
+        name: "Plain Story",
+        description: "海边小镇里的生活流故事。",
+        tags: ["现代", "生活流"],
+        first_mes: "清晨，旅店刚刚开门。",
+        extensions: {},
+      },
+    },
+  });
+  const registry = createTargetCapabilityRegistry({
+    descriptors: [targetDescriptor()],
+  });
+  const adapter = {
+    adapterId: "adapter-a",
+    version: "1.0.0",
+    contractVersion: 1,
+    async supports() {
+      return { supported: true };
+    },
+    async initialize({ frozenOpening }) {
+      assert.equal(frozenOpening.schemaVersion, 2);
+      return {
+        accepted: true,
+        engine: {
+          providerKey: "fake.provider",
+          gameMode: "program-card",
+          version: "2.0.0",
+        },
+        unsupportedFields: [],
+      };
+    },
+    async readback({ frozenOpening }) {
+      return {
+        snapshotDigest: frozenOpening.snapshotDigest,
+        stateDigest: "sha256:" + "8".repeat(64),
+        slotIds: [
+          "protagonist.displayName",
+          "protagonist.identity",
+          "scene.location",
+          "scene.time",
+          "scene.situation",
+          "cast.present",
+          "relationships",
+          "modules.party.members",
+        ],
+      };
+    },
+  };
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    sandboxModeAvailable: true,
+    targetCapabilityRegistry: registry,
+    startFeature: harness.startFeature,
+    engineAdapters: [adapter],
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  await settings({ op: "linkCard", cardId: SUPPORTED_CARD.cardId });
+  await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "sandbox",
+  });
+  const analysis = await settings({
+    op: "analyzeOpening",
+    gameId: "game-001",
+    selectedSourceIds: [],
+  });
+  await settings({
+    op: "saveStartingPackageDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: null,
+    core: sceneValues(),
+    modules: [{
+      moduleId: "party",
+      enabled: true,
+      values: {
+        members: ["店主"],
+      },
+    }],
+  });
+  await settings({
+    op: "saveOpeningDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: null,
+    values: openingValues(analysis, {
+      content: "清晨，旅店刚刚开门，店主正在擦杯子。",
+    }),
+  });
+
+  const review = await settings({
+    op: "readOpeningReview",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(review.openingMode, "sandbox");
+  assert.equal(review.openingReview.schemaVersion, 2);
+  assert.equal(review.openingReview.canFreeze, true);
+  assert.equal(review.startingPackageDraft.target.adapterId, "adapter-a");
+
+  const frozen = await settings({
+    op: "freezeOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedFrozenRevision: null,
+  });
+  assert.equal(frozen.frozenOpening.schemaVersion, 2);
+  assert.equal(frozen.frozenOpening.target.gameMode, "program-card");
+  assert.equal(frozen.frozenOpening.modules[0].values.members[0], "店主");
+  assert.ok(frozen.frozenOpening.handoff.requiredFields.includes(
+    "modules.party.members",
+  ));
+  const repeatedFreeze = await settings({
+    op: "freezeOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedFrozenRevision: null,
+  });
+  assert.equal(
+    repeatedFreeze.frozenOpening.frozenRevision,
+    frozen.frozenOpening.frozenRevision,
+  );
+  assert.equal(
+    repeatedFreeze.frozenOpening.snapshotDigest,
+    frozen.frozenOpening.snapshotDigest,
+  );
+
+  const ready = await settings({
+    op: "readOpeningHandoff",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(ready.status, "ready");
+  const consumed = await settings({
+    op: "handoffOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(consumed.status, "consumed");
+  assert.equal(consumed.receipt.schemaVersion, 2);
+  assert.ok(consumed.receipt.appliedFieldPaths.includes(
+    "modules.party.members",
+  ));
+  assert.equal(consumed.receipt.target.gameMode, "program-card");
+  const repeatedHandoff = await settings({
+    op: "handoffOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(repeatedHandoff.receipt.receiptId, consumed.receipt.receiptId);
+});
+
+test("sandbox v2 requires an explicit adapter when multiple targets match", async () => {
+  const harness = createHarness();
+  harness.tavern.readCardRaw = async () => ({
+    raw: {
+      data: {
+        name: "Plain Story",
+        description: "海边小镇里的生活流故事。",
+        tags: ["现代", "生活流"],
+        first_mes: "清晨，旅店刚刚开门。",
+        extensions: {},
+      },
+    },
+  });
+  const registry = createTargetCapabilityRegistry({
+    descriptors: [
+      targetDescriptor({ adapterId: "adapter-a" }),
+      targetDescriptor({
+        adapterId: "adapter-b",
+        variableSchemaId: "dafeiyu.variables",
+        moduleId: "inventory",
+        fields: [{
+          path: "money",
+          type: "integer",
+          required: true,
+          minimum: 0,
+        }],
+        readbackFields: ["money"],
+      }),
+    ],
+  });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    sandboxModeAvailable: true,
+    targetCapabilityRegistry: registry,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  await settings({ op: "linkCard", cardId: SUPPORTED_CARD.cardId });
+  await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "sandbox",
+  });
+  const analysis = await settings({
+    op: "analyzeOpening",
+    gameId: "game-001",
+    selectedSourceIds: [],
+  });
+
+  const targets = await settings({
+    op: "readStartingPackageTargets",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(targets.capabilities.status, "ambiguous");
+  assert.equal(targets.capabilities.candidates.length, 2);
+
+  await assert.rejects(
+    settings({
+      op: "saveStartingPackageDraft",
+      gameId: "game-001",
+      analysisId: analysis.analysisId,
+      selectedSourceIds: [],
+      expectedRevision: null,
+      core: sceneValues(),
+      modules: [{
+        moduleId: "party",
+        enabled: true,
+        values: {
+          members: ["店主"],
+        },
+      }],
+    }),
+    error => error?.code === "STARTING_PACKAGE_TARGET_AMBIGUOUS",
+  );
+
+  const selected = await settings({
+    op: "saveStartingPackageDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: null,
+    selectedAdapterId: "adapter-b",
+    core: sceneValues(),
+    modules: [{
+      moduleId: "inventory",
+      enabled: true,
+      values: {
+        money: 100,
+      },
+    }],
+  });
+  assert.equal(selected.draft.target.adapterId, "adapter-b");
+  assert.equal(selected.draft.target.variableSchemaId, "dafeiyu.variables");
+  assert.equal(selected.draft.modules[0].moduleId, "inventory");
+  assert.equal(selected.capabilities.selected.adapterId, "adapter-b");
+});
+
 function sceneValues(overrides = {}) {
   return {
     protagonist: {
@@ -678,6 +1356,42 @@ function sceneValues(overrides = {}) {
       relation: "初次见面",
     }],
     ...overrides,
+  };
+}
+
+function targetDescriptor({
+  adapterId = "adapter-a",
+  moduleId = "party",
+  variableSchemaId = "linwei.variables",
+  fields = [{
+    path: "members",
+    type: "array",
+    required: true,
+    maxItems: 12,
+  }],
+  readbackFields = ["members"],
+} = {}) {
+  return {
+    schemaVersion: 1,
+    adapterId,
+    adapterVersion: "1.0.0",
+    contractVersion: 1,
+    engineFamily: "tavern:program-card",
+    engineVersion: "1.0.0",
+    gameMode: "program-card",
+    variableSchemas: [{
+      variableSchemaId,
+      variableSchemaVersion: "1.0.0",
+      cardIds: [SUPPORTED_CARD.cardId],
+      modules: [{
+        moduleId,
+        moduleVersion: "1.0.0",
+        required: false,
+        targetKind: "extension",
+        fields,
+        readbackFields,
+      }],
+    }],
   };
 }
 
@@ -1329,6 +2043,59 @@ test("6C cancellation prevents a late AI result from being stored", async () => 
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
   })).candidateSet, null);
+});
+
+test("host game removal cancels AI work and tombstones all later repository access", async () => {
+  const harness = createHarness();
+  harness.tavern.runTask = ({ signal }) => new Promise((resolve, reject) => {
+    signal.addEventListener("abort", () => {
+      reject(signal.reason || Object.assign(new Error("cancelled"), {
+        code: "OPENING_AI_CANCELLED",
+      }));
+    }, { once: true });
+  });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  const disposeGate = await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  const analysis = await prepareReviewableOpening(
+    harness,
+    settings,
+    sceneValues({
+      scene: {
+        location: "海边旅店",
+        time: "",
+        situation: "旅店刚刚开门。",
+      },
+    }),
+  );
+  const pending = settings({
+    op: "generateResidualCandidates",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  const pendingResult = pending.then(
+    () => null,
+    error => error,
+  );
+  await new Promise(resolve => setImmediate(resolve));
+
+  await harness.emitGameRemoved("game-001");
+  await harness.emitGameRemoved("game-001");
+  assert.equal((await pendingResult)?.code, "OPENING_AI_CANCELLED");
+  await assert.rejects(
+    settings({
+      op: "readUnlinkReminder",
+      gameId: "game-001",
+    }),
+    error => error?.code === "GAME_REMOVED",
+  );
+  disposeGate();
+  await harness.emitGameRemoved("game-001");
 });
 
 test("6D review freezes one snapshot and 6E fails closed without an adapter", async () => {

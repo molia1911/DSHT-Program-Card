@@ -99,7 +99,11 @@ function allElements(node, predicate, found = []) {
   return found;
 }
 
-function entryResult({ decision = null, stale = false } = {}) {
+function entryResult({
+  decision = null,
+  stale = false,
+  sandboxAvailable = false,
+} = {}) {
   return {
     gameId: "game-1",
     cardId: "cards/a",
@@ -116,8 +120,8 @@ function entryResult({ decision = null, stale = false } = {}) {
       {
         mode: "sandbox",
         label: "使用沙盘开局",
-        available: false,
-        reason: "沙盘配置尚未接通。",
+        available: sandboxAvailable,
+        reason: sandboxAvailable ? null : "沙盘配置尚未接通。",
       },
     ],
   };
@@ -440,6 +444,130 @@ function sceneContext(values = emptyDraftValues(), revision = null) {
   };
 }
 
+function startingPackageCapability(status = "available") {
+  const target = {
+    cardId: "cards/a",
+    cardRevision: 2,
+    engineFamily: "tavern:program-card",
+    engineVersion: "1.0.0",
+    gameMode: "life-sim",
+    variableSchemaId: "dafeiyu.variables",
+    variableSchemaVersion: "1.0.0",
+    adapterId: "dafeiyu-adapter",
+    adapterVersion: "1.0.0",
+    capabilityDigest: "sha256:" + "7".repeat(64),
+  };
+  const selected = status === "available"
+    ? {
+        adapterId: "dafeiyu-adapter",
+        adapterVersion: "1.0.0",
+        engineFamily: "tavern:program-card",
+        engineVersion: "1.0.0",
+        gameMode: "life-sim",
+        variableSchemaId: "dafeiyu.variables",
+        variableSchemaVersion: "1.0.0",
+        capabilityDigest: "sha256:" + "7".repeat(64),
+        target,
+        modules: [{
+          moduleId: "party",
+          moduleVersion: "1.0.0",
+          required: true,
+          targetKind: "extension",
+          fields: [{
+            path: "members",
+            type: "array",
+            required: true,
+            maxItems: 12,
+          }, {
+            path: "note",
+            type: "string",
+            required: false,
+            maxLength: 120,
+          }],
+          readbackFields: ["members"],
+        }, {
+          moduleId: "inventory",
+          moduleVersion: "1.0.0",
+          required: false,
+          targetKind: "extension",
+          fields: [{
+            path: "money",
+            type: "integer",
+            required: true,
+            minimum: 0,
+          }],
+          readbackFields: ["money"],
+        }],
+      }
+    : null;
+  return {
+    schemaVersion: 1,
+    status,
+    reason: status === "available"
+      ? null
+      : status === "ambiguous"
+        ? "多个目标适配器支持当前卡；不会按注册顺序猜测。"
+        : status === "core-only"
+          ? "当前卡没有已注册的目标变量 Schema。"
+          : "当前目标能力不可用。",
+    selected,
+    candidates: status === "ambiguous"
+      ? [structuredClone(selected), structuredClone(selected)]
+      : selected
+        ? [structuredClone(selected)]
+        : [],
+    staleReason: null,
+  };
+}
+
+function startingPackageDraft({
+  values = emptyDraftValues(),
+  revision = 1,
+  modules = [],
+  capability = startingPackageCapability(),
+} = {}) {
+  return {
+    schemaVersion: 2,
+    draftId: "starting-package:test",
+    revision,
+    mode: "sandbox",
+    target: capability.selected?.target || null,
+    core: structuredClone(values),
+    modules: structuredClone(modules),
+    provenance: {
+      analysisId: "analysis:1",
+      sourceDigest: "sha256:" + "a".repeat(64),
+      sourceRefs: [],
+      entryRefs: [],
+      fields: {},
+    },
+    validation: {
+      missing: [],
+      ambiguous: [],
+      conflicts: [],
+      unsupported: [],
+    },
+    savedAt: 100,
+  };
+}
+
+function startingPackageContext({
+  draft = null,
+  capabilityStatus = "available",
+} = {}) {
+  return {
+    schemaVersion: 2,
+    gameId: "game-1",
+    analysisId: "analysis:1",
+    sourceDigest: "sha256:" + "a".repeat(64),
+    card: analysisResult().card,
+    source: draft ? "v2" : "empty",
+    draft,
+    staleReason: null,
+    capabilities: startingPackageCapability(capabilityStatus),
+  };
+}
+
 function openingContext(sceneDraft, draft = null) {
   return {
     schemaVersion: 1,
@@ -589,6 +717,9 @@ function createHarness({
   analysis = analysisResult(),
   sceneDraft = null,
   openingDraft = null,
+  sandboxAvailable = false,
+  startingPackage = null,
+  startingPackageCapabilityStatus = "available",
 } = {}) {
   const calls = [];
   const React = fakeReact();
@@ -600,6 +731,9 @@ function createHarness({
   let currentOpeningDraft = openingDraft === null
     ? null
     : structuredClone(openingDraft);
+  let currentStartingPackage = startingPackage === null
+    ? null
+    : structuredClone(startingPackage);
   let currentAiCandidateSet = null;
   let currentFrozenOpening = null;
   let currentHandoffReceipt = null;
@@ -610,7 +744,10 @@ function createHarness({
     async callHost(name, args) {
       calls.push({ name, args });
       if (args.op === "openingEntry") {
-        return entryResult({ decision: currentDecision });
+        return entryResult({
+          decision: currentDecision,
+          sandboxAvailable,
+        });
       }
       if (args.op === "selectOpeningMode") {
         currentDecision = {
@@ -637,10 +774,57 @@ function createHarness({
         };
         return sceneContext(currentSceneDraft.values, revision);
       }
+      if (args.op === "readStartingPackageDraft") {
+        return startingPackageContext({
+          draft: currentStartingPackage,
+          capabilityStatus: startingPackageCapabilityStatus,
+        });
+      }
+      if (args.op === "readStartingPackageTargets") {
+        return {
+          schemaVersion: 1,
+          gameId: "game-1",
+          analysisId: "analysis:1",
+          card: analysisResult().card,
+          capabilities: startingPackageCapability(
+            startingPackageCapabilityStatus,
+          ),
+        };
+      }
+      if (args.op === "saveStartingPackageDraft") {
+        const revision = (args.expectedRevision ?? 0) + 1;
+        const capability = startingPackageCapability(
+          startingPackageCapabilityStatus,
+        );
+        currentStartingPackage = startingPackageDraft({
+          values: args.core,
+          revision,
+          modules: args.modules,
+          capability,
+        });
+        return startingPackageContext({
+          draft: currentStartingPackage,
+          capabilityStatus: startingPackageCapabilityStatus,
+        });
+      }
       if (args.op === "readOpeningDraft") {
-        return openingContext(currentSceneDraft, currentOpeningDraft);
+        const openingBase = currentSceneDraft || (currentStartingPackage
+          ? {
+              draftId: currentStartingPackage.draftId,
+              revision: currentStartingPackage.revision,
+              values: currentStartingPackage.core,
+            }
+          : null);
+        return openingContext(openingBase, currentOpeningDraft);
       }
       if (args.op === "saveOpeningDraft") {
+        const openingBase = currentSceneDraft || (currentStartingPackage
+          ? {
+              draftId: currentStartingPackage.draftId,
+              revision: currentStartingPackage.revision,
+              values: currentStartingPackage.core,
+            }
+          : null);
         const revision = (args.expectedRevision ?? 0) + 1;
         currentOpeningDraft = {
           revision,
@@ -648,11 +832,11 @@ function createHarness({
           sourceOpeningId: args.values.sourceOpeningId,
           content: args.values.content,
           sceneDraftRef: {
-            draftId: currentSceneDraft.draftId,
-            revision: currentSceneDraft.revision,
+            draftId: openingBase.draftId,
+            revision: openingBase.revision,
           },
         };
-        return openingContext(currentSceneDraft, currentOpeningDraft);
+        return openingContext(openingBase, currentOpeningDraft);
       }
       if (args.op === "readResidualCandidates") {
         return aiContext(currentAiCandidateSet);
@@ -1210,6 +1394,220 @@ test("Stage 3 sections collapse independently with live summaries and status", a
   currentToggles = allElements(scene.tree, node =>
     node.type === "button" && node.props?.["data-section-toggle"]);
   assert.equal(currentToggles[1].props["aria-expanded"], false);
+});
+
+test("sandbox Stage 3 auto-binds the target and saves declared modules without an adapter choice", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "sandbox",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+    sandboxAvailable: true,
+  });
+  let tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  let scene = await renderChildComponent(harness, tree);
+
+  assert.ok(findElement(scene.tree, node =>
+    node.type === "h1"
+    && node.children?.[0] === "把这一局，交给目标卡自己的变量。"));
+  assert.equal(scene.element.props.visible, true);
+  assert.ok(findElement(scene.tree, node =>
+    node.props?.["data-starting-package"] === "v2"
+    && node.props?.["data-target-status"] === "available"));
+  assert.ok(findElement(scene.tree, node =>
+    node.props?.["data-target-binding"] === "server-owned"));
+  assert.ok(findElement(scene.tree, node =>
+    typeof node.children?.[0] === "string"
+    && node.children[0].includes("life-sim")));
+  assert.equal(
+    allElements(scene.tree, node =>
+      node.type === "button" && node.props?.["data-module-toggle"]).length,
+    2,
+  );
+  assert.equal(
+    allElements(scene.tree, node =>
+      node.props?.["data-section-toggle"]).length,
+    4,
+  );
+  assert.equal(
+    harness.calls.filter(call => call.args.op === "readStartingPackageDraft")
+      .length,
+    1,
+  );
+  assert.equal(
+    harness.calls.filter(call =>
+      call.args.op === "generateResidualCandidates").length,
+    0,
+  );
+
+  async function change(predicate, value) {
+    const field = findElement(scene.tree, predicate);
+    assert.ok(field);
+    field.props.onChange({ target: { value } });
+    scene.tree = await harness.React.render(
+      scene.element.type,
+      scene.element.props,
+    );
+  }
+
+  await change(
+    node => node.type === "input" && node.props?.id === "flow-sandbox-name",
+    "林",
+  );
+  await change(
+    node => node.type === "input" && node.props?.id === "flow-sandbox-location",
+    "旧港码头",
+  );
+  await change(
+    node => node.type === "textarea"
+      && node.props?.id === "flow-sandbox-situation",
+    "货船刚刚靠岸。",
+  );
+  const partyMembers = findElement(scene.tree, node =>
+    node.props?.["data-module-field"] === "party.members");
+  assert.ok(partyMembers);
+  const membersInput = findElement(partyMembers, node =>
+    node.type === "textarea" && !node.props?.disabled);
+  assert.ok(membersInput);
+  membersInput.props.onChange({ target: { value: "阿岚\n小周" } });
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+
+  const inventorySwitch = findElement(scene.tree, node =>
+    node.type === "input"
+    && node.props?.["aria-label"] === "启用模块 inventory");
+  assert.ok(inventorySwitch);
+  inventorySwitch.props.onChange({ target: { checked: true } });
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  const inventoryField = findElement(scene.tree, node =>
+    node.props?.["data-module-field"] === "inventory.money");
+  const moneyInput = findElement(inventoryField, node =>
+    node.type === "input" && node.props?.type === "number");
+  moneyInput.props.onChange({ target: { value: "35" } });
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+
+  await findElement(scene.tree, node =>
+    node.props?.["data-save-starting-package"] === "true").props.onClick();
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+  const saveCall = harness.calls.find(call =>
+    call.args.op === "saveStartingPackageDraft");
+  assert.ok(saveCall);
+  assert.equal(saveCall.args.expectedRevision, null);
+  assert.equal(Object.hasOwn(saveCall.args, "target"), false);
+  assert.equal(saveCall.args.core.protagonist.displayName, "林");
+  assert.deepEqual(
+    saveCall.args.modules.find(module => module.moduleId === "party").values.members,
+    ["阿岚", "小周"],
+  );
+  assert.equal(
+    saveCall.args.modules.find(module => module.moduleId === "inventory").values.money,
+    35,
+  );
+  assert.ok(findElement(scene.tree, node =>
+    node.type === "p"
+    && node.children?.[0] === "沙盘起始包已保存 · revision 1"));
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "button"
+    && node.props?.["data-adapter-choice"]), null);
+});
+
+test("sandbox Stage 3 fails closed without exposing an adapter selector", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "sandbox",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+    sandboxAvailable: true,
+    startingPackageCapabilityStatus: "ambiguous",
+  });
+  let tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  const scene = await renderChildComponent(harness, tree);
+
+  assert.ok(findElement(scene.tree, node =>
+    node.props?.["data-target-status"] === "ambiguous"));
+  assert.ok(findElement(scene.tree, node =>
+    typeof node.children?.[0] === "string"
+    && node.children[0] === "目标不唯一，已失败关闭"));
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "button" && node.props?.["data-adapter-choice"]), null);
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "button" && node.props?.["data-module-toggle"]), null);
+  const save = findElement(scene.tree, node =>
+    node.props?.["data-save-starting-package"] === "true");
+  assert.equal(save.props.disabled, true);
+});
+
+test("sandbox Stage 3 saves and continues to the shared opening-text stage", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "sandbox",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+    sandboxAvailable: true,
+  });
+  let tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  let scene = await renderChildComponent(harness, tree);
+
+  async function change(predicate, value) {
+    const field = findElement(scene.tree, predicate);
+    field.props.onChange({ target: { value } });
+    scene.tree = await harness.React.render(
+      scene.element.type,
+      scene.element.props,
+    );
+  }
+  await change(
+    node => node.type === "input" && node.props?.id === "flow-sandbox-name",
+    "林",
+  );
+  await change(
+    node => node.type === "input" && node.props?.id === "flow-sandbox-location",
+    "旧港码头",
+  );
+  await change(
+    node => node.type === "textarea"
+      && node.props?.id === "flow-sandbox-situation",
+    "货船刚刚靠岸。",
+  );
+  const partyMembers = findElement(scene.tree, node =>
+    node.props?.["data-module-field"] === "party.members");
+  const membersInput = findElement(partyMembers, node =>
+    node.type === "textarea" && !node.props?.disabled);
+  membersInput.props.onChange({ target: { value: "阿岚" } });
+  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
+
+  findElement(scene.tree, node =>
+    node.props?.["data-continue-starting-package"] === "true").props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  tree = await renderWorkspace(harness);
+  const opening = await renderChildComponent(harness, tree);
+  assert.ok(findElement(opening.tree, node =>
+    node.type === "h1" && node.children?.[0] === "这一局，从哪里开口？"));
+  assert.ok(harness.calls.some(call =>
+    call.args.op === "saveStartingPackageDraft"));
+  assert.ok(harness.calls.some(call =>
+    call.args.op === "readOpeningDraft"));
 });
 
 test("Stage 4 opens after a saved scene draft and persists one selected opening", async () => {

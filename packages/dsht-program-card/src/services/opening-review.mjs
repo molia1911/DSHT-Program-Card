@@ -72,7 +72,7 @@ function timeBucket(text) {
     bucket.terms.some(term => value.includes(term)))?.id || null;
 }
 
-function narrativeChecks({ sceneDraft, openingDraft, analysis }) {
+export function narrativeChecks({ sceneDraft, openingDraft, analysis }) {
   const checks = [];
   const sceneTime = sceneDraft?.values?.scene?.time || "";
   const openingText = openingDraft?.content || "";

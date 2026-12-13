@@ -289,11 +289,14 @@ export function registerOpeningSetupGateClient({
   async function setCardLinked(cardId, linked) {
     if (disposed || state.busy) return null;
     publish({ busy: true, error: null });
+    const gameId = currentGameIdValue();
     try {
       const value = await tavernUi.callHost(handlerName, {
         op: linked ? "linkCard" : "unlinkCard",
         cardId,
+        ...(gameId ? { gameId } : {}),
       });
+      if (!linked) disposeGameplayView();
       const snapshot = applyHostSnapshot(value);
       notifyOtherTabs();
       return snapshot;
@@ -301,6 +304,35 @@ export function registerOpeningSetupGateClient({
       publish({ busy: false, error: settingsError(error) });
       return null;
     }
+  }
+
+  async function readUnlinkReminder(gameId) {
+    const reminder = await tavernUi.callHost(handlerName, {
+      op: "readUnlinkReminder",
+      gameId,
+    });
+    if (reminder === null) return null;
+    if (!reminder
+      || typeof reminder !== "object"
+      || typeof reminder.cardId !== "string"
+      || typeof reminder.cardName !== "string"
+      || !["none", "draft", "frozen", "running"].includes(reminder.phase)
+      || !Number.isSafeInteger(reminder.createdAt)
+      || (reminder.dismissedAt !== null
+        && !Number.isSafeInteger(reminder.dismissedAt))) {
+      throw clientError(
+        "OPENING_UNLINK_REMINDER_INVALID",
+        "解除关联提醒返回了无效结果",
+      );
+    }
+    return reminder;
+  }
+
+  async function dismissUnlinkReminder(gameId) {
+    return tavernUi.callHost(handlerName, {
+      op: "dismissUnlinkReminder",
+      gameId,
+    });
   }
 
   function OpeningSetupNativeEntry({ gameId }) {
@@ -538,6 +570,7 @@ export function registerOpeningSetupGateClient({
 
   function OpeningSetupPanel() {
     const [snapshot, setSnapshot] = React.useState(state);
+    const [unlinkConfirmId, setUnlinkConfirmId] = React.useState("");
     React.useEffect(() => {
       const unsubscribe = subscribe(() => setSnapshot(state));
       void refresh();
@@ -558,42 +591,92 @@ export function registerOpeningSetupGateClient({
         key: card.cardId,
         "data-card-id": card.cardId,
         "data-opening-setup-card-state": cardState,
-        style: {
-          display: "grid",
-          gridTemplateColumns: "minmax(0, 1fr) auto",
-          gap: "12px",
-          alignItems: "center",
-          padding: "10px 0",
-          borderTop: "1px solid color-mix(in srgb, currentColor 14%, transparent)",
-        },
       },
-        h("div", { style: { minWidth: 0 } },
-          h("strong", {
-            style: {
-              display: "block",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            },
-          }, card.name || card.fileName || card.cardId),
-          h("span", {
-            style: {
-              display: "block",
-              marginTop: "3px",
-              opacity: 0.68,
-              fontSize: "12px",
-            },
-          }, stateLabel),
-        ),
-        h("button", {
-          type: "button",
-          disabled: buttonDisabled,
-          "aria-pressed": card.linked === true,
-          onClick: () => void setCardLinked(
-            card.cardId,
-            canRelink || card.linked !== true,
+        h("div", {
+          style: {
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1fr) auto",
+            gap: "12px",
+            alignItems: "center",
+            padding: "10px 0",
+            borderTop: "1px solid color-mix(in srgb, currentColor 14%, transparent)",
+          },
+        },
+          h("div", { style: { minWidth: 0 } },
+            h("strong", {
+              style: {
+                display: "block",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              },
+            }, card.name || card.fileName || card.cardId),
+            h("span", {
+              style: {
+                display: "block",
+                marginTop: "3px",
+                opacity: 0.68,
+                fontSize: "12px",
+              },
+            }, stateLabel),
           ),
-        }, buttonLabel),
+          h("button", {
+            type: "button",
+            disabled: buttonDisabled,
+            "aria-pressed": card.linked === true,
+            onClick: () => {
+              if (card.linked === true && !canRelink) {
+                setUnlinkConfirmId(card.cardId);
+                return;
+              }
+              void setCardLinked(
+                card.cardId,
+                canRelink || card.linked !== true,
+              );
+            },
+          }, buttonLabel),
+        ),
+        unlinkConfirmId === card.cardId
+          ? h("section", {
+              role: "alertdialog",
+              "aria-label": "确认取消关联",
+              "data-opening-setup-unlink-confirm": card.cardId,
+              style: {
+                margin: "0 0 10px",
+                padding: "11px 12px",
+                border: "1px solid color-mix(in srgb, #b67a4a 30%, transparent)",
+                borderRadius: "12px",
+                background: "color-mix(in srgb, #b67a4a 7%, transparent)",
+              },
+            },
+              h("strong", { style: { display: "block", fontSize: "12px" } },
+                "取消关联这张卡？",
+              ),
+              h("p", {
+                style: {
+                  margin: "5px 0 9px",
+                  opacity: .78,
+                  fontSize: "11.5px",
+                  lineHeight: 1.55,
+                },
+              }, "不会删除人物卡、世界书或已保存的开局数据。当前局会立即退出通用开局并回到宿主原生流程；以后可重新关联继续查看。"),
+              h("div", { style: { display: "flex", gap: "8px", justifyContent: "flex-end" } },
+                h("button", {
+                  type: "button",
+                  disabled: snapshot.busy,
+                  onClick: () => setUnlinkConfirmId(""),
+                }, "保留关联"),
+                h("button", {
+                  type: "button",
+                  disabled: snapshot.busy,
+                  onClick: async () => {
+                    await setCardLinked(card.cardId, false);
+                    setUnlinkConfirmId("");
+                  },
+                }, "取消关联"),
+              ),
+            )
+          : null,
       );
     });
 
@@ -675,8 +758,130 @@ export function registerOpeningSetupGateClient({
     );
   }
 
+  function OpeningUnlinkStatusSection({ gameId }) {
+    const [reminder, setReminder] = React.useState(null);
+    const [busy, setBusy] = React.useState(false);
+    const [error, setError] = React.useState(null);
+    React.useEffect(() => {
+      let active = true;
+      async function load() {
+        if (!gameId || state.openingSetupEnabled !== true) {
+          if (active) setReminder(null);
+          return;
+        }
+        try {
+          const next = await readUnlinkReminder(gameId);
+          if (active) {
+            setReminder(next);
+            setError(null);
+          }
+        } catch (cause) {
+          if (active) setError(settingsError(cause));
+        }
+      }
+      void load();
+      const unsubscribe = subscribe(() => void load());
+      return () => {
+        active = false;
+        unsubscribe();
+      };
+    }, [gameId, state.openingSetupEnabled]);
+
+    if (!reminder || state.openingSetupEnabled !== true) return null;
+    const phaseMessage = reminder.phase === "running"
+      ? "这一局已经进入产品二运行期，不能自动转换成宿主原生流程。已生成的数据仍然保留。"
+      : reminder.phase === "frozen"
+        ? "冻结起始包已保留。当前局可以使用宿主原生流程，重新关联后可继续查看。"
+        : reminder.phase === "draft"
+          ? "起始包草稿已保留。当前局已经回到宿主原生流程，重新关联后可继续编辑。"
+          : "当前局已经回到宿主原生流程。";
+    return h("section", {
+      "data-opening-unlink-reminder": reminder.phase,
+      style: {
+        display: "grid",
+        gap: "8px",
+        padding: "11px 12px",
+        border: "1px solid color-mix(in srgb, #d9b77a 28%, transparent)",
+        borderRadius: "12px",
+        background: "color-mix(in srgb, #d9b77a 7%, transparent)",
+      },
+    },
+      h("strong", null, "《" + reminder.cardName + "》已解除关联"),
+      h("p", { style: { margin: 0, opacity: .78, fontSize: "12px" } },
+        phaseMessage,
+      ),
+      error
+        ? h("p", {
+            role: "alert",
+            style: { margin: 0, color: "#b54a3a", fontSize: "12px" },
+          }, error.message)
+        : null,
+      h("div", { style: { display: "flex", gap: "8px", flexWrap: "wrap" } },
+        h("button", {
+          type: "button",
+          disabled: busy || state.busy,
+          onClick: async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              const result = await tavernUi.callHost(handlerName, {
+                op: "linkCard",
+                cardId: reminder.cardId,
+                gameId,
+              });
+              if (result) {
+                applyHostSnapshot(result);
+                setReminder(null);
+                notifyOtherTabs();
+              }
+            } catch (cause) {
+              setError(settingsError(cause));
+            } finally {
+              setBusy(false);
+            }
+          },
+        }, "重新关联"),
+        reminder.phase !== "none"
+          && typeof tavernUi.openPanel === "function"
+          ? h("button", {
+              type: "button",
+              disabled: busy,
+              onClick: async () => {
+                setBusy(true);
+                setError(null);
+                try {
+                  await tavernUi.openPanel(panelId, gameId);
+                } catch (cause) {
+                  setError(settingsError(cause));
+                } finally {
+                  setBusy(false);
+                }
+              },
+            }, "查看保留数据")
+          : null,
+        h("button", {
+          type: "button",
+          disabled: busy,
+          onClick: async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await dismissUnlinkReminder(gameId);
+              setReminder(null);
+            } catch (cause) {
+              setError(settingsError(cause));
+            } finally {
+              setBusy(false);
+            }
+          },
+        }, "关闭提醒"),
+      ),
+    );
+  }
+
   let disposePanel = () => {};
   let disposeNativeEntry = () => {};
+  let disposeStatusSection = () => {};
   try {
     const registration = tavernUi.registerPanel({
       id: panelId,
@@ -702,6 +907,21 @@ export function registerOpeningSetupGateClient({
         }),
       });
       if (typeof registration === "function") disposeNativeEntry = registration;
+    } catch (error) {
+      publish({ error: settingsError(error) });
+    }
+  }
+
+  if (typeof tavernUi.registerStatusSection === "function") {
+    try {
+      const registration = tavernUi.registerStatusSection({
+        id: "opening-unlink-status",
+        title: "通用开局",
+        render: ({ gameId }) => h(OpeningUnlinkStatusSection, { gameId }),
+      });
+      if (typeof registration === "function") {
+        disposeStatusSection = registration;
+      }
     } catch (error) {
       publish({ error: settingsError(error) });
     }
@@ -745,6 +965,7 @@ export function registerOpeningSetupGateClient({
       broadcastChannel = null;
     }
     disposeNativeEntry();
+    disposeStatusSection();
     disposePanel();
     disposeGameplayView();
     listeners.clear();

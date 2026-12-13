@@ -1,6 +1,6 @@
 # Schema 目录
 
-本目录是机器可验证协议的单一来源。当前包含六个从旧仓库精确迁移的 v1 Schema，以及四个 4A 新定义的通用开局第一阶段 Schema。来源、生成方式与摘要记录在 [`source-lock.json`](./source-lock.json)。
+本目录是机器可验证协议的单一来源。当前包含六个从旧仓库精确迁移的 v1 Schema、四个 4A 新定义的通用开局第一阶段 Schema、一个 7A Starting Package v2 Schema，以及一个 7C Target Capability v1 Schema。来源、生成方式与摘要记录在 [`source-lock.json`](./source-lock.json)。
 
 | Schema | 用途 |
 |---|---|
@@ -14,6 +14,8 @@
 | `dsht-opening-configuration-v2.schema.json` | 第一阶段冻结后的开局配置 |
 | `dsht-opening-request-v1.schema.json` | 最小 Consumer 的无正文消费请求 |
 | `dsht-opening-receipt-v1.schema.json` | 冻结配置已被最小 Consumer 接收的权威回执 |
+| `dsht-starting-package-draft-v2.schema.json` | Page 3 按对局保存的 Starting Package v2、目标绑定、模块和 provenance |
+| `dsht-target-capability-v1.schema.json` | 目标卡变量 Schema、可写模块、字段类型和读回字段的适配器能力描述 |
 
 旧 v1 初始化和运行适配协议继续作为迁移基线与第二阶段研究材料保留，不再定义第一阶段的新实现边界。第一阶段以 `dsht-opening-*` 契约为准。
 

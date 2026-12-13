@@ -26,6 +26,8 @@ export function createProgramCardPluginDefinition({
   packageName = DSHT_PROGRAM_CARD_PACKAGE_NAME,
   engineAdapterRegistry = null,
   engineAdapters = [],
+  targetCapabilityRegistry = null,
+  sandboxModeAvailable = false,
 } = {}) {
   if (!runtimeOptions || typeof runtimeOptions !== "object" || Array.isArray(runtimeOptions)) {
     throw new TypeError("Program Card plugin runtimeOptions must be an object");
@@ -39,6 +41,9 @@ export function createProgramCardPluginDefinition({
   }
   if (createProfilePack !== undefined && typeof createProfilePack !== "function") {
     throw new TypeError("createProfilePack must be a function when supplied");
+  }
+  if (typeof sandboxModeAvailable !== "boolean") {
+    throw new TypeError("sandboxModeAvailable must be a boolean");
   }
 
   return Object.freeze({
@@ -55,6 +60,8 @@ export function createProgramCardPluginDefinition({
           defaultEnabled,
           engineAdapterRegistry,
           engineAdapters,
+          targetCapabilityRegistry,
+          sandboxModeAvailable,
           logger: ctx?.logger,
           startFeature({ isCardLinked, repository } = {}) {
             if (runtime) return runtime.apply();

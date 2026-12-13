@@ -16,6 +16,11 @@
 - [`6d-opening-review-freeze.md`](./6d-opening-review-freeze.md)：6D 的服务端审核、技术/叙事分级和冻结快照。
 - [`6e-engine-handoff.md`](./6e-engine-handoff.md)：6E 的显式引擎适配器、读回校验、Receipt 和当前宿主能力阻塞。
 - [`6x-backend-review.md`](./6x-backend-review.md)：6X 开局后端的数据所有权、并发、读回、适配器和 Page 3 扩展风险审查。
+- [`7b-starting-package-repository.md`](./7b-starting-package-repository.md)：7B 按局 Starting Package Repository、v1 映射和 core-only 窄 RPC。
+- [`7c-target-capability.md`](./7c-target-capability.md)：7C 目标卡变量 Schema、模块注册、精确卡绑定和沙盘 RPC。
+- [`7d-page-3-v2-ui.md`](./7d-page-3-v2-ui.md)：7D 沙盘 Page 3、自动目标绑定、动态模块和场景 v1 兼容。
+- [`7e-sandbox-freeze-handoff.md`](./7e-sandbox-freeze-handoff.md)：7E 沙盘 v2 审核、冻结、target 交接和字段级读回。
+- [`7f-lifecycle-cleanup.md`](./7f-lifecycle-cleanup.md)：7F 解除关联、原生返回提醒、归档、宿主删除事件和迟到写入失败关闭。
 
 区分规则：
 

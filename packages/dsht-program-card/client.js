@@ -294,11 +294,14 @@ function registerOpeningSetupGateClient({
   async function setCardLinked(cardId, linked) {
     if (disposed || state.busy) return null;
     publish({ busy: true, error: null });
+    const gameId = currentGameIdValue();
     try {
       const value = await tavernUi.callHost(handlerName, {
         op: linked ? "linkCard" : "unlinkCard",
         cardId,
+        ...(gameId ? { gameId } : {}),
       });
+      if (!linked) disposeGameplayView();
       const snapshot = applyHostSnapshot(value);
       notifyOtherTabs();
       return snapshot;
@@ -306,6 +309,35 @@ function registerOpeningSetupGateClient({
       publish({ busy: false, error: settingsError(error) });
       return null;
     }
+  }
+
+  async function readUnlinkReminder(gameId) {
+    const reminder = await tavernUi.callHost(handlerName, {
+      op: "readUnlinkReminder",
+      gameId,
+    });
+    if (reminder === null) return null;
+    if (!reminder
+      || typeof reminder !== "object"
+      || typeof reminder.cardId !== "string"
+      || typeof reminder.cardName !== "string"
+      || !["none", "draft", "frozen", "running"].includes(reminder.phase)
+      || !Number.isSafeInteger(reminder.createdAt)
+      || (reminder.dismissedAt !== null
+        && !Number.isSafeInteger(reminder.dismissedAt))) {
+      throw clientError(
+        "OPENING_UNLINK_REMINDER_INVALID",
+        "解除关联提醒返回了无效结果",
+      );
+    }
+    return reminder;
+  }
+
+  async function dismissUnlinkReminder(gameId) {
+    return tavernUi.callHost(handlerName, {
+      op: "dismissUnlinkReminder",
+      gameId,
+    });
   }
 
   function OpeningSetupNativeEntry({ gameId }) {
@@ -543,6 +575,7 @@ function registerOpeningSetupGateClient({
 
   function OpeningSetupPanel() {
     const [snapshot, setSnapshot] = React.useState(state);
+    const [unlinkConfirmId, setUnlinkConfirmId] = React.useState("");
     React.useEffect(() => {
       const unsubscribe = subscribe(() => setSnapshot(state));
       void refresh();
@@ -563,42 +596,92 @@ function registerOpeningSetupGateClient({
         key: card.cardId,
         "data-card-id": card.cardId,
         "data-opening-setup-card-state": cardState,
-        style: {
-          display: "grid",
-          gridTemplateColumns: "minmax(0, 1fr) auto",
-          gap: "12px",
-          alignItems: "center",
-          padding: "10px 0",
-          borderTop: "1px solid color-mix(in srgb, currentColor 14%, transparent)",
-        },
       },
-        h("div", { style: { minWidth: 0 } },
-          h("strong", {
-            style: {
-              display: "block",
-              overflow: "hidden",
-              textOverflow: "ellipsis",
-              whiteSpace: "nowrap",
-            },
-          }, card.name || card.fileName || card.cardId),
-          h("span", {
-            style: {
-              display: "block",
-              marginTop: "3px",
-              opacity: 0.68,
-              fontSize: "12px",
-            },
-          }, stateLabel),
-        ),
-        h("button", {
-          type: "button",
-          disabled: buttonDisabled,
-          "aria-pressed": card.linked === true,
-          onClick: () => void setCardLinked(
-            card.cardId,
-            canRelink || card.linked !== true,
+        h("div", {
+          style: {
+            display: "grid",
+            gridTemplateColumns: "minmax(0, 1fr) auto",
+            gap: "12px",
+            alignItems: "center",
+            padding: "10px 0",
+            borderTop: "1px solid color-mix(in srgb, currentColor 14%, transparent)",
+          },
+        },
+          h("div", { style: { minWidth: 0 } },
+            h("strong", {
+              style: {
+                display: "block",
+                overflow: "hidden",
+                textOverflow: "ellipsis",
+                whiteSpace: "nowrap",
+              },
+            }, card.name || card.fileName || card.cardId),
+            h("span", {
+              style: {
+                display: "block",
+                marginTop: "3px",
+                opacity: 0.68,
+                fontSize: "12px",
+              },
+            }, stateLabel),
           ),
-        }, buttonLabel),
+          h("button", {
+            type: "button",
+            disabled: buttonDisabled,
+            "aria-pressed": card.linked === true,
+            onClick: () => {
+              if (card.linked === true && !canRelink) {
+                setUnlinkConfirmId(card.cardId);
+                return;
+              }
+              void setCardLinked(
+                card.cardId,
+                canRelink || card.linked !== true,
+              );
+            },
+          }, buttonLabel),
+        ),
+        unlinkConfirmId === card.cardId
+          ? h("section", {
+              role: "alertdialog",
+              "aria-label": "确认取消关联",
+              "data-opening-setup-unlink-confirm": card.cardId,
+              style: {
+                margin: "0 0 10px",
+                padding: "11px 12px",
+                border: "1px solid color-mix(in srgb, #b67a4a 30%, transparent)",
+                borderRadius: "12px",
+                background: "color-mix(in srgb, #b67a4a 7%, transparent)",
+              },
+            },
+              h("strong", { style: { display: "block", fontSize: "12px" } },
+                "取消关联这张卡？",
+              ),
+              h("p", {
+                style: {
+                  margin: "5px 0 9px",
+                  opacity: .78,
+                  fontSize: "11.5px",
+                  lineHeight: 1.55,
+                },
+              }, "不会删除人物卡、世界书或已保存的开局数据。当前局会立即退出通用开局并回到宿主原生流程；以后可重新关联继续查看。"),
+              h("div", { style: { display: "flex", gap: "8px", justifyContent: "flex-end" } },
+                h("button", {
+                  type: "button",
+                  disabled: snapshot.busy,
+                  onClick: () => setUnlinkConfirmId(""),
+                }, "保留关联"),
+                h("button", {
+                  type: "button",
+                  disabled: snapshot.busy,
+                  onClick: async () => {
+                    await setCardLinked(card.cardId, false);
+                    setUnlinkConfirmId("");
+                  },
+                }, "取消关联"),
+              ),
+            )
+          : null,
       );
     });
 
@@ -680,8 +763,130 @@ function registerOpeningSetupGateClient({
     );
   }
 
+  function OpeningUnlinkStatusSection({ gameId }) {
+    const [reminder, setReminder] = React.useState(null);
+    const [busy, setBusy] = React.useState(false);
+    const [error, setError] = React.useState(null);
+    React.useEffect(() => {
+      let active = true;
+      async function load() {
+        if (!gameId || state.openingSetupEnabled !== true) {
+          if (active) setReminder(null);
+          return;
+        }
+        try {
+          const next = await readUnlinkReminder(gameId);
+          if (active) {
+            setReminder(next);
+            setError(null);
+          }
+        } catch (cause) {
+          if (active) setError(settingsError(cause));
+        }
+      }
+      void load();
+      const unsubscribe = subscribe(() => void load());
+      return () => {
+        active = false;
+        unsubscribe();
+      };
+    }, [gameId, state.openingSetupEnabled]);
+
+    if (!reminder || state.openingSetupEnabled !== true) return null;
+    const phaseMessage = reminder.phase === "running"
+      ? "这一局已经进入产品二运行期，不能自动转换成宿主原生流程。已生成的数据仍然保留。"
+      : reminder.phase === "frozen"
+        ? "冻结起始包已保留。当前局可以使用宿主原生流程，重新关联后可继续查看。"
+        : reminder.phase === "draft"
+          ? "起始包草稿已保留。当前局已经回到宿主原生流程，重新关联后可继续编辑。"
+          : "当前局已经回到宿主原生流程。";
+    return h("section", {
+      "data-opening-unlink-reminder": reminder.phase,
+      style: {
+        display: "grid",
+        gap: "8px",
+        padding: "11px 12px",
+        border: "1px solid color-mix(in srgb, #d9b77a 28%, transparent)",
+        borderRadius: "12px",
+        background: "color-mix(in srgb, #d9b77a 7%, transparent)",
+      },
+    },
+      h("strong", null, "《" + reminder.cardName + "》已解除关联"),
+      h("p", { style: { margin: 0, opacity: .78, fontSize: "12px" } },
+        phaseMessage,
+      ),
+      error
+        ? h("p", {
+            role: "alert",
+            style: { margin: 0, color: "#b54a3a", fontSize: "12px" },
+          }, error.message)
+        : null,
+      h("div", { style: { display: "flex", gap: "8px", flexWrap: "wrap" } },
+        h("button", {
+          type: "button",
+          disabled: busy || state.busy,
+          onClick: async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              const result = await tavernUi.callHost(handlerName, {
+                op: "linkCard",
+                cardId: reminder.cardId,
+                gameId,
+              });
+              if (result) {
+                applyHostSnapshot(result);
+                setReminder(null);
+                notifyOtherTabs();
+              }
+            } catch (cause) {
+              setError(settingsError(cause));
+            } finally {
+              setBusy(false);
+            }
+          },
+        }, "重新关联"),
+        reminder.phase !== "none"
+          && typeof tavernUi.openPanel === "function"
+          ? h("button", {
+              type: "button",
+              disabled: busy,
+              onClick: async () => {
+                setBusy(true);
+                setError(null);
+                try {
+                  await tavernUi.openPanel(panelId, gameId);
+                } catch (cause) {
+                  setError(settingsError(cause));
+                } finally {
+                  setBusy(false);
+                }
+              },
+            }, "查看保留数据")
+          : null,
+        h("button", {
+          type: "button",
+          disabled: busy,
+          onClick: async () => {
+            setBusy(true);
+            setError(null);
+            try {
+              await dismissUnlinkReminder(gameId);
+              setReminder(null);
+            } catch (cause) {
+              setError(settingsError(cause));
+            } finally {
+              setBusy(false);
+            }
+          },
+        }, "关闭提醒"),
+      ),
+    );
+  }
+
   let disposePanel = () => {};
   let disposeNativeEntry = () => {};
+  let disposeStatusSection = () => {};
   try {
     const registration = tavernUi.registerPanel({
       id: panelId,
@@ -707,6 +912,21 @@ function registerOpeningSetupGateClient({
         }),
       });
       if (typeof registration === "function") disposeNativeEntry = registration;
+    } catch (error) {
+      publish({ error: settingsError(error) });
+    }
+  }
+
+  if (typeof tavernUi.registerStatusSection === "function") {
+    try {
+      const registration = tavernUi.registerStatusSection({
+        id: "opening-unlink-status",
+        title: "通用开局",
+        render: ({ gameId }) => h(OpeningUnlinkStatusSection, { gameId }),
+      });
+      if (typeof registration === "function") {
+        disposeStatusSection = registration;
+      }
     } catch (error) {
       publish({ error: settingsError(error) });
     }
@@ -750,6 +970,7 @@ function registerOpeningSetupGateClient({
       broadcastChannel = null;
     }
     disposeNativeEntry();
+    disposeStatusSection();
     disposePanel();
     disposeGameplayView();
     listeners.clear();
@@ -1310,6 +1531,159 @@ const FLOW_STYLES = `
   font-size: 15px;
 }
 .dsht-flow__section-body { border-top: 1px solid var(--flow-line); }
+.dsht-flow__target-card {
+  display: grid;
+  gap: 10px;
+}
+.dsht-flow__target-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px 18px;
+  padding-top: 10px;
+  border-top: 1px solid var(--flow-line);
+  color: var(--flow-muted);
+  font-size: 12px;
+}
+.dsht-flow__target-row:first-child { padding-top: 0; border-top: 0; }
+.dsht-flow__target-row strong { color: var(--flow-ink-soft); font-weight: 700; }
+.dsht-flow__target-row code {
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  color: var(--flow-accent);
+  font: 10px/1.5 "JetBrains Mono", "SFMono-Regular", ui-monospace, monospace;
+}
+.dsht-flow__module-grid { display: grid; gap: 14px; }
+.dsht-flow__module-card[data-module-enabled="false"] {
+  opacity: .82;
+}
+.dsht-flow__module-card[data-module-enabled="true"] {
+  border-color: color-mix(in srgb, var(--flow-accent) 28%, var(--flow-glass-border));
+}
+.dsht-flow__module-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+.dsht-flow__module-toggle {
+  width: 100%;
+  min-height: 72px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  gap: 13px;
+  align-items: center;
+  padding: 14px 18px;
+  border: 0;
+  color: var(--flow-ink);
+  background: transparent;
+  text-align: left;
+}
+.dsht-flow__module-toggle:hover { background: var(--flow-hover); }
+.dsht-flow__module-toggle strong { display: block; font-size: 14px; }
+.dsht-flow__module-toggle small {
+  display: block;
+  margin-top: 4px;
+  color: var(--flow-muted);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.dsht-flow__module-marker {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--flow-line-strong);
+  border-radius: 9px;
+  color: var(--flow-accent);
+  background: var(--flow-surface-muted);
+  font-size: 11px;
+  font-weight: 800;
+}
+.dsht-flow__module-actions {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.dsht-flow__module-actions .dsht-flow__section-chevron {
+  grid-column: auto;
+  grid-row: auto;
+}
+.dsht-flow__module-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 0 16px;
+  color: var(--flow-muted);
+  font-size: 11px;
+}
+.dsht-flow__module-switch input {
+  width: 17px;
+  height: 17px;
+  accent-color: var(--flow-accent);
+}
+.dsht-flow__module-body {
+  padding: 18px;
+  border-top: 1px solid var(--flow-line);
+}
+.dsht-flow__module-field-list { display: grid; gap: 14px; }
+.dsht-flow__module-field {
+  display: grid;
+  gap: 7px;
+}
+.dsht-flow__module-field-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+.dsht-flow__module-field-head strong { font-size: 12.5px; }
+.dsht-flow__module-field-head small {
+  color: var(--flow-faint);
+  font-size: 10px;
+}
+.dsht-flow__module-field code {
+  color: var(--flow-faint);
+  font: 10px/1.5 "JetBrains Mono", "SFMono-Regular", ui-monospace, monospace;
+  overflow-wrap: anywhere;
+}
+.dsht-flow__module-field.is-wide { grid-column: 1 / -1; }
+.dsht-flow__module-empty {
+  margin: 0;
+  color: var(--flow-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.dsht-flow__module-unsupported {
+  display: grid;
+  gap: 8px;
+  padding: 13px 14px;
+  border: 1px dashed var(--flow-line-strong);
+  border-radius: 11px;
+  color: var(--flow-muted);
+  background: var(--flow-surface-muted);
+  font-size: 11.5px;
+  line-height: 1.65;
+}
+.dsht-flow__module-unsupported strong { color: var(--flow-warning); }
+.dsht-flow__module-summary {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  color: var(--flow-faint);
+  font-size: 11px;
+}
+.dsht-flow__module-summary span {
+  padding: 4px 7px;
+  border: 1px solid var(--flow-line);
+  border-radius: 999px;
+  background: var(--flow-surface-muted);
+}
+.dsht-flow__module-required {
+  color: var(--flow-accent);
+  font-size: 10px;
+  font-weight: 700;
+}
 .dsht-flow__inline-action--full {
   width: 100%;
   margin-top: 12px;
@@ -2095,6 +2469,20 @@ const FLOW_STYLES = `
     grid-column: 3;
     grid-row: 1;
   }
+  .dsht-flow__module-toggle {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: start;
+    padding: 13px 15px;
+  }
+  .dsht-flow__module-header { grid-template-columns: minmax(0, 1fr); }
+  .dsht-flow__module-switch {
+    padding: 0 15px 13px;
+  }
+  .dsht-flow__module-actions {
+    grid-column: 2;
+    justify-content: space-between;
+  }
+  .dsht-flow__module-body { padding: 15px; }
   .dsht-flow__bento { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .dsht-flow__bento-card.is-hero { grid-column: span 2; }
   .dsht-flow__bento-card.is-wide { grid-column: span 2; }
@@ -2354,6 +2742,51 @@ function validateSceneContext(value, gameId) {
     || !Array.isArray(value.slotCandidates)
     || !isPlainObject(value.capabilityHypothesis)) {
     throw flowError("OPENING_FLOW_SCENE_INVALID", "场景草稿接口返回了无效结果");
+  }
+  return value;
+}
+
+function validateStartingPackageContext(value, gameId) {
+  if (!isPlainObject(value)
+    || value.schemaVersion !== 2
+    || value.gameId !== gameId
+    || typeof value.analysisId !== "string"
+    || !isPlainObject(value.card)
+    || !["v2", "sceneDraft-v1", "empty"].includes(value.source)
+    || (value.draft !== null && (
+      !isPlainObject(value.draft)
+      || value.draft.schemaVersion !== 2
+      || typeof value.draft.draftId !== "string"
+      || !Number.isSafeInteger(value.draft.revision)
+      || !isPlainObject(value.draft.core)
+      || !Array.isArray(value.draft.modules)
+    ))
+    || (value.staleReason !== null && typeof value.staleReason !== "string")
+    || !isPlainObject(value.capabilities)
+    || !["available", "ambiguous", "core-only", "unavailable"]
+      .includes(value.capabilities.status)
+    || (value.capabilities.selected !== null
+      && !isPlainObject(value.capabilities.selected))
+    || !Array.isArray(value.capabilities.candidates)) {
+    throw flowError(
+      "OPENING_FLOW_STARTING_PACKAGE_INVALID",
+      "沙盘起始包接口返回了无效结果",
+    );
+  }
+  if (value.capabilities.selected !== null) {
+    const selected = value.capabilities.selected;
+    if (!isPlainObject(selected.target)
+      || !Array.isArray(selected.modules)
+      || selected.modules.some(module =>
+        !isPlainObject(module)
+        || typeof module.moduleId !== "string"
+        || typeof module.moduleVersion !== "string"
+        || !Array.isArray(module.fields))) {
+      throw flowError(
+        "OPENING_FLOW_STARTING_PACKAGE_INVALID",
+        "目标能力描述缺少必要的模块字段",
+      );
+    }
   }
   return value;
 }
@@ -2856,9 +3289,99 @@ const SCENE_SECTION_DEFINITIONS = Object.freeze([
   }),
 ]);
 
+const STARTING_PACKAGE_SECTION_DEFINITIONS = Object.freeze([
+  Object.freeze({
+    id: "protagonist",
+    index: "01",
+    eyebrow: "PROTAGONIST",
+    title: "这一局的你",
+    description: "只记录玩家在本局第 0 回合是谁，不复制人物卡目录。",
+    requiredFields: Object.freeze([
+      Object.freeze({ path: "protagonist.displayName", label: "玩家称呼" }),
+    ]),
+    summary(values) {
+      const name = values.protagonist.displayName.trim();
+      const identity = values.protagonist.identity.trim();
+      if (!name) return "先确定这一局如何称呼你";
+      return identity ? name + " · " + identity : name;
+    },
+  }),
+  Object.freeze({
+    id: "scene",
+    index: "02",
+    eyebrow: "SCENE",
+    title: "落点与初始情境",
+    description: "地点、时间和一句话情境；开场正文仍在 Stage 4。",
+    requiredFields: Object.freeze([
+      Object.freeze({ path: "scene.location", label: "开场地点" }),
+      Object.freeze({ path: "scene.situation", label: "开局情境" }),
+    ]),
+    summary(values) {
+      const place = values.scene.location.trim() || "地点待确认";
+      return (values.scene.time.trim() ? values.scene.time.trim() + " · " : "")
+        + place
+        + (values.scene.situation.trim() ? " · 情境已填写" : " · 情境待补充");
+    },
+  }),
+  Object.freeze({
+    id: "cast",
+    index: "03",
+    eyebrow: "CAST",
+    title: "谁在这一幕里",
+    description: "只列开场真正需要出现的人物，不导入完整人物列表。",
+    requiredFields: Object.freeze([]),
+    hasData(values) {
+      return values.cast.present.length > 0;
+    },
+    summary(values) {
+      return values.cast.present.length
+        ? values.cast.present.length + " 位在场人物"
+        : "可留空，也可以先指定少量人物";
+    },
+  }),
+  Object.freeze({
+    id: "relationships",
+    index: "04",
+    eyebrow: "RELATIONSHIPS",
+    title: "初始关系",
+    description: "记录玩家与少量关键人物的初始关系，不创建人物库。",
+    requiredFields: Object.freeze([]),
+    hasData(values) {
+      return values.relationships.length > 0;
+    },
+    summary(values) {
+      return values.relationships.length
+        ? values.relationships.length + " 条初始关系"
+        : "可留空，后续由剧情建立";
+    },
+  }),
+]);
+
 const SCENE_REQUIRED_FIELDS = Object.freeze(
   SCENE_SECTION_DEFINITIONS.flatMap(section => section.requiredFields),
 );
+
+const STARTING_PACKAGE_REQUIRED_FIELDS = Object.freeze(
+  STARTING_PACKAGE_SECTION_DEFINITIONS.flatMap(section => section.requiredFields),
+);
+
+function startingPackageSectionMissingFields(section, values) {
+  return section.requiredFields.filter((field) => {
+    const value = sceneFieldValue(values, field.path);
+    return typeof value !== "string" || !value.trim();
+  });
+}
+
+function startingPackageSectionStatus(section, values, missingFields) {
+  if (missingFields.length > 0) {
+    return { tone: "needs-input", label: "需补充 " + missingFields.length };
+  }
+  if (section.requiredFields.length > 0
+    || section.hasData?.(values) === true) {
+    return { tone: "ready", label: "已填写" };
+  }
+  return { tone: "optional", label: "可选" };
+}
 
 function sceneSectionMissingFields(section, values) {
   return section.requiredFields.filter((field) => {
@@ -2897,6 +3420,44 @@ function sceneFormFromDraft(draft) {
   };
 }
 
+function sceneFormFromStartingPackageCore(core) {
+  if (!isPlainObject(core)) return emptySceneForm();
+  return {
+    displayName: typeof core.protagonist?.displayName === "string"
+      ? core.protagonist.displayName
+      : "",
+    identity: typeof core.protagonist?.identity === "string"
+      ? core.protagonist.identity
+      : "",
+    location: typeof core.scene?.location === "string"
+      ? core.scene.location
+      : "",
+    time: typeof core.scene?.time === "string" ? core.scene.time : "",
+    situation: typeof core.scene?.situation === "string"
+      ? core.scene.situation
+      : "",
+    presentText: Array.isArray(core.cast?.present)
+      ? core.cast.present.filter(item => typeof item === "string").join("\n")
+      : "",
+    relationships: Array.isArray(core.relationships)
+      ? core.relationships
+          .filter(isPlainObject)
+          .map(relationship => ({
+            person: typeof relationship.person === "string"
+              ? relationship.person
+              : "",
+            relation: typeof relationship.relation === "string"
+              ? relationship.relation
+              : "",
+          }))
+      : [],
+  };
+}
+
+function startingPackageCoreFromForm(form) {
+  return sceneValuesFromForm(form);
+}
+
 function completedRequired(values) {
   return SCENE_REQUIRED_FIELDS.filter((field) => {
     const value = sceneFieldValue(values, field.path);
@@ -2906,6 +3467,149 @@ function completedRequired(values) {
 
 function sceneValuesEqual(left, right) {
   return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function moduleFieldLabel(field) {
+  const path = field.path.split(".").pop() || field.path;
+  return path
+    .replace(/[-_]+/g, " ")
+    .replace(/\b[a-z]/g, letter => letter.toUpperCase());
+}
+
+function moduleFieldHint(field) {
+  if (field.enum) return "可选值：" + field.enum.join("、");
+  if (field.type === "array") return "每行一项，或粘贴 JSON 数组";
+  if (field.type === "object") return "填写 JSON 对象";
+  if (field.type === "number" || field.type === "integer") {
+    return field.minimum !== undefined || field.maximum !== undefined
+      ? "范围 " + (field.minimum ?? "−∞") + " ～ " + (field.maximum ?? "∞")
+      : "数字";
+  }
+  if (field.type === "boolean") return "未填写、是或否";
+  return field.maxLength ? "最多 " + field.maxLength + " 字符" : "文本";
+}
+
+function moduleRawValue(field, value) {
+  if (value === undefined) return "";
+  if (field.type === "array" && Array.isArray(value)) {
+    return value.every(item => typeof item === "string")
+      ? value.join("\n")
+      : JSON.stringify(value, null, 2);
+  }
+  if (field.type === "object" && isPlainObject(value)) {
+    return JSON.stringify(value, null, 2);
+  }
+  if (field.type === "boolean") return value ? "true" : "false";
+  return String(value);
+}
+
+function moduleFormFromCapability(capability, draft) {
+  const savedById = new Map(
+    (draft?.modules || []).map(module => [module.moduleId, module]),
+  );
+  const result = {};
+  for (const module of capability?.modules || []) {
+    const saved = savedById.get(module.moduleId);
+    const savedValues = isPlainObject(saved?.values) ? saved.values : {};
+    const raw = {};
+    for (const field of module.fields || []) {
+      raw[field.path] = moduleRawValue(field, savedValues[field.path]);
+    }
+    result[module.moduleId] = {
+      enabled: module.required === true
+        || (saved ? saved.enabled === true : false),
+      raw,
+    };
+  }
+  return result;
+}
+
+function moduleFormEqual(left, right) {
+  return JSON.stringify(left) === JSON.stringify(right);
+}
+
+function moduleFieldValue(field, raw) {
+  const value = typeof raw === "string" ? raw : "";
+  const trimmed = value.trim();
+  if (trimmed === "") return undefined;
+  if (field.type === "string") return value;
+  if (field.type === "boolean") {
+    if (trimmed === "true") return true;
+    if (trimmed === "false") return false;
+    throw flowError(
+      "OPENING_FLOW_MODULE_FIELD_INVALID",
+      "“" + moduleFieldLabel(field) + "”只能填写 true 或 false",
+    );
+  }
+  if (field.type === "number" || field.type === "integer") {
+    const numeric = Number(trimmed);
+    if (!Number.isFinite(numeric)
+      || (field.type === "integer" && !Number.isSafeInteger(numeric))) {
+      throw flowError(
+        "OPENING_FLOW_MODULE_FIELD_INVALID",
+        "“" + moduleFieldLabel(field) + "”必须是"
+          + (field.type === "integer" ? "整数" : "数字"),
+      );
+    }
+    return numeric;
+  }
+  if (field.type === "array") {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) return parsed;
+    } catch {}
+    return value
+      .split(/\r?\n/)
+      .map(item => item.trim())
+      .filter(Boolean);
+  }
+  if (field.type === "object") {
+    let parsed;
+    try {
+      parsed = JSON.parse(value);
+    } catch {
+      throw flowError(
+        "OPENING_FLOW_MODULE_FIELD_INVALID",
+        "“" + moduleFieldLabel(field) + "”必须是有效的 JSON 对象",
+      );
+    }
+    if (!isPlainObject(parsed)) {
+      throw flowError(
+        "OPENING_FLOW_MODULE_FIELD_INVALID",
+        "“" + moduleFieldLabel(field) + "”必须是 JSON 对象",
+      );
+    }
+    return parsed;
+  }
+  return value;
+}
+
+function modulesFromForm(capability, formModules) {
+  if (!capability) return [];
+  const result = [];
+  for (const module of capability.modules || []) {
+    const form = formModules?.[module.moduleId];
+    if (!form) continue;
+    const values = {};
+    for (const field of module.fields || []) {
+      const parsed = moduleFieldValue(field, form.raw?.[field.path] ?? "");
+      if (parsed !== undefined) values[field.path] = parsed;
+    }
+    result.push({
+      moduleId: module.moduleId,
+      moduleVersion: module.moduleVersion,
+      enabled: form.enabled === true,
+      values,
+    });
+  }
+  return result;
+}
+
+function emptyStartingPackageForm() {
+  return {
+    core: emptySceneForm(),
+    modules: {},
+  };
 }
 
 function defaultOpeningForm(context) {
@@ -3008,6 +3712,9 @@ function validateOpeningReviewContext(value, gameId) {
     || typeof value.analysisId !== "string"
     || !isPlainObject(value.card)
     || !(value.sceneDraft === null || isPlainObject(value.sceneDraft))
+    || !(value.startingPackageDraft === undefined
+      || value.startingPackageDraft === null
+      || isPlainObject(value.startingPackageDraft))
     || !(value.openingDraft === null || isPlainObject(value.openingDraft))
     || !(value.aiCandidateSet === null || isPlainObject(value.aiCandidateSet))
     || !isPlainObject(value.openingReview)
@@ -4183,6 +4890,1192 @@ function registerOpeningFlowOverlay({
     );
   }
 
+  function SandboxStartingPackageStage({
+    analysis,
+    visible,
+    onBack,
+    onContinue,
+    onDirtyChange,
+    discardToken,
+  }) {
+    const [packageState, setPackageState] = React.useState({
+      loading: true,
+      busy: false,
+      context: null,
+      form: emptyStartingPackageForm(),
+      savedForm: null,
+      error: null,
+      notice: "",
+    });
+    const [expandedSections, setExpandedSections] = React.useState({});
+    const [sectionsPrepared, setSectionsPrepared] = React.useState(false);
+    const [expandedModules, setExpandedModules] = React.useState({});
+    const selectedSourceIds = analysis.sourceScope.selectedSources
+      .map(source => source.sourceId);
+
+    function copyForm(form) {
+      return JSON.parse(JSON.stringify(form));
+    }
+
+    function formFromContext(context) {
+      const core = context.draft
+        ? sceneFormFromStartingPackageCore(context.draft.core)
+        : sceneFormFromExtraction(analysis);
+      return {
+        core,
+        modules: moduleFormFromCapability(
+          context.capabilities.selected,
+          context.draft,
+        ),
+      };
+    }
+
+    async function loadDraft() {
+      setSectionsPrepared(false);
+      setExpandedSections({});
+      setExpandedModules({});
+      setPackageState(previous => ({
+        ...previous,
+        loading: previous.context === null,
+        busy: previous.context !== null,
+        error: null,
+        notice: "",
+      }));
+      try {
+        const context = validateStartingPackageContext(
+          await tavernUi.callHost(handlerName, {
+            op: "readStartingPackageDraft",
+            gameId: targetGameId,
+            analysisId: analysis.analysisId,
+            selectedSourceIds,
+          }),
+          targetGameId,
+        );
+        const form = formFromContext(context);
+        const prefilled = context.draft === null
+          && !sceneValuesEqual(
+            startingPackageCoreFromForm(form.core),
+            startingPackageCoreFromForm(emptySceneForm()),
+          );
+        setPackageState({
+          loading: false,
+          busy: false,
+          context,
+          form,
+          savedForm: copyForm(form),
+          error: null,
+          notice: prefilled
+            ? "已用本地解析填入可确认字段；保存后才会成为这一局的沙盘起始包。"
+            : "",
+        });
+      } catch (error) {
+        setPackageState(previous => ({
+          ...previous,
+          loading: false,
+          busy: false,
+          error: publicError(error, "OPENING_FLOW_STARTING_PACKAGE_READ_FAILED"),
+        }));
+      }
+    }
+
+    React.useEffect(() => {
+      void loadDraft();
+    }, [analysis.analysisId]);
+
+    const dirty = packageState.savedForm !== null
+      && !moduleFormEqual(packageState.form, packageState.savedForm);
+
+    React.useEffect(() => {
+      onDirtyChange?.(dirty);
+    }, [dirty]);
+
+    React.useEffect(() => {
+      if (packageState.loading
+        || !packageState.context
+        || sectionsPrepared) return;
+      const values = startingPackageCoreFromForm(packageState.form.core);
+      const firstMissing = STARTING_PACKAGE_SECTION_DEFINITIONS.find(section =>
+        startingPackageSectionMissingFields(section, values).length > 0);
+      setExpandedSections({
+        [firstMissing?.id || STARTING_PACKAGE_SECTION_DEFINITIONS[0].id]: true,
+      });
+      const firstModule = packageState.context.capabilities.selected?.modules
+        ?.find(module => module.required)
+        || packageState.context.capabilities.selected?.modules?.[0]
+        || null;
+      setExpandedModules(firstModule ? { [firstModule.moduleId]: true } : {});
+      setSectionsPrepared(true);
+    }, [
+      packageState.loading,
+      packageState.context,
+      packageState.form,
+      sectionsPrepared,
+    ]);
+
+    React.useEffect(() => {
+      if (!discardToken || !packageState.context) return;
+      const form = formFromContext(packageState.context);
+      setPackageState(previous => ({
+        ...previous,
+        form,
+        savedForm: copyForm(form),
+        error: null,
+        notice: "已放弃未保存的修改。",
+      }));
+    }, [discardToken]);
+
+    function updateCoreField(field, value) {
+      setPackageState(previous => ({
+        ...previous,
+        form: {
+          ...previous.form,
+          core: { ...previous.form.core, [field]: value },
+        },
+        notice: "",
+      }));
+    }
+
+    function updateRelationship(index, field, value) {
+      setPackageState(previous => ({
+        ...previous,
+        form: {
+          ...previous.form,
+          core: {
+            ...previous.form.core,
+            relationships: previous.form.core.relationships.map(
+              (relationship, itemIndex) => itemIndex === index
+                ? { ...relationship, [field]: value }
+                : relationship,
+            ),
+          },
+        },
+        notice: "",
+      }));
+    }
+
+    function addRelationship() {
+      setPackageState(previous => ({
+        ...previous,
+        form: {
+          ...previous.form,
+          core: {
+            ...previous.form.core,
+            relationships: previous.form.core.relationships.length >= 12
+              ? previous.form.core.relationships
+              : [
+                  ...previous.form.core.relationships,
+                  { person: "", relation: "" },
+                ],
+          },
+        },
+      }));
+    }
+
+    function removeRelationship(index) {
+      setPackageState(previous => ({
+        ...previous,
+        form: {
+          ...previous.form,
+          core: {
+            ...previous.form.core,
+            relationships: previous.form.core.relationships.filter(
+              (_, itemIndex) => itemIndex !== index,
+            ),
+          },
+        },
+      }));
+    }
+
+    function toggleSection(sectionId) {
+      setExpandedSections(previous => ({
+        ...previous,
+        [sectionId]: !previous[sectionId],
+      }));
+    }
+
+    function toggleModule(moduleId) {
+      setExpandedModules(previous => ({
+        ...previous,
+        [moduleId]: !previous[moduleId],
+      }));
+    }
+
+    function updateModuleEnabled(moduleId, enabled) {
+      const schema = packageState.context?.capabilities.selected?.modules
+        ?.find(module => module.moduleId === moduleId);
+      if (schema?.required === true) return;
+      setPackageState(previous => ({
+        ...previous,
+        form: {
+          ...previous.form,
+          modules: {
+            ...previous.form.modules,
+            [moduleId]: {
+              ...previous.form.modules[moduleId],
+              enabled,
+            },
+          },
+        },
+        notice: "",
+      }));
+    }
+
+    function updateModuleField(moduleId, path, value) {
+      setPackageState(previous => ({
+        ...previous,
+        form: {
+          ...previous.form,
+          modules: {
+            ...previous.form.modules,
+            [moduleId]: {
+              ...previous.form.modules[moduleId],
+              raw: {
+                ...previous.form.modules[moduleId].raw,
+                [path]: value,
+              },
+            },
+          },
+        },
+        notice: "",
+      }));
+    }
+
+    function fillEmptyLocalCandidates() {
+      setPackageState(previous => ({
+        ...previous,
+        form: {
+          ...previous.form,
+          core: fillEmptySceneFieldsFromExtraction(
+            previous.form.core,
+            analysis,
+          ),
+        },
+        notice: "已填入空缺字段的本地候选；保存后才会生效。",
+      }));
+    }
+
+    async function saveDraft() {
+      if (packageState.busy || !packageState.context) return false;
+      const capability = packageState.context.capabilities.selected;
+      if (packageState.context.capabilities.status !== "available"
+        || !capability) {
+        setPackageState(previous => ({
+          ...previous,
+          error: {
+            code: "OPENING_FLOW_TARGET_UNAVAILABLE",
+            message: packageState.context.capabilities.reason
+              || "当前卡没有唯一的目标能力，不能保存沙盘起始包。",
+          },
+        }));
+        return false;
+      }
+      setPackageState(previous => ({
+        ...previous,
+        busy: true,
+        error: null,
+        notice: "",
+      }));
+      try {
+        const context = validateStartingPackageContext(
+          await tavernUi.callHost(handlerName, {
+            op: "saveStartingPackageDraft",
+            gameId: targetGameId,
+            analysisId: packageState.context.analysisId,
+            selectedSourceIds,
+            expectedRevision: packageState.context.draft?.revision ?? null,
+            core: startingPackageCoreFromForm(packageState.form.core),
+            modules: modulesFromForm(capability, packageState.form.modules),
+          }),
+          targetGameId,
+        );
+        const form = formFromContext(context);
+        setPackageState({
+          loading: false,
+          busy: false,
+          context,
+          form,
+          savedForm: copyForm(form),
+          error: null,
+          notice: context.draft
+            ? "沙盘起始包已保存 · revision " + context.draft.revision
+            : "",
+        });
+        return true;
+      } catch (error) {
+        setPackageState(previous => ({
+          ...previous,
+          busy: false,
+          error: publicError(error, "OPENING_FLOW_STARTING_PACKAGE_SAVE_FAILED"),
+        }));
+        return false;
+      }
+    }
+
+    async function continueToOpening() {
+      if (packageState.busy
+        || completedRequired(startingPackageCoreFromForm(packageState.form.core))
+          < STARTING_PACKAGE_REQUIRED_FIELDS.length) return;
+      if (!dirty && packageState.context?.draft) {
+        onContinue?.();
+        return;
+      }
+      const saved = await saveDraft();
+      if (saved) onContinue?.();
+    }
+
+    function applyLocalCandidate(slotId, value) {
+      setPackageState(previous => ({
+        ...previous,
+        form: {
+          ...previous.form,
+          core: sceneFormWithCandidate(previous.form.core, slotId, value),
+        },
+        notice: "本地候选已填入；保存后才会成为这一局的起始包。",
+      }));
+    }
+
+    function renderCoreHint(slotId) {
+      const extracted = extractionField(analysis, slotId);
+      if (!extracted) {
+        const item = analysis.slotCandidates.find(
+          candidate => candidate.slotId === slotId,
+        );
+        return item?.valueSummary
+          ? h("p", { className: "dsht-flow__candidate" },
+              h("strong", null, "资料候选"),
+              " · " + item.valueSummary,
+            )
+          : null;
+      }
+      const evidence = extracted.evidenceRefs[0] || null;
+      return h("div", {
+        className: "dsht-flow__local-candidate-panel",
+        "data-local-slot": slotId,
+        "data-status": extracted.status,
+      },
+        h("div", { className: "dsht-flow__local-candidate-head" },
+          h("strong", null, extractionStatusLabel(extracted.status)),
+          h("span", null,
+            extracted.valueCandidates.length
+              ? extracted.valueCandidates.length + " 个本地候选"
+              : extracted.requiresAi
+                ? "后续可请求 AI"
+                : "保留手动填写",
+          ),
+        ),
+        extracted.valueCandidates.length
+          ? h("div", { className: "dsht-flow__local-candidate-options" },
+              extracted.valueCandidates.map((candidate) => {
+                const summary = localCandidateSummary(
+                  slotId,
+                  candidate.value,
+                );
+                const applied = candidateIsApplied(
+                  packageState.form.core,
+                  slotId,
+                  candidate.value,
+                );
+                return h("button", {
+                  key: candidate.candidateId,
+                  type: "button",
+                  className: "dsht-flow__local-candidate-option",
+                  "data-local-candidate": slotId,
+                  "data-selected": applied ? "true" : "false",
+                  "aria-label": "使用本地候选：" + summary,
+                  onClick: () => applyLocalCandidate(slotId, candidate.value),
+                },
+                  h("span", null, summary),
+                  h("small", null,
+                    (EXTRACTION_ORIGIN_LABELS[candidate.origin]
+                      || candidate.origin)
+                    + " · " + percent(candidate.confidence)
+                    + (applied ? " · 已填入" : ""),
+                  ),
+                );
+              }),
+            )
+          : h("p", { className: "dsht-flow__local-candidate-empty" },
+              extracted.requiresAi
+                ? "本地没有足够证据，先保留空缺；保存后可在后续阶段请求 AI 残差候选。"
+                : "本地没有候选，请直接填写。",
+            ),
+        evidence
+          ? h("p", { className: "dsht-flow__local-candidate-evidence" },
+              "证据 · ",
+              evidence.excerpt
+                || evidence.title
+                || evidence.label
+                || "已保留来源引用",
+            )
+          : null,
+      );
+    }
+
+    function renderCoreBody(sectionId) {
+      const core = packageState.form.core;
+      if (sectionId === "protagonist") {
+        return h("div", { className: "dsht-flow__form-grid" },
+          h("div", { className: "dsht-flow__field" },
+            h("div", { className: "dsht-flow__field-head" },
+              h("label", { htmlFor: "flow-sandbox-name" }, "玩家称呼"),
+              h("span", {
+                className: "dsht-flow__requirement is-required",
+              }, "必填"),
+            ),
+            h("input", {
+              id: "flow-sandbox-name",
+              className: "dsht-flow__input",
+              value: core.displayName,
+              maxLength: 120,
+              placeholder: "这一局怎么称呼你",
+              onChange: event => updateCoreField("displayName", event.target.value),
+            }),
+            renderCoreHint("protagonist.displayName"),
+          ),
+          h("div", { className: "dsht-flow__field" },
+            h("div", { className: "dsht-flow__field-head" },
+              h("label", { htmlFor: "flow-sandbox-identity" }, "身份 / 职业"),
+              h("span", { className: "dsht-flow__requirement" }, "可选"),
+            ),
+            h("input", {
+              id: "flow-sandbox-identity",
+              className: "dsht-flow__input",
+              value: core.identity,
+              maxLength: 240,
+              placeholder: "例如：旅店新来的住客",
+              onChange: event => updateCoreField("identity", event.target.value),
+            }),
+            renderCoreHint("protagonist.identity"),
+          ),
+        );
+      }
+      if (sectionId === "scene") {
+        return h("div", { className: "dsht-flow__form-grid" },
+          h("div", { className: "dsht-flow__field" },
+            h("div", { className: "dsht-flow__field-head" },
+              h("label", { htmlFor: "flow-sandbox-location" }, "开场地点"),
+              h("span", {
+                className: "dsht-flow__requirement is-required",
+              }, "必填"),
+            ),
+            h("input", {
+              id: "flow-sandbox-location",
+              className: "dsht-flow__input",
+              value: core.location,
+              maxLength: 240,
+              placeholder: "这一局从哪里开始",
+              onChange: event => updateCoreField("location", event.target.value),
+            }),
+            renderCoreHint("scene.location"),
+          ),
+          h("div", { className: "dsht-flow__field" },
+            h("div", { className: "dsht-flow__field-head" },
+              h("label", { htmlFor: "flow-sandbox-time" }, "时间 / 时点"),
+              h("span", { className: "dsht-flow__requirement" }, "可选"),
+            ),
+            h("input", {
+              id: "flow-sandbox-time",
+              className: "dsht-flow__input",
+              value: core.time,
+              maxLength: 160,
+              placeholder: "清晨、雨季、三年前的冬天",
+              onChange: event => updateCoreField("time", event.target.value),
+            }),
+            renderCoreHint("scene.time"),
+          ),
+          h("div", { className: "dsht-flow__field is-wide" },
+            h("div", { className: "dsht-flow__field-head" },
+              h("label", { htmlFor: "flow-sandbox-situation" }, "开局情境"),
+              h("span", {
+                className: "dsht-flow__requirement is-required",
+              }, "必填"),
+            ),
+            h("textarea", {
+              id: "flow-sandbox-situation",
+              className: "dsht-flow__textarea",
+              value: core.situation,
+              maxLength: 600,
+              placeholder: "用一两句话说明：开场时，这里正在发生什么？",
+              onChange: event => updateCoreField("situation", event.target.value),
+            }),
+            h("p", { className: "dsht-flow__hint" },
+              "这里写状态摘要。完整开场白会在 Stage 4 单独选择和改写。",
+            ),
+            renderCoreHint("scene.situation"),
+          ),
+        );
+      }
+      if (sectionId === "cast") {
+        return h("div", { className: "dsht-flow__form-grid" },
+          h("div", { className: "dsht-flow__field is-wide" },
+            h("div", { className: "dsht-flow__field-head" },
+              h("label", { htmlFor: "flow-sandbox-present" }, "开场在场人物"),
+              h("span", { className: "dsht-flow__requirement" }, "可空"),
+            ),
+            h("textarea", {
+              id: "flow-sandbox-present",
+              className: "dsht-flow__textarea",
+              value: core.presentText,
+              placeholder: "每行一个人物；留空表示暂不指定。",
+              onChange: event => updateCoreField("presentText", event.target.value),
+            }),
+            renderCoreHint("cast.present"),
+          ),
+        );
+      }
+      if (sectionId === "relationships") {
+        return h("div", { className: "dsht-flow__form-grid" },
+          h("div", { className: "dsht-flow__field is-wide" },
+            h("div", { className: "dsht-flow__field-head" },
+              h("label", null, "初始关系"),
+              h("span", { className: "dsht-flow__requirement" }, "可选"),
+            ),
+            h("div", { className: "dsht-flow__relationships" },
+              core.relationships.map((relationship, index) =>
+                h("div", {
+                  className: "dsht-flow__relationship",
+                  key: "sandbox-relationship-" + index,
+                },
+                  h("input", {
+                    className: "dsht-flow__input",
+                    value: relationship.person,
+                    maxLength: 120,
+                    placeholder: "人物",
+                    "aria-label": "关系人物 " + (index + 1),
+                    onChange: event =>
+                      updateRelationship(index, "person", event.target.value),
+                  }),
+                  h("input", {
+                    className: "dsht-flow__input",
+                    value: relationship.relation,
+                    maxLength: 240,
+                    placeholder: "与玩家的初始关系",
+                    "aria-label": "关系说明 " + (index + 1),
+                    onChange: event =>
+                      updateRelationship(index, "relation", event.target.value),
+                  }),
+                  h("button", {
+                    type: "button",
+                    className: "dsht-flow__remove",
+                    "aria-label": "移除关系 " + (index + 1),
+                    onClick: () => removeRelationship(index),
+                  }, "×"),
+                ),
+              ),
+            ),
+            h("button", {
+              type: "button",
+              className: "dsht-flow__inline-action",
+              onClick: addRelationship,
+            }, "+ 添加一条关系"),
+            renderCoreHint("relationships"),
+          ),
+        );
+      }
+      return h("p", { className: "dsht-flow__hint" },
+        "这个分节尚未接入编辑界面。",
+      );
+    }
+
+    function renderCoreSection(section) {
+      const expanded = expandedSections[section.id] === true;
+      const bodyId = "flow-sandbox-section-body-" + section.id;
+      return h("section", {
+        key: section.id,
+        className: "dsht-flow__card dsht-flow__section-card",
+        "data-section-id": section.id,
+        "data-expanded": expanded ? "true" : "false",
+      },
+        h("button", {
+          type: "button",
+          className: "dsht-flow__section-toggle",
+          "data-section-toggle": section.id,
+          "data-section-state": section.status.tone,
+          "aria-expanded": expanded,
+          "aria-controls": bodyId,
+          "aria-label": section.title + "，" + section.status.label
+            + "，" + section.summary,
+          onClick: () => toggleSection(section.id),
+        },
+          h("span", { className: "dsht-flow__section-index" }, section.index),
+          h("span", { className: "dsht-flow__section-heading" },
+            h("span", { className: "dsht-flow__eyebrow" }, section.eyebrow),
+            h("strong", null, section.title),
+            h("small", null, section.description),
+          ),
+          h("span", { className: "dsht-flow__section-meta" },
+            h("span", {
+              className: "dsht-flow__section-summary",
+              "data-section-summary": section.id,
+            }, section.summary),
+            h("span", {
+              className: "dsht-flow__section-status",
+              "data-section-status": section.id,
+              "data-status": section.status.tone,
+            }, section.status.label),
+            h("span", {
+              className: "dsht-flow__section-chevron",
+              "aria-hidden": "true",
+            }, expanded ? "−" : "＋"),
+          ),
+        ),
+        h("div", {
+          id: bodyId,
+          className: "dsht-flow__section-body dsht-flow__card-body",
+          hidden: !expanded,
+        }, renderCoreBody(section.id)),
+      );
+    }
+
+    function renderModuleField(module, field) {
+      const moduleForm = packageState.form.modules[module.moduleId];
+      const raw = moduleForm?.raw?.[field.path] ?? "";
+      const id = "flow-module-"
+        + module.moduleId
+        + "-"
+        + field.path.replace(/[^a-z0-9]+/gi, "-");
+      const disabled = moduleForm?.enabled !== true;
+      const common = {
+        id,
+        className: "dsht-flow__input",
+        value: raw,
+        disabled,
+        onChange: event => updateModuleField(
+          module.moduleId,
+          field.path,
+          event.target.value,
+        ),
+      };
+      if (field.enum) {
+        return h("select", {
+          ...common,
+          className: "dsht-flow__input",
+        },
+          h("option", { value: "" }, "未填写"),
+          field.enum.map(value =>
+            h("option", {
+              key: String(value),
+              value: String(value),
+            }, String(value)),
+          ),
+        );
+      }
+      if (field.type === "boolean") {
+        return h("select", { ...common, className: "dsht-flow__input" },
+          h("option", { value: "" }, "未填写"),
+          h("option", { value: "true" }, "是"),
+          h("option", { value: "false" }, "否"),
+        );
+      }
+      if (field.type === "array" || field.type === "object"
+        || (field.type === "string" && (field.maxLength || 0) > 160)) {
+        return h("textarea", {
+          ...common,
+          className: "dsht-flow__textarea",
+          rows: field.type === "object" ? 5 : 4,
+          placeholder: moduleFieldHint(field),
+        });
+      }
+      return h("input", {
+        ...common,
+        type: field.type === "number" || field.type === "integer"
+          ? "number"
+          : "text",
+        min: field.minimum,
+        max: field.maximum,
+        maxLength: field.type === "string" ? field.maxLength : undefined,
+        placeholder: moduleFieldHint(field),
+      });
+    }
+
+    function renderModule(module) {
+      const moduleForm = packageState.form.modules[module.moduleId] || {
+        enabled: false,
+        raw: {},
+      };
+      const expanded = expandedModules[module.moduleId] === true;
+      const requiredMissing = (module.fields || []).filter(field =>
+        field.required && !String(moduleForm.raw?.[field.path] || "").trim());
+      const filled = (module.fields || []).filter(field =>
+        String(moduleForm.raw?.[field.path] || "").trim()).length;
+      const statusLabel = module.required
+        ? "目标必需"
+        : moduleForm.enabled
+          ? "已启用"
+          : "未启用";
+      return h("section", {
+        key: module.moduleId,
+        className: "dsht-flow__card dsht-flow__module-card",
+        "data-module-id": module.moduleId,
+        "data-module-enabled": moduleForm.enabled ? "true" : "false",
+      },
+        h("div", { className: "dsht-flow__module-header" },
+          h("button", {
+            type: "button",
+            className: "dsht-flow__module-toggle",
+            "data-module-toggle": module.moduleId,
+            "aria-expanded": expanded,
+            onClick: () => toggleModule(module.moduleId),
+          },
+            h("span", { className: "dsht-flow__module-marker" },
+              module.moduleId.slice(0, 2).toUpperCase(),
+            ),
+            h("span", null,
+              h("strong", null, module.moduleId),
+              h("small", null,
+                (module.targetKind === "core" ? "目标核心" : "目标扩展")
+                  + " · " + module.moduleVersion
+                  + " · " + filled + "/" + (module.fields || []).length + " 字段"
+                  + (requiredMissing.length
+                    ? " · 缺 " + requiredMissing.length
+                    : ""),
+              ),
+            ),
+            h("span", { className: "dsht-flow__module-actions" },
+              h("span", {
+                className: "dsht-flow__status",
+                "data-status": requiredMissing.length
+                  ? "missing"
+                  : moduleForm.enabled
+                    ? "ready"
+                    : "unsupported",
+              }, statusLabel),
+              h("span", {
+                className: "dsht-flow__section-chevron",
+                "aria-hidden": "true",
+              }, expanded ? "−" : "＋"),
+            ),
+          ),
+          h("label", { className: "dsht-flow__module-switch" },
+            h("input", {
+              type: "checkbox",
+              checked: moduleForm.enabled,
+              disabled: module.required,
+              "aria-label": "启用模块 " + module.moduleId,
+              onChange: event =>
+                updateModuleEnabled(module.moduleId, event.target.checked),
+            }),
+            module.required ? "必需" : "启用",
+          ),
+        ),
+        h("div", {
+          className: "dsht-flow__module-body",
+          hidden: !expanded,
+        },
+          h("div", { className: "dsht-flow__module-summary" },
+            h("span", null,
+              module.readbackFields?.length
+                ? module.readbackFields.length + " 个读回字段"
+                : "无读回声明",
+            ),
+            h("span", null,
+              moduleForm.enabled ? "保存后等待冻结与读回" : "停用后不进入冻结",
+            ),
+          ),
+          moduleForm.enabled
+            ? h("div", { className: "dsht-flow__module-field-list" },
+                (module.fields || []).map(field =>
+                  h("div", {
+                    key: field.path,
+                    className: "dsht-flow__module-field"
+                      + (field.type === "object" || field.type === "array"
+                        ? " is-wide"
+                        : ""),
+                    "data-module-field": module.moduleId + "." + field.path,
+                    "data-field-type": field.type,
+                  },
+                    h("div", { className: "dsht-flow__module-field-head" },
+                      h("strong", null, moduleFieldLabel(field)),
+                      h("small", null,
+                        field.required
+                          ? h("span", { className: "dsht-flow__module-required" },
+                              "必填",
+                            )
+                          : "可选",
+                      ),
+                    ),
+                    h("code", null, field.path),
+                    renderModuleField(module, field),
+                    h("p", { className: "dsht-flow__hint" },
+                      moduleFieldHint(field),
+                    ),
+                  ),
+                ),
+              )
+            : h("p", { className: "dsht-flow__module-empty" },
+                "该模块当前未启用。启用后才会显示目标卡声明的字段。",
+              ),
+        ),
+      );
+    }
+
+    if (packageState.loading) {
+      return h("section", {
+        className: "dsht-flow__stage",
+        hidden: !visible,
+        "aria-busy": "true",
+      },
+        h("div", { className: "dsht-flow__loading" },
+          h("div", null,
+            h("strong", null, "正在展开沙盘起始包"),
+            h("p", null, "重新核对本局目标、目标卡变量 Schema 和已保存的模块。"),
+          ),
+        ),
+      );
+    }
+
+    const context = packageState.context;
+    const values = startingPackageCoreFromForm(packageState.form.core);
+    const required = STARTING_PACKAGE_REQUIRED_FIELDS.filter((field) => {
+      const value = sceneFieldValue(values, field.path);
+      return typeof value === "string" && value.trim();
+    }).length;
+    const requiredTotal = STARTING_PACKAGE_REQUIRED_FIELDS.length;
+    const missingFields = STARTING_PACKAGE_REQUIRED_FIELDS.filter((field) => {
+      const value = sceneFieldValue(values, field.path);
+      return typeof value !== "string" || !value.trim();
+    });
+    const missing = missingFields.map(field => field.label).join("、");
+    const sectionPresentations = STARTING_PACKAGE_SECTION_DEFINITIONS.map(
+      (section) => {
+        const sectionMissing = startingPackageSectionMissingFields(section, values);
+        return {
+          ...section,
+          missingFields: sectionMissing,
+          summary: section.summary(values),
+          status: startingPackageSectionStatus(section, values, sectionMissing),
+        };
+      },
+    );
+    const capability = context?.capabilities?.selected || null;
+    const capabilityStatus = context?.capabilities?.status || "unavailable";
+    const target = capability?.target || null;
+    const canSave = capabilityStatus === "available"
+      && capability !== null
+      && !packageState.busy
+      && context?.staleReason === null;
+    const liveName = values.protagonist.displayName.trim() || "你";
+    const liveIdentity = values.protagonist.identity.trim();
+    const liveTime = values.scene.time.trim() || "某个时刻";
+    const livePlace = values.scene.location.trim() || "尚未确定的地点";
+    const liveSituation = values.scene.situation.trim()
+      || "这一局正在等待一个清晰的开场。";
+    const withLocalCandidates = fillEmptySceneFieldsFromExtraction(
+      packageState.form.core,
+      analysis,
+    );
+    const hasFillableLocalCandidates = !sceneValuesEqual(
+      startingPackageCoreFromForm(packageState.form.core),
+      startingPackageCoreFromForm(withLocalCandidates),
+    );
+    const unsupported = context?.draft?.validation?.unsupported || [];
+
+    return h("section", {
+      className: "dsht-flow__stage",
+      hidden: !visible,
+      "data-starting-package": "v2",
+      "data-starting-package-revision": context?.draft
+        ? String(context.draft.revision)
+        : "",
+      "data-target-status": capabilityStatus,
+    },
+      h("header", { className: "dsht-flow__hero" },
+        h("span", { className: "dsht-flow__kicker" },
+          "Stage 03 / Sandbox Starting Package",
+        ),
+        h("h1", null, "把这一局，交给目标卡自己的变量。"),
+        h("p", null,
+          "共同核心只记录第 0 回合确定的事实；沙盘模块只来自当前卡已注册的变量 Schema。"
+            + "本页不会选择适配器，也不会复制第二套卡片或世界书。",
+        ),
+        h("div", { className: "dsht-flow__hero-note" },
+          h("span", null, "必填 " + required + " / " + requiredTotal),
+          h("span", null, "草稿 " + (context?.draft
+            ? "revision " + context.draft.revision
+            : "尚未保存")),
+          h("span", null, "本局目标 " + (target
+            ? target.gameMode
+            : capabilityStatus === "ambiguous"
+              ? "不明确"
+              : "仅核心")),
+        ),
+      ),
+      h("div", { className: "dsht-flow__stage-layout" },
+        h("div", { className: "dsht-flow__column" },
+          h("section", {
+            className: "dsht-flow__live",
+            "aria-live": "polite",
+          },
+            h("p", null,
+              "你将作为 ",
+              h("strong", null, liveName),
+              liveIdentity ? h("strong", null, " · " + liveIdentity) : "",
+              "，在 ",
+              h("strong", null, liveTime),
+              " 的 ",
+              h("strong", null, livePlace),
+              " 开始。",
+              h("br"),
+              liveSituation,
+            ),
+          ),
+          h("section", {
+            className: "dsht-flow__card dsht-flow__target-card",
+            "data-target-binding": "server-owned",
+          },
+            h("header", { className: "dsht-flow__card-header" },
+              h("div", null,
+                h("span", { className: "dsht-flow__eyebrow" }, "TARGET BINDING"),
+                h("h3", null, "本局目标"),
+                h("p", null,
+                  "由当前对局的卡片、GameMode 和已注册变量 Schema 自动确定；玩家不需要选择适配器。",
+                ),
+              ),
+              h("span", {
+                className: "dsht-flow__status",
+                "data-status": capabilityStatus === "available"
+                  ? "ready"
+                  : capabilityStatus === "ambiguous"
+                    ? "ambiguous"
+                    : "missing",
+              }, capabilityStatus === "available"
+                ? "已自动绑定"
+                : capabilityStatus === "ambiguous"
+                  ? "目标不明确"
+                  : capabilityStatus === "core-only"
+                    ? "仅核心"
+                    : "不可用"),
+            ),
+            h("div", { className: "dsht-flow__card-body" },
+              target
+                ? h("div", null,
+                    h("div", { className: "dsht-flow__target-row" },
+                      h("span", null, "引擎"),
+                      h("strong", null,
+                        target.engineFamily + " · " + target.gameMode,
+                      ),
+                    ),
+                    h("div", { className: "dsht-flow__target-row" },
+                      h("span", null, "变量 Schema"),
+                      h("strong", null,
+                        target.variableSchemaId + "@"
+                          + target.variableSchemaVersion,
+                      ),
+                    ),
+                    h("div", { className: "dsht-flow__target-row" },
+                      h("span", null, "自动绑定"),
+                      h("code", null, target.adapterId + "@"
+                        + target.adapterVersion),
+                    ),
+                    h("div", { className: "dsht-flow__target-row" },
+                      h("span", null, "能力摘要"),
+                      h("code", null, target.capabilityDigest),
+                    ),
+                    context?.capabilities?.staleReason
+                      ? h("p", {
+                          className: "dsht-flow__save-notice dsht-flow__warning",
+                        }, context.capabilities.staleReason)
+                      : null,
+                  )
+                : h("div", { className: "dsht-flow__module-unsupported" },
+                    h("strong", null,
+                      capabilityStatus === "ambiguous"
+                        ? "目标不唯一，已失败关闭"
+                        : "当前卡没有可用的沙盘目标",
+                    ),
+                    h("span", null,
+                      context?.capabilities?.reason
+                        || "沙盘模块需要目标卡明确声明变量 Schema。",
+                    ),
+                    h("span", null,
+                      "这里不会显示适配器选择，也不会按注册顺序猜测目标。",
+                    ),
+                  ),
+            ),
+          ),
+          sectionPresentations.map(renderCoreSection),
+          h("section", { className: "dsht-flow__section-group" },
+            h("header", { className: "dsht-flow__section-group-head" },
+              h("h2", null, "目标卡模块"),
+              h("p", null,
+                "模块、字段、必填项和读回字段都由当前卡的变量 Schema 声明；"
+                  + "停用模块不会删除已经保存的值。",
+              ),
+            ),
+            capability && capability.modules.length
+              ? h("div", { className: "dsht-flow__module-grid" },
+                  capability.modules.map(renderModule),
+                )
+              : h("div", { className: "dsht-flow__module-unsupported" },
+                  h("strong", null,
+                    capabilityStatus === "core-only"
+                      ? "沙盘模块暂不适配"
+                      : "没有可编辑的沙盘模块",
+                  ),
+                  h("span", null,
+                    context?.capabilities?.reason
+                      || "当前目标没有声明可写入的模块。",
+                  ),
+                  h("span", null,
+                    "共同核心仍可编辑；未声明模块不会生成空表单，也不会被伪造为已生效。",
+                  ),
+                ),
+            unsupported.length
+              ? h("div", { className: "dsht-flow__module-unsupported" },
+                  h("strong", null, "已保存但当前不支持的模块"),
+                  unsupported.map(item =>
+                    h("span", { key: item.moduleId },
+                      item.moduleId + " · " + item.reason,
+                    ),
+                  ),
+                )
+              : null,
+          ),
+        ),
+        h("aside", { className: "dsht-flow__aside" },
+          h("section", { className: "dsht-flow__card" },
+            h("div", { className: "dsht-flow__card-body" },
+              h("h3", { className: "dsht-flow__aside-title" }, "起始包进度"),
+              h("p", { className: "dsht-flow__aside-copy" },
+                missing
+                  ? "还需补全：" + missing + "。未完成时仍可保存草稿。"
+                  : requiredTotal + " 个共同核心必填项已经完成。",
+              ),
+              missing
+                ? h("button", {
+                    type: "button",
+                    className: "dsht-flow__inline-action dsht-flow__inline-action--full",
+                    onClick: () => {
+                      setExpandedSections((previous) => {
+                        const next = { ...previous };
+                        for (const section of sectionPresentations) {
+                          if (section.missingFields.length > 0) {
+                            next[section.id] = true;
+                          }
+                        }
+                        return next;
+                      });
+                    },
+                  }, "展开待补分节")
+                : null,
+              hasFillableLocalCandidates
+                ? h("button", {
+                    type: "button",
+                    className: "dsht-flow__inline-action dsht-flow__inline-action--full",
+                    "data-fill-local-candidates": "true",
+                    onClick: fillEmptyLocalCandidates,
+                  }, "填入空缺字段的本地候选")
+                : null,
+              h("div", {
+                className: "dsht-flow__progress",
+                "aria-label": "共同核心必填完成度 "
+                  + required + " / " + requiredTotal,
+              },
+                Array.from({ length: requiredTotal }, (_, index) =>
+                  h("span", {
+                    key: "sandbox-progress-" + index,
+                    className: index < required ? "is-ready" : "",
+                  }),
+                ),
+              ),
+              h("dl", { className: "dsht-flow__summary-list" },
+                h("div", null,
+                  h("dt", null, "必填完成"),
+                  h("dd", null, required + " / " + requiredTotal),
+                ),
+                h("div", null,
+                  h("dt", null, "目标"),
+                  h("dd", null, target
+                    ? target.gameMode
+                    : "未绑定"),
+                ),
+                h("div", null,
+                  h("dt", null, "模块"),
+                  h("dd", null,
+                    capability?.modules?.length
+                      ? capability.modules.length + " 个"
+                      : "0 个",
+                  ),
+                ),
+                h("div", null,
+                  h("dt", null, "草稿"),
+                  h("dd", null, context?.draft
+                    ? "revision " + context.draft.revision
+                    : "尚未保存"),
+                ),
+              ),
+            ),
+          ),
+          h("section", { className: "dsht-flow__card" },
+            h("div", { className: "dsht-flow__card-body" },
+              h("h3", { className: "dsht-flow__aside-title" }, "本阶段边界"),
+              h("p", { className: "dsht-flow__aside-copy" },
+                "这里只保存本局起始包，不启动引擎、不写运行期状态，也不把未读回的模块显示为已生效。",
+              ),
+              h("p", { className: "dsht-flow__save-notice dsht-flow__warning" },
+                "沙盘模块的冻结、交接和读回将在 7E 接通；本页保存不会伪造 Receipt。",
+              ),
+            ),
+          ),
+          context?.staleReason
+            ? h("section", { className: "dsht-flow__card" },
+                h("div", { className: "dsht-flow__card-body" },
+                  h("h3", { className: "dsht-flow__aside-title" }, "草稿需要复查"),
+                  h("p", {
+                    className: "dsht-flow__save-notice dsht-flow__warning",
+                  }, context.staleReason),
+                ),
+              )
+            : null,
+          packageState.error
+            ? h("p", { className: "dsht-flow__error", role: "alert" },
+                packageState.error.message,
+              )
+            : null,
+          packageState.notice
+            ? h("p", { className: "dsht-flow__save-notice", role: "status" },
+                packageState.notice,
+              )
+            : null,
+          h("div", { className: "dsht-flow__actions" },
+            h("button", {
+              type: "button",
+              className: "dsht-flow__secondary",
+              onClick: onBack,
+            }, "← 返回世界检测"),
+            h("button", {
+              type: "button",
+              className: "dsht-flow__secondary",
+              "data-save-starting-package": "true",
+              disabled: !canSave,
+              onClick: () => void saveDraft(),
+            }, packageState.busy ? "正在保存…" : "保存沙盘起始包"),
+            h("button", {
+              type: "button",
+              className: "dsht-flow__primary",
+              "data-continue-starting-package": "true",
+              disabled: !canSave || required < requiredTotal,
+              onClick: () => void continueToOpening(),
+            }, required < requiredTotal
+              ? "补全共同核心后继续"
+              : packageState.busy
+                ? "正在保存…"
+                : dirty || !context?.draft
+                  ? "保存并继续到开场白 →"
+                  : "继续到开场白 →"),
+          ),
+          h("p", { className: "dsht-flow__hint" },
+            "保存是显式操作；刷新后会按当前 gameId 恢复本局草稿。",
+          ),
+          h("div", { className: "dsht-flow__coming" },
+            h("span", null, "下一阶段：沙盘开场白与冻结交接"),
+            h("span", null, "7E"),
+          ),
+        ),
+      ),
+    );
+  }
+
   function OpeningStage({
     analysis,
     visible,
@@ -4832,7 +6725,8 @@ function registerOpeningFlowOverlay({
 
     const context = reviewState.context;
     const review = context?.openingReview;
-    const values = context?.sceneDraft?.values;
+    const startingPackageDraft = context?.startingPackageDraft || null;
+    const values = startingPackageDraft?.core || context?.sceneDraft?.values;
     const opening = context?.openingDraft;
     const technical = review?.technical || [];
     const narrative = review?.narrative || [];
@@ -4939,6 +6833,67 @@ function registerOpeningFlowOverlay({
                       h("dt", null, "来源"),
                       h("dd", null,
                         (context.sceneDraft.sourceRefs?.length || 0) + " 个资料源",
+                      ),
+                    ),
+                  ),
+                ),
+              )
+            : null,
+          startingPackageDraft?.target
+            ? h("section", { className: "dsht-flow__card" },
+                h("header", { className: "dsht-flow__card-header" },
+                  h("div", null,
+                    h("span", { className: "dsht-flow__eyebrow" }, "TARGET"),
+                    h("h3", null, "沙盘目标与模块"),
+                    h("p", null, "冻结会绑定这份目标、变量 Schema 和模块值。"),
+                  ),
+                  h("span", { className: "dsht-flow__card-meta" },
+                    startingPackageDraft.modules.filter(module =>
+                      module.enabled).length + " 个启用模块",
+                  ),
+                ),
+                h("div", { className: "dsht-flow__card-body" },
+                  h("dl", { className: "dsht-flow__summary-list" },
+                    h("div", null,
+                      h("dt", null, "引擎"),
+                      h("dd", null,
+                        startingPackageDraft.target.engineFamily + " · "
+                          + startingPackageDraft.target.gameMode,
+                      ),
+                    ),
+                    h("div", null,
+                      h("dt", null, "变量 Schema"),
+                      h("dd", null,
+                        startingPackageDraft.target.variableSchemaId + "@"
+                          + startingPackageDraft.target.variableSchemaVersion,
+                      ),
+                    ),
+                    h("div", null,
+                      h("dt", null, "自动绑定"),
+                      h("dd", null,
+                        startingPackageDraft.target.adapterId + "@"
+                          + startingPackageDraft.target.adapterVersion,
+                      ),
+                    ),
+                  ),
+                  h("div", { className: "dsht-flow__module-grid" },
+                    startingPackageDraft.modules.map(module =>
+                      h("article", {
+                        key: module.moduleId,
+                        className: "dsht-flow__module-unsupported",
+                        "data-review-module": module.moduleId,
+                        "data-module-enabled": module.enabled ? "true" : "false",
+                      },
+                        h("strong", null,
+                          module.moduleId + " · " + module.moduleVersion,
+                        ),
+                        h("span", null,
+                          module.enabled ? "已启用" : "未启用",
+                        ),
+                        h("span", null,
+                          Object.keys(module.values || {}).length
+                            + " 个字段值",
+                        ),
                       ),
                     ),
                   ),
@@ -5161,6 +7116,9 @@ function registerOpeningFlowOverlay({
 
     const context = handoffState.context;
     const receipt = context?.receipt || null;
+    const appliedFieldPaths = receipt
+      ? (receipt.appliedFieldPaths || receipt.appliedSlotIds || [])
+      : [];
     const statusCopy = {
       blocked: "尚未冻结",
       stale: "冻结快照已失效",
@@ -5289,6 +7247,16 @@ function registerOpeningFlowOverlay({
                           + receipt.engine.version,
                       ),
                     ),
+                    receipt.target
+                      ? h("div", null,
+                          h("dt", null, "沙盘目标"),
+                          h("dd", null,
+                            receipt.target.engineFamily + " / "
+                              + receipt.target.gameMode + " / "
+                              + receipt.target.variableSchemaId,
+                          ),
+                        )
+                      : null,
                     h("div", null,
                       h("dt", null, "读回状态"),
                       h("dd", { className: "dsht-flow__digest" },
@@ -5299,9 +7267,9 @@ function registerOpeningFlowOverlay({
                   h("div", { className: "dsht-flow__handoff-fields" },
                     h("div", null,
                       h("h4", null, "已证明生效"),
-                      receipt.appliedSlotIds.length
+                      appliedFieldPaths.length
                         ? h("div", { className: "dsht-flow__tags" },
-                            receipt.appliedSlotIds.map(slotId =>
+                            appliedFieldPaths.map(slotId =>
                               h("span", {
                                 key: slotId,
                                 className: "dsht-flow__tag",
@@ -5317,13 +7285,16 @@ function registerOpeningFlowOverlay({
                         ? h("div", { className: "dsht-flow__review-list" },
                             receipt.unsupportedFields.map(item =>
                               h("article", {
-                                key: item.slotId,
+                                key: item.path || item.slotId,
                                 className: "dsht-flow__review-item",
-                                "data-handoff-unsupported": item.slotId,
+                                "data-handoff-unsupported":
+                                  item.path || item.slotId,
                                 "data-review-tone": "warning",
                               },
                                 h("div", null,
-                                  h("strong", null, item.slotId),
+                                  h("strong", null,
+                                    item.path || item.slotId,
+                                  ),
                                 ),
                                 h("p", null, item.reason),
                               ),
@@ -5429,7 +7400,8 @@ function registerOpeningFlowOverlay({
           targetGameId,
         );
         setEntryState({ loading: false, entry, error: null });
-        if (entry.decision?.mode === "scene" && entry.entryVisible === true) {
+        if (["scene", "sandbox"].includes(entry.decision?.mode)
+          && entry.entryVisible === true) {
           setMaxStage(2);
           setStage("analysis");
           void loadAnalysis();
@@ -5800,7 +7772,7 @@ function registerOpeningFlowOverlay({
                         {
                           mode: "sandbox",
                           available: false,
-                          reason: "沙盘配置尚未接通。",
+                          reason: "沙盘开局尚未启用；需要当前卡注册目标变量 Schema 后才能使用。",
                         },
                       ]).map((option, index) => {
                     const copy = modeDescription(option.mode);
@@ -6071,14 +8043,23 @@ function registerOpeningFlowOverlay({
               )
             : null,
           sceneMounted && analysis
-            ? h(SceneStage, {
-                analysis,
-                visible: stage === "scene",
-                onBack: () => requestLeave("stage", "analysis"),
-                onContinue: goNextFromScene,
-                onDirtyChange: setSceneDirty,
-                discardToken,
-              })
+            ? decisionMode === "sandbox"
+              ? h(SandboxStartingPackageStage, {
+                  analysis,
+                  visible: stage === "scene",
+                  onBack: () => requestLeave("stage", "analysis"),
+                  onContinue: goNextFromScene,
+                  onDirtyChange: setSceneDirty,
+                  discardToken,
+                })
+              : h(SceneStage, {
+                  analysis,
+                  visible: stage === "scene",
+                  onBack: () => requestLeave("stage", "analysis"),
+                  onContinue: goNextFromScene,
+                  onDirtyChange: setSceneDirty,
+                  discardToken,
+                })
             : null,
           openingMounted && analysis
             ? h(OpeningStage, {

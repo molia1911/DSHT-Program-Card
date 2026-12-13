@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 export const OPENING_ENGINE_ADAPTER_CONTRACT = "dsht-opening-engine-adapter@1";
 export const OPENING_ENGINE_ADAPTER_VERSION = 1;
 export const OPENING_HANDOFF_RECEIPT_SCHEMA_VERSION = 1;
+export const STARTING_PACKAGE_HANDOFF_RECEIPT_SCHEMA_VERSION = 2;
 
 export const OPENING_HANDOFF_FIELDS = Object.freeze([
   "protagonist.displayName",
@@ -343,7 +344,7 @@ export function validateOpeningHandoffReceipt(value, {
       "Opening handoff receipt mixes applied and unsupported fields",
     );
   }
-  if (frozenOpening !== undefined
+  if (frozenOpening !== undefined && frozenOpening !== null
     && (value.frozenOpeningId !== frozenOpening.frozenOpeningId
       || value.frozenRevision !== frozenOpening.frozenRevision
       || value.snapshotDigest !== frozenOpening.snapshotDigest
@@ -471,6 +472,362 @@ export async function handoffFrozenOpening({
     frozenOpening,
   });
   return receipt;
+}
+
+function packageHandoffFieldSet(frozenOpening) {
+  if (!isPlainObject(frozenOpening?.handoff)
+    || !Array.isArray(frozenOpening.handoff.fields)
+    || !Array.isArray(frozenOpening.handoff.requiredFields)) {
+    throw handoffError(
+      "STARTING_PACKAGE_HANDOFF_INVALID",
+      "Starting package handoff requires declared field and required field lists",
+    );
+  }
+  const fields = frozenOpening.handoff.fields;
+  if (fields.some(field => typeof field !== "string" || !field)
+    || new Set(fields).size !== fields.length
+    || frozenOpening.handoff.requiredFields.some(field =>
+      typeof field !== "string" || !fields.includes(field))) {
+    throw handoffError(
+      "STARTING_PACKAGE_HANDOFF_INVALID",
+      "Starting package handoff field declaration is invalid",
+    );
+  }
+  return {
+    fields,
+    fieldSet: new Set(fields),
+    requiredFields: frozenOpening.handoff.requiredFields,
+  };
+}
+
+function validatePackageUnsupportedFields(value, fieldSet) {
+  if (value === undefined) return [];
+  if (!Array.isArray(value) || value.length > fieldSet.size) {
+    throw handoffError(
+      "STARTING_PACKAGE_HANDOFF_INVALID",
+      "Starting package unsupported fields must be a bounded array",
+    );
+  }
+  const seen = new Set();
+  return value.map((item, index) => {
+    if (!isPlainObject(item)
+      || typeof item.slotId !== "string"
+      || !fieldSet.has(item.slotId)
+      || seen.has(item.slotId)) {
+      throw handoffError(
+        "STARTING_PACKAGE_HANDOFF_INVALID",
+        "Starting package adapter returned an unknown or duplicate unsupported field",
+      );
+    }
+    seen.add(item.slotId);
+    return {
+      slotId: item.slotId,
+      reason: boundedString(
+        item.reason,
+        "Starting package unsupported field reason " + (index + 1),
+        240,
+      ),
+    };
+  });
+}
+
+function validatePackageReadback(value, frozenOpening, fieldSet) {
+  if (!isPlainObject(value)
+    || value.snapshotDigest !== frozenOpening.snapshotDigest
+    || typeof value.stateDigest !== "string"
+    || !/^sha256:[0-9a-f]{64}$/.test(value.stateDigest)
+    || !Array.isArray(value.slotIds)
+    || value.slotIds.length > fieldSet.size
+    || value.slotIds.some(slotId =>
+      typeof slotId !== "string" || !fieldSet.has(slotId))
+    || new Set(value.slotIds).size !== value.slotIds.length) {
+    throw handoffError(
+      "STARTING_PACKAGE_HANDOFF_READBACK_INVALID",
+      "Starting package readback is missing, forged, or bound to another frozen snapshot",
+    );
+  }
+  return {
+    snapshotDigest: value.snapshotDigest,
+    stateDigest: value.stateDigest,
+    slotIds: [...value.slotIds],
+  };
+}
+
+export async function handoffFrozenStartingPackage({
+  registry,
+  gameId,
+  analysis,
+  frozenOpening,
+  handoffRevision = 1,
+  signal,
+  createdAt = Date.now(),
+} = {}) {
+  const { fields, fieldSet, requiredFields } = packageHandoffFieldSet(
+    frozenOpening,
+  );
+  if (!registry || typeof registry.resolveAdapter !== "function") {
+    throw new TypeError("Starting package handoff requires an engine adapter registry");
+  }
+  if (typeof gameId !== "string" || !gameId.trim()) {
+    throw handoffError(
+      "STARTING_PACKAGE_HANDOFF_GAME_REQUIRED",
+      "Starting package handoff requires a gameId",
+    );
+  }
+  if (frozenOpening.schemaVersion !== 2
+    || typeof frozenOpening.snapshotDigest !== "string"
+    || !/^sha256:[0-9a-f]{64}$/.test(frozenOpening.snapshotDigest)) {
+    throw handoffError(
+      "STARTING_PACKAGE_HANDOFF_FROZEN_REQUIRED",
+      "Starting package handoff requires a v2 frozen package snapshot",
+    );
+  }
+  const selected = await registry.resolveAdapter({
+    analysis,
+    frozenOpening,
+    signal,
+  });
+  if (!selected) {
+    throw handoffError(
+      "OPENING_HANDOFF_UNAVAILABLE",
+      "当前宿主没有公开跨插件 GameMode 调用/读回接口，也没有为目标卡注册显式引擎适配器。"
+        + "冻结快照会保留，但不会伪造已接收的 Receipt。",
+    );
+  }
+  assertNotAborted(signal);
+  const initializedRaw = await selected.adapter.initialize({
+    gameId: gameId.trim(),
+    analysis,
+    frozenOpening: structuredClone(frozenOpening),
+    signal,
+  });
+  if (!isPlainObject(initializedRaw) || initializedRaw.accepted !== true) {
+    throw handoffError(
+      "OPENING_HANDOFF_REJECTED",
+      isPlainObject(initializedRaw) && typeof initializedRaw.reason === "string"
+        ? initializedRaw.reason
+        : "The target engine rejected the frozen starting package",
+    );
+  }
+  const engine = validateEngineIdentity(initializedRaw.engine);
+  const unsupportedInput = validatePackageUnsupportedFields(
+    initializedRaw.unsupportedFields,
+    fieldSet,
+  );
+  assertNotAborted(signal);
+  const readback = validatePackageReadback(
+    await selected.adapter.readback({
+      gameId: gameId.trim(),
+      analysis,
+      frozenOpening: structuredClone(frozenOpening),
+      engine: structuredClone(engine),
+      signal,
+    }),
+    frozenOpening,
+    fieldSet,
+  );
+  assertNotAborted(signal);
+  const unsupportedIds = new Set(
+    unsupportedInput.map(item => item.slotId),
+  );
+  const appliedFieldPaths = readback.slotIds
+    .filter(slotId => !unsupportedIds.has(slotId));
+  const missingRequired = requiredFields.filter(
+    field => !appliedFieldPaths.includes(field),
+  );
+  if (missingRequired.length > 0) {
+    throw handoffError(
+      "STARTING_PACKAGE_HANDOFF_READBACK_MISMATCH",
+      "目标引擎没有读回必需字段：" + missingRequired.join("、"),
+    );
+  }
+  const unsupportedById = new Map(
+    unsupportedInput.map(item => [item.slotId, item.reason]),
+  );
+  const unsupportedFields = fields
+    .filter(field => !appliedFieldPaths.includes(field))
+    .map(field => ({
+      path: field,
+      reason: unsupportedById.get(field)
+        || "目标引擎读回没有证明该字段已经生效。",
+    }));
+  const payload = {
+    schemaVersion: STARTING_PACKAGE_HANDOFF_RECEIPT_SCHEMA_VERSION,
+    gameId: gameId.trim(),
+    handoffRevision,
+    status: "consumed",
+    frozenOpeningId: frozenOpening.frozenOpeningId,
+    frozenRevision: frozenOpening.frozenRevision,
+    snapshotDigest: frozenOpening.snapshotDigest,
+    analysisId: frozenOpening.analysisId,
+    card: structuredClone(frozenOpening.card),
+    startingPackage: structuredClone(frozenOpening.startingPackage),
+    target: structuredClone(frozenOpening.target),
+    adapter: {
+      adapterId: selected.adapterId,
+      version: selected.version,
+    },
+    engine,
+    appliedFieldPaths,
+    unsupportedFields,
+    readback: {
+      snapshotDigest: readback.snapshotDigest,
+      stateDigest: readback.stateDigest,
+    },
+    createdAt,
+  };
+  const receiptDigest = sha256(canonicalJson(payload));
+  const receipt = {
+    ...payload,
+    receiptId: "starting-package-handoff:" + receiptDigest.slice(7, 31),
+  };
+  validateStartingPackageHandoffReceipt(receipt, {
+    gameId: gameId.trim(),
+    frozenOpening,
+  });
+  return receipt;
+}
+
+export function validateStartingPackageHandoffReceipt(value, {
+  gameId,
+  frozenOpening,
+} = {}) {
+  if (value === null) return true;
+  if (!isPlainObject(value)
+    || value.schemaVersion !== STARTING_PACKAGE_HANDOFF_RECEIPT_SCHEMA_VERSION) {
+    throw handoffError(
+      "STARTING_PACKAGE_HANDOFF_RECEIPT_INVALID",
+      "Starting package handoff receipt must use schema version 2",
+    );
+  }
+  const expectedKeys = [
+    "schemaVersion",
+    "receiptId",
+    "gameId",
+    "handoffRevision",
+    "status",
+    "frozenOpeningId",
+    "frozenRevision",
+    "snapshotDigest",
+    "analysisId",
+    "card",
+    "startingPackage",
+    "target",
+    "adapter",
+    "engine",
+    "appliedFieldPaths",
+    "unsupportedFields",
+    "readback",
+    "createdAt",
+  ].sort();
+  if (canonicalJson(Object.keys(value).sort()) !== canonicalJson(expectedKeys)
+    || value.status !== "consumed"
+    || (gameId !== undefined && value.gameId !== gameId)
+    || !Number.isSafeInteger(value.handoffRevision)
+    || value.handoffRevision < 1
+    || !Number.isSafeInteger(value.frozenRevision)
+    || value.frozenRevision < 1
+    || !Number.isSafeInteger(value.createdAt)
+    || value.createdAt < 0
+    || typeof value.snapshotDigest !== "string"
+    || !/^sha256:[0-9a-f]{64}$/.test(value.snapshotDigest)
+    || !isPlainObject(value.card)
+    || typeof value.card.cardId !== "string"
+    || !value.card.cardId
+    || !Number.isSafeInteger(value.card.revision)
+    || value.card.revision < 0
+    || !isPlainObject(value.adapter)
+    || typeof value.adapter.adapterId !== "string"
+    || !IDENTIFIER.test(value.adapter.adapterId)
+    || typeof value.adapter.version !== "string"
+    || !VERSION.test(value.adapter.version)) {
+    throw handoffError(
+      "STARTING_PACKAGE_HANDOFF_RECEIPT_INVALID",
+      "Starting package handoff receipt identity is invalid",
+    );
+  }
+  const fields = Array.isArray(value.appliedFieldPaths)
+    ? [...value.appliedFieldPaths]
+    : [];
+  const requiredFields = frozenOpening
+    ? packageHandoffFieldSet(frozenOpening).requiredFields
+    : [];
+  if (!isPlainObject(value.target)
+    || !isPlainObject(value.startingPackage)
+    || !Array.isArray(value.appliedFieldPaths)
+    || !Array.isArray(value.unsupportedFields)
+    || new Set(fields).size !== fields.length
+    || fields.some(field => typeof field !== "string" || !field)
+    || value.unsupportedFields.some(item =>
+      !isPlainObject(item)
+      || typeof item.path !== "string"
+      || typeof item.reason !== "string"
+      || !item.path
+      || fields.includes(item.path))
+    || (frozenOpening !== undefined
+      && requiredFields.some(field => !fields.includes(field)))) {
+    throw handoffError(
+      "STARTING_PACKAGE_HANDOFF_RECEIPT_INVALID",
+      "Starting package handoff receipt fields are invalid",
+    );
+  }
+  boundedString(value.receiptId, "Receipt ID", 160);
+  boundedString(value.frozenOpeningId, "Frozen opening ID", 160);
+  boundedString(value.analysisId, "Analysis ID", 160);
+  if (!value.receiptId.startsWith("starting-package-handoff:")) {
+    throw handoffError(
+      "STARTING_PACKAGE_HANDOFF_RECEIPT_INVALID",
+      "Starting package handoff receipt ID prefix is invalid",
+    );
+  }
+  validateEngineIdentity(value.engine);
+  if (typeof value.target.engineFamily !== "string"
+    || typeof value.target.gameMode !== "string"
+    || typeof value.target.adapterId !== "string"
+    || typeof value.target.capabilityDigest !== "string") {
+    throw handoffError(
+      "STARTING_PACKAGE_HANDOFF_RECEIPT_INVALID",
+      "Starting package handoff receipt target is invalid",
+    );
+  }
+  if (!isPlainObject(value.startingPackage)
+    || typeof value.startingPackage.draftId !== "string"
+    || !Number.isSafeInteger(value.startingPackage.revision)
+    || value.startingPackage.revision < 1) {
+    throw handoffError(
+      "STARTING_PACKAGE_HANDOFF_RECEIPT_INVALID",
+      "Starting package handoff receipt starting package ref is invalid",
+    );
+  }
+  if (!isPlainObject(value.readback)
+    || value.readback.snapshotDigest !== value.snapshotDigest
+    || typeof value.readback.stateDigest !== "string"
+    || !/^sha256:[0-9a-f]{64}$/.test(value.readback.stateDigest)) {
+    throw handoffError(
+      "STARTING_PACKAGE_HANDOFF_RECEIPT_INVALID",
+      "Starting package handoff receipt readback is invalid",
+    );
+  }
+  if (frozenOpening !== undefined && frozenOpening !== null
+    && (value.frozenOpeningId !== frozenOpening.frozenOpeningId
+      || value.frozenRevision !== frozenOpening.frozenRevision
+      || value.snapshotDigest !== frozenOpening.snapshotDigest
+      || value.analysisId !== frozenOpening.analysisId
+      || canonicalJson(value.target) !== canonicalJson(frozenOpening.target)
+      || canonicalJson(value.startingPackage)
+        !== canonicalJson(frozenOpening.startingPackage)
+      || [...fields, ...value.unsupportedFields.map(item => item.path)]
+        .some(field => !frozenOpening.handoff.fields.includes(field))
+      || new Set(value.unsupportedFields.map(item => item.path)).size
+        !== value.unsupportedFields.length
+      || [...fields, ...value.unsupportedFields.map(item => item.path)]
+        .length !== frozenOpening.handoff.fields.length)) {
+    throw handoffError(
+      "STARTING_PACKAGE_HANDOFF_RECEIPT_INVALID",
+      "Starting package handoff receipt is bound to another frozen snapshot",
+    );
+  }
+  return true;
 }
 
 export function openingHandoffStaleReason(receipt, { analysis, frozenOpening } = {}) {

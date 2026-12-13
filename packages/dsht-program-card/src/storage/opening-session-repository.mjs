@@ -6,13 +6,24 @@ import {
 } from "../services/opening-ai-candidates.mjs";
 import {
   validateOpeningHandoffReceipt,
+  validateStartingPackageHandoffReceipt,
 } from "../services/opening-engine-handoff.mjs";
+import {
+  validateFrozenStartingPackage,
+} from "../services/opening-package-review.mjs";
+import {
+  STARTING_PACKAGE_DRAFT_SCHEMA_VERSION,
+  mapSceneDraftV1ToStartingPackageV2,
+  validateStartingPackageDraftV2,
+} from "../services/starting-package-draft.mjs";
 
 export const STORAGE_SCHEMA_VERSION = 1;
 export const OPENING_DECISION_SCHEMA_VERSION = 1;
 export const SCENE_DRAFT_SCHEMA_VERSION = 1;
 export const OPENING_DRAFT_SCHEMA_VERSION = 1;
+export const UNLINK_REMINDER_SCHEMA_VERSION = 1;
 export const DEFAULT_OPENING_DATA_MAX_BYTES = 224 * 1024;
+export { STARTING_PACKAGE_DRAFT_SCHEMA_VERSION };
 
 export const OPENING_DECISION_MODES = Object.freeze({
   NATIVE: "native",
@@ -118,10 +129,12 @@ export function createEmptyOpeningSessionEnvelope() {
     resolvedRevisionCounter: 0,
     openingDecision: null,
     sceneDraft: null,
+    startingPackageDraft: null,
     openingDraft: null,
     aiCandidateSet: null,
     frozenOpening: null,
     openingHandoff: null,
+    unlinkReminder: null,
     openingSession: null,
     draft: null,
     resolvedSnapshot: null,
@@ -449,6 +462,58 @@ function validateOpeningDecision(decision) {
   }
 }
 
+function validateUnlinkReminder(reminder) {
+  if (reminder === null) return;
+  if (!isPlainObject(reminder)) {
+    throw repositoryError(
+      "INVALID_UNLINK_REMINDER",
+      "Unlink reminder must be an object or null",
+    );
+  }
+  const expectedKeys = [
+    "schemaVersion",
+    "cardId",
+    "cardName",
+    "phase",
+    "createdAt",
+    "dismissedAt",
+  ].sort();
+  if (!isDeepStrictEqual(Object.keys(reminder).sort(), expectedKeys)) {
+    throw repositoryError(
+      "INVALID_UNLINK_REMINDER",
+      "Unlink reminder contains missing or unsupported fields",
+    );
+  }
+  if (reminder.schemaVersion !== UNLINK_REMINDER_SCHEMA_VERSION) {
+    throw repositoryError(
+      "UNSUPPORTED_UNLINK_REMINDER_SCHEMA",
+      "Unsupported unlink reminder schema version",
+    );
+  }
+  validateBoundedString(reminder.cardId, "Unlink reminder card ID", 512);
+  validateBoundedString(reminder.cardName, "Unlink reminder card name", 160);
+  if (!["none", "draft", "frozen", "running"].includes(reminder.phase)) {
+    throw repositoryError(
+      "INVALID_UNLINK_REMINDER_PHASE",
+      "Unlink reminder phase is invalid",
+    );
+  }
+  if (!Number.isSafeInteger(reminder.createdAt) || reminder.createdAt < 0) {
+    throw repositoryError(
+      "INVALID_UNLINK_REMINDER_TIME",
+      "Unlink reminder createdAt is invalid",
+    );
+  }
+  if (reminder.dismissedAt !== null
+    && (!Number.isSafeInteger(reminder.dismissedAt)
+      || reminder.dismissedAt < reminder.createdAt)) {
+    throw repositoryError(
+      "INVALID_UNLINK_REMINDER_TIME",
+      "Unlink reminder dismissedAt is invalid",
+    );
+  }
+}
+
 function validateFrozenOpeningRecord(frozenOpening, gameId = undefined) {
   if (frozenOpening === null) return;
   if (!isPlainObject(frozenOpening)) {
@@ -456,6 +521,10 @@ function validateFrozenOpeningRecord(frozenOpening, gameId = undefined) {
       "INVALID_FROZEN_OPENING",
       "Frozen opening must be an object or null",
     );
+  }
+  if (frozenOpening.schemaVersion === 2) {
+    validateFrozenStartingPackage(frozenOpening, { gameId });
+    return;
   }
   const expectedKeys = [
     "schemaVersion",
@@ -574,6 +643,18 @@ function validateFrozenOpeningRecord(frozenOpening, gameId = undefined) {
   assertJsonValue(frozenOpening);
 }
 
+function validateOpeningHandoffRecord(receipt, { gameId, frozenOpening } = {}) {
+  if (receipt !== null && isPlainObject(receipt)
+    && receipt.schemaVersion === 2) {
+    validateStartingPackageHandoffReceipt(receipt, {
+      gameId,
+      frozenOpening,
+    });
+    return;
+  }
+  validateOpeningHandoffReceipt(receipt, { gameId });
+}
+
 function draftReference(draft) {
   return { draftId: draft.draftId, revision: draft.revision };
 }
@@ -601,10 +682,12 @@ export function validateOpeningSessionEnvelope(record, { gameId } = {}) {
     "resolvedRevisionCounter",
     "openingDecision",
     "sceneDraft",
+    "startingPackageDraft",
     "openingDraft",
     "aiCandidateSet",
     "frozenOpening",
     "openingHandoff",
+    "unlinkReminder",
     "openingSession",
     "draft",
     "resolvedSnapshot",
@@ -613,10 +696,12 @@ export function validateOpeningSessionEnvelope(record, { gameId } = {}) {
   const optionalPreSessionKeys = new Set([
     "openingDecision",
     "sceneDraft",
+    "startingPackageDraft",
     "openingDraft",
     "aiCandidateSet",
     "frozenOpening",
     "openingHandoff",
+    "unlinkReminder",
   ]);
   const requiredKeys = expectedKeys.filter(key => !optionalPreSessionKeys.has(key));
   if (actualKeys.some(key => !expectedKeys.includes(key))
@@ -636,10 +721,17 @@ export function validateOpeningSessionEnvelope(record, { gameId } = {}) {
     validateOpeningDecision(record.openingDecision);
   }
   validateSceneDraft(record.sceneDraft ?? null);
+  if ((record.startingPackageDraft ?? null) !== null) {
+    validateStartingPackageDraftV2(record.startingPackageDraft);
+  }
   validateOpeningDraft(record.openingDraft ?? null);
   validateOpeningAiCandidateSet(record.aiCandidateSet ?? null);
   validateFrozenOpeningRecord(record.frozenOpening ?? null, gameId);
-  validateOpeningHandoffReceipt(record.openingHandoff ?? null, { gameId });
+  validateOpeningHandoffRecord(record.openingHandoff ?? null, {
+    gameId,
+    frozenOpening: record.frozenOpening ?? null,
+  });
+  validateUnlinkReminder(record.unlinkReminder ?? null);
 
   const session = record.openingSession;
   const draft = record.draft;
@@ -775,8 +867,15 @@ export function createOpeningSessionRepository({
   }
 
   const runInGameQueue = createPerGameQueue();
+  const removedGames = new Set();
 
   async function readStored(gameId) {
+    if (removedGames.has(gameId.trim())) {
+      throw repositoryError(
+        "GAME_REMOVED",
+        "Opening Session data is unavailable because the host removed this game",
+      );
+    }
     // Keep the method call on tavern: DSH resolves the current plugin Owner from this.
     const stored = await tavern.readGameData({ gameId });
     if (stored === null) return createEmptyOpeningSessionEnvelope();
@@ -786,6 +885,9 @@ export function createOpeningSessionRepository({
     }
     if (!Object.hasOwn(normalized, "sceneDraft")) {
       normalized.sceneDraft = null;
+    }
+    if (!Object.hasOwn(normalized, "startingPackageDraft")) {
+      normalized.startingPackageDraft = null;
     }
     if (!Object.hasOwn(normalized, "openingDraft")) {
       normalized.openingDraft = null;
@@ -798,6 +900,9 @@ export function createOpeningSessionRepository({
     }
     if (!Object.hasOwn(normalized, "openingHandoff")) {
       normalized.openingHandoff = null;
+    }
+    if (!Object.hasOwn(normalized, "unlinkReminder")) {
+      normalized.unlinkReminder = null;
     }
     validateOpeningSessionEnvelope(normalized, { gameId: gameId.trim() });
     return normalized;
@@ -977,6 +1082,106 @@ export function createOpeningSessionRepository({
     });
   }
 
+  async function readStartingPackageDraft({ gameId } = {}) {
+    validateGameId(gameId);
+    return runInGameQueue(gameId, async () => {
+      const record = await readStored(gameId);
+      if (record.startingPackageDraft !== null) {
+        return {
+          draft: cloneJsonValue(record.startingPackageDraft),
+          source: "v2",
+        };
+      }
+      if (record.sceneDraft !== null) {
+        return {
+          draft: mapSceneDraftV1ToStartingPackageV2(record.sceneDraft, { gameId }),
+          source: "sceneDraft-v1",
+        };
+      }
+      return { draft: null, source: "empty" };
+    });
+  }
+
+  async function saveStartingPackageDraft({
+    gameId,
+    draft,
+    expectedRevision,
+  } = {}) {
+    validateGameId(gameId);
+    validateStartingPackageDraftV2(draft);
+    if (expectedRevision !== null
+      && (!Number.isSafeInteger(expectedRevision) || expectedRevision < 1)) {
+      throw repositoryError(
+        "INVALID_EXPECTED_STARTING_PACKAGE_REVISION",
+        "Expected starting package revision must be null or a positive integer",
+      );
+    }
+
+    return runInGameQueue(gameId, async () => {
+      const current = await readStored(gameId);
+      const existing = current.startingPackageDraft;
+      const actualRevision = existing?.revision ?? null;
+      if (actualRevision !== expectedRevision) {
+        throw repositoryError(
+          "STARTING_PACKAGE_REVISION_CONFLICT",
+          "Expected starting package revision " + expectedRevision
+            + ", found " + actualRevision,
+        );
+      }
+      if (existing !== null && existing.draftId !== draft.draftId) {
+        throw repositoryError(
+          "STARTING_PACKAGE_ID_CONFLICT",
+          "A game cannot replace its starting package draft identity",
+        );
+      }
+      if (existing !== null && isDeepStrictEqual(existing, draft)) {
+        return { draft: cloneJsonValue(existing), unchanged: true };
+      }
+
+      const nextRevision = actualRevision === null ? 1 : actualRevision + 1;
+      if (draft.revision !== nextRevision) {
+        throw repositoryError(
+          "STARTING_PACKAGE_REVISION_INVALID",
+          "Starting package candidate revision must be " + nextRevision,
+        );
+      }
+      const targetCardId = draft.target?.cardId ?? null;
+      if (existing?.target?.cardId
+        && targetCardId !== null
+        && existing.target.cardId !== targetCardId) {
+        throw repositoryError(
+          "STARTING_PACKAGE_CARD_CONFLICT",
+          "A game cannot change its starting package to another card",
+        );
+      }
+      if (targetCardId !== null
+        && current.openingDecision !== null
+        && current.openingDecision.cardId !== targetCardId) {
+        throw repositoryError(
+          "STARTING_PACKAGE_DECISION_CARD_CONFLICT",
+          "Starting package target does not match the opening decision",
+        );
+      }
+      if (targetCardId !== null
+        && current.sceneDraft !== null
+        && current.sceneDraft.cardId !== targetCardId) {
+        throw repositoryError(
+          "STARTING_PACKAGE_SCENE_CARD_CONFLICT",
+          "Starting package target does not match the scene draft",
+        );
+      }
+
+      const candidate = cloneJsonValue(current);
+      candidate.startingPackageDraft = cloneJsonValue(draft);
+      candidate.repositoryRevision = current.repositoryRevision + 1;
+      const observed = await persistCandidate(gameId, current, candidate);
+      return {
+        draft: cloneJsonValue(observed.startingPackageDraft),
+        unchanged: false,
+      };
+    });
+  }
+
   async function readOpeningDraft({ gameId } = {}) {
     validateGameId(gameId);
     return runInGameQueue(gameId, async () => {
@@ -1026,15 +1231,15 @@ export function createOpeningSessionRepository({
           "Opening draft card does not match the opening decision",
         );
       }
-      const sceneDraft = current.sceneDraft;
-      if (sceneDraft === null) {
+      const openingBase = current.sceneDraft ?? current.startingPackageDraft;
+      if (openingBase === null) {
         throw repositoryError(
           "OPENING_DRAFT_SCENE_REQUIRED",
-          "Opening draft requires a saved scene draft",
+          "Opening draft requires a saved scene or starting package draft",
         );
       }
-      if (draft.sceneDraftRef.draftId !== sceneDraft.draftId
-        || draft.sceneDraftRef.revision !== sceneDraft.revision) {
+      if (draft.sceneDraftRef.draftId !== openingBase.draftId
+        || draft.sceneDraftRef.revision !== openingBase.revision) {
         throw repositoryError(
           "OPENING_DRAFT_SCENE_REF_CONFLICT",
           "Opening draft does not reference the current scene draft revision",
@@ -1053,6 +1258,85 @@ export function createOpeningSessionRepository({
       candidate.repositoryRevision = current.repositoryRevision + 1;
       const observed = await persistCandidate(gameId, current, candidate);
       return cloneJsonValue(observed.openingDraft);
+    });
+  }
+
+  async function readUnlinkReminder({ gameId } = {}) {
+    validateGameId(gameId);
+    return runInGameQueue(gameId, async () => {
+      const record = await readStored(gameId);
+      return record.unlinkReminder === null
+        ? null
+        : cloneJsonValue(record.unlinkReminder);
+    });
+  }
+
+  async function saveUnlinkReminder({ gameId, reminder } = {}) {
+    validateGameId(gameId);
+    validateUnlinkReminder(reminder);
+    if (reminder === null) {
+      throw repositoryError(
+        "UNLINK_REMINDER_REQUIRED",
+        "Saving an unlink reminder requires a reminder",
+      );
+    }
+    return runInGameQueue(gameId, async () => {
+      const current = await readStored(gameId);
+      if (isDeepStrictEqual(current.unlinkReminder, reminder)) {
+        return cloneJsonValue(current.unlinkReminder);
+      }
+      const candidate = cloneJsonValue(current);
+      candidate.unlinkReminder = cloneJsonValue(reminder);
+      candidate.repositoryRevision = current.repositoryRevision + 1;
+      const observed = await persistCandidate(gameId, current, candidate);
+      return cloneJsonValue(observed.unlinkReminder);
+    });
+  }
+
+  async function dismissUnlinkReminder({ gameId, dismissedAt = Date.now() } = {}) {
+    validateGameId(gameId);
+    return runInGameQueue(gameId, async () => {
+      const current = await readStored(gameId);
+      if (current.unlinkReminder === null
+        || current.unlinkReminder.dismissedAt !== null) {
+        return current.unlinkReminder === null
+          ? null
+          : cloneJsonValue(current.unlinkReminder);
+      }
+      if (!Number.isSafeInteger(dismissedAt)
+        || dismissedAt < current.unlinkReminder.createdAt) {
+        throw repositoryError(
+          "INVALID_UNLINK_REMINDER_TIME",
+          "Unlink reminder dismissal time is invalid",
+        );
+      }
+      const candidate = cloneJsonValue(current);
+      candidate.unlinkReminder.dismissedAt = dismissedAt;
+      candidate.repositoryRevision = current.repositoryRevision + 1;
+      const observed = await persistCandidate(gameId, current, candidate);
+      return cloneJsonValue(observed.unlinkReminder);
+    });
+  }
+
+  async function clearUnlinkReminder({ gameId } = {}) {
+    validateGameId(gameId);
+    return runInGameQueue(gameId, async () => {
+      const current = await readStored(gameId);
+      if (current.unlinkReminder === null) return null;
+      const candidate = cloneJsonValue(current);
+      candidate.unlinkReminder = null;
+      candidate.repositoryRevision = current.repositoryRevision + 1;
+      await persistCandidate(gameId, current, candidate);
+      return null;
+    });
+  }
+
+  async function discardGame({ gameId } = {}) {
+    validateGameId(gameId);
+    const normalized = gameId.trim();
+    return runInGameQueue(gameId, async () => {
+      removedGames.add(normalized);
+      return { gameId: normalized, discarded: true };
     });
   }
 
@@ -1189,7 +1473,10 @@ export function createOpeningSessionRepository({
     receipt,
   } = {}) {
     validateGameId(gameId);
-    validateOpeningHandoffReceipt(receipt, { gameId });
+    validateOpeningHandoffRecord(receipt, {
+      gameId,
+      frozenOpening: null,
+    });
     if (receipt === null) {
       throw repositoryError(
         "OPENING_HANDOFF_RECEIPT_REQUIRED",
@@ -1358,6 +1645,8 @@ export function createOpeningSessionRepository({
     setOpeningDecision,
     readSceneDraft,
     saveSceneDraft,
+    readStartingPackageDraft,
+    saveStartingPackageDraft,
     readOpeningDraft,
     saveOpeningDraft,
     readAiCandidateSet,
@@ -1366,6 +1655,11 @@ export function createOpeningSessionRepository({
     saveFrozenOpening,
     readOpeningHandoff,
     saveOpeningHandoff,
+    readUnlinkReminder,
+    saveUnlinkReminder,
+    dismissUnlinkReminder,
+    clearUnlinkReminder,
+    discardGame,
     transact,
     maxBytes,
   });

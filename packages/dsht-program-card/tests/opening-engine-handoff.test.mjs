@@ -5,8 +5,10 @@ import {
   OPENING_ENGINE_ADAPTER_VERSION,
   OPENING_HANDOFF_FIELDS,
   createOpeningEngineAdapterRegistry,
+  handoffFrozenStartingPackage,
   handoffFrozenOpening,
   openingHandoffStaleReason,
+  validateStartingPackageHandoffReceipt,
   validateOpeningHandoffReceipt,
 } from "../src/services/opening-engine-handoff.mjs";
 
@@ -226,4 +228,195 @@ test("handoff receipts become stale when the frozen snapshot changes", () => {
     }),
     frozenOpening: frozenOpening(),
   }), /人物卡/);
+});
+
+test("v2 sandbox handoff proves target modules and records field-level readback", async () => {
+  const target = {
+    cardId: "cards/handoff.json",
+    cardRevision: 4,
+    engineFamily: "tavern:program-card",
+    engineVersion: "1.0.0",
+    gameMode: "life-sim",
+    variableSchemaId: "package.variables",
+    variableSchemaVersion: "1.0.0",
+    adapterId: "fake-engine",
+    adapterVersion: "1.0.0",
+    capabilityDigest: "sha256:" + "d".repeat(64),
+  };
+  const frozen = {
+    schemaVersion: 2,
+    frozenOpeningId: "frozen-starting-package:test",
+    frozenRevision: 1,
+    snapshotDigest: SNAPSHOT_DIGEST,
+    analysisId: "analysis:handoff",
+    card: {
+      cardId: "cards/handoff.json",
+      revision: 4,
+    },
+    startingPackage: {
+      draftId: "starting-package:test",
+      revision: 3,
+    },
+    target,
+    handoff: {
+      fields: [
+        "protagonist.displayName",
+        "scene.location",
+        "scene.situation",
+        "modules.party.members",
+        "modules.party.note",
+      ],
+      requiredFields: [
+        "protagonist.displayName",
+        "scene.location",
+        "scene.situation",
+        "modules.party.members",
+      ],
+    },
+  };
+  const registry = createOpeningEngineAdapterRegistry({
+    adapters: [{
+      adapterId: "fake-engine",
+      version: "1.0.0",
+      contractVersion: OPENING_ENGINE_ADAPTER_VERSION,
+      async supports() {
+        return { supported: true };
+      },
+      async initialize({ frozenOpening }) {
+        assert.equal(frozenOpening.target.gameMode, "life-sim");
+        return {
+          accepted: true,
+          engine: {
+            providerKey: "fake.provider",
+            gameMode: "life-sim",
+            version: "2.0.0",
+          },
+          unsupportedFields: [{
+            slotId: "modules.party.note",
+            reason: "目标引擎不保存备注。",
+          }],
+        };
+      },
+      async readback({ frozenOpening }) {
+        return {
+          snapshotDigest: frozenOpening.snapshotDigest,
+          stateDigest: STATE_DIGEST,
+          slotIds: [
+            "protagonist.displayName",
+            "scene.location",
+            "scene.situation",
+            "modules.party.members",
+          ],
+        };
+      },
+    }],
+  });
+  const receipt = await handoffFrozenStartingPackage({
+    registry,
+    gameId: "game:handoff",
+    analysis: analysis(),
+    frozenOpening: frozen,
+    handoffRevision: 1,
+    createdAt: 100,
+  });
+  assert.equal(receipt.schemaVersion, 2);
+  assert.deepEqual(receipt.target, target);
+  assert.deepEqual(receipt.startingPackage, frozen.startingPackage);
+  assert.deepEqual(receipt.appliedFieldPaths, [
+    "protagonist.displayName",
+    "scene.location",
+    "scene.situation",
+    "modules.party.members",
+  ]);
+  assert.deepEqual(receipt.unsupportedFields, [{
+    path: "modules.party.note",
+    reason: "目标引擎不保存备注。",
+  }]);
+  assert.equal(validateStartingPackageHandoffReceipt(receipt, {
+    gameId: "game:handoff",
+    frozenOpening: frozen,
+  }), true);
+  assert.equal(openingHandoffStaleReason(receipt, {
+    analysis: analysis(),
+    frozenOpening: frozen,
+  }), null);
+});
+
+test("v2 sandbox handoff blocks a receipt when a required module field is not read back", async () => {
+  const frozen = {
+    schemaVersion: 2,
+    frozenOpeningId: "frozen-starting-package:test",
+    frozenRevision: 1,
+    snapshotDigest: SNAPSHOT_DIGEST,
+    analysisId: "analysis:handoff",
+    card: {
+      cardId: "cards/handoff.json",
+      revision: 4,
+    },
+    startingPackage: {
+      draftId: "starting-package:test",
+      revision: 3,
+    },
+    target: {
+      adapterId: "fake-engine",
+      engineFamily: "tavern:program-card",
+      gameMode: "life-sim",
+      capabilityDigest: "sha256:" + "d".repeat(64),
+    },
+    handoff: {
+      fields: [
+        "protagonist.displayName",
+        "scene.location",
+        "scene.situation",
+        "modules.party.members",
+      ],
+      requiredFields: [
+        "protagonist.displayName",
+        "scene.location",
+        "scene.situation",
+        "modules.party.members",
+      ],
+    },
+  };
+  const registry = createOpeningEngineAdapterRegistry({
+    adapters: [{
+      adapterId: "fake-engine",
+      version: "1.0.0",
+      contractVersion: OPENING_ENGINE_ADAPTER_VERSION,
+      async supports() {
+        return { supported: true };
+      },
+      async initialize() {
+        return {
+          accepted: true,
+          engine: {
+            providerKey: "fake.provider",
+            gameMode: "life-sim",
+            version: "2.0.0",
+          },
+        };
+      },
+      async readback({ frozenOpening }) {
+        return {
+          snapshotDigest: frozenOpening.snapshotDigest,
+          stateDigest: STATE_DIGEST,
+          slotIds: [
+            "protagonist.displayName",
+            "scene.location",
+            "scene.situation",
+          ],
+        };
+      },
+    }],
+  });
+  await assert.rejects(
+    handoffFrozenStartingPackage({
+      registry,
+      gameId: "game:handoff",
+      analysis: analysis(),
+      frozenOpening: frozen,
+      createdAt: 100,
+    }),
+    error => error?.code === "STARTING_PACKAGE_HANDOFF_READBACK_MISMATCH",
+  );
 });

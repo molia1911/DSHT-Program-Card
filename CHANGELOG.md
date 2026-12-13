@@ -2,6 +2,49 @@
 
 ## Unreleased
 
+- 新增决策 `0008`：沙盘开局按目标引擎的持久可变状态判定，不按开放世界、题材、资料规模或阶段文本推断；同步更新 Starting Package 契约和项目规则。
+- 生成并安装 `dsht-program-card@0.1.0-rc.28`；ZIP SHA-256 为 `123e9af09c3fb6af98b1e0e2218c05714cbf443fd1f63e010ac49ec697fc2e54`，Package Digest 为 `sha256:3276d1186f91c113a1adaef81765b2e7a01157cc5707bfbfc525b8552c793eca`。
+- 在隔离 DSH `3382` 完成取消关联、草稿提醒、关闭提醒、查看保留数据、重新关联和入口恢复验收。
+- 完成归档/恢复和彻底删除对局实测；归档前后 plugin-data 字节、mtime 和 revision 不变，删除后 chat 与 plugin-data 均移除且刷新/重启不复活。
+- 完成删卡后的宿主语义验证：删卡只删除卡片文件，不自动删除历史对局；随后批量彻底删除对局时产品二数据跟随清理。
+- 390px 下宿主、管理页和提醒条无页面级横向溢出；最终宿主重启后 `rc.28` 与 `ok: true` 保持。
+- 在 `127.0.0.1:8190` 的真实 Gemma4-26B 上完成长响应取消：请求运行 `62,362 ms`，取消后宿主约 `372 ms` 标记 `MODEL_STREAM_ABORTED`。
+- 取消后等待 `221 s`，plugin-data 摘要、mtime、`repositoryRevision`、`aiCandidates` 和 `sceneDraft.revision` 均未变化，迟到结果没有写回。
+- 活动请求期间彻底删除会被宿主以 `workspace/session-active` 和活动子代理拒绝；取消后删除成功，chat、plugin-data 和 model-request 均移除。
+- 新增 `7g-isolated-acceptance.md` 并记录真实模型终止、宿主并发边界和最终清理结果。
+- 新增 7F 解除关联确认：首次点击只展开数据保留说明，确认后才移除卡片关联。
+- 当前局解除关联会释放产品二覆层并回到宿主原生流程；`unlinkReminder` 按 `gameId` 记录 `none/draft/frozen/running` 阶段。
+- 注册状态页提醒，支持重新关联、查看管理页和关闭；重新关联清提醒但保留草稿、冻结和 Receipt。
+- 注册 `tavern.onGameRemoved`：取消在途 AI、在按局队列建立墓碑，删除后的读写返回 `GAME_REMOVED`。
+- 宿主彻底删除后不写空 Game Data；归档不触发删除，产品二数据保持不变。
+- 删除事件幂等，插件卸载时注销监听；新增 7F 架构/验收文档，Node 核心测试增至 618 项。
+- 新增 7E 沙盘 v2 审核、冻结与交接：Page 5 重新校验 target、模块和必需字段，技术错误阻止冻结，叙事提示不阻止。
+- 新增 `opening-package-review.mjs` 与 `frozenStartingPackage v2`；快照保存 core、modules、target、provenance、opening、handoff 字段声明和 `snapshotDigest`。
+- 沙盘 `openingDraft` 复用共用开场白页并绑定 v2 起始包；草稿、开场、卡片、来源或 capability 变化会使旧快照 stale。
+- 新增 `handoffFrozenStartingPackage` 和 Receipt v2：按冻结 target 解析显式适配器，记录 `appliedFieldPaths` 和 `unsupportedFields.path`，必需字段未读回时失败关闭。
+- Page 6 已兼容 v2 target 和字段级读回；无真实适配器时继续明确 unavailable，不伪造 Receipt。
+- 新增 7E 架构/验收文档；Node 核心测试增至 613 项，生产源文件增至 67 个。
+- 新增 7D 沙盘 Page 3 v2：目标由服务端自动只读绑定，不提供适配器选择；多目标或只有核心时失败关闭。
+- 共同核心拆为 `PROTAGONIST / SCENE / CAST / RELATIONSHIPS` 四个可折叠分节，动态模块只显示目标卡变量 Schema 声明的字段。
+- 沙盘保存只提交 `core`、`modules` 和 `expectedRevision`，不提交 `target`；打开、折叠和保存不调用 AI。
+- 场景 Page 3 继续使用 `sceneDraft v1`，既有 Stage 4 和草稿保护回归测试继续通过。
+- 新增 7D 架构/验收文档；Node 核心测试增至 605 项，生产源文件仍为 66 个。
+- 新增 7C Target Capability v1：按精确 `cardId` 声明目标变量 Schema、模块、字段类型和读回字段。
+- 新增 `target-capability-registry.mjs`：单适配器唯一绑定、多适配器显式选择、能力摘要、target 生成和模块值校验。
+- 新增 `readStartingPackageTargets`；`readStartingPackageDraft` 同时返回能力候选。
+- 沙盘 `saveStartingPackageDraft` 改为服务端生成 target；浏览器不能提交 target，只能提交 `selectedAdapterId` 和模块值。
+- 场景开局提交 target/modules 失败关闭；沙盘未知模块、版本不匹配、未知字段、类型/范围错误失败关闭，必需项缺失写入 `validation.missing`。
+- 新增 `dsht-target-capability-v1` 生产 Schema；生产 Schema 增至 12 个，生产源文件增至 66 个。
+- Node 核心测试增至 603 项；7C 未修改 Page 3 前端，未生成新候选包，也未执行隔离宿主沙盘验收。
+- 新增 7B Starting Package Repository：单局信封增加 `startingPackageDraft`，复用按局队列、revision CAS、写入读回和字节上限。
+- 新增 v2 严格规范化、core/target/modules/provenance/validation 校验、服务端 provenance 和 stale 判定。
+- 新增 v1 `sceneDraft` 到 v2 core 的只读映射；首次保存 v2 生成独立 `draftId` 和 revision 1。
+- 新增 `readStartingPackageDraft` / `saveStartingPackageDraft` 窄 RPC；7B 只开放共同核心，非空 target/modules 在 7C 前失败关闭。
+- 新增 Repository、服务端和 Page 3 RPC 专项测试；Node 核心测试增至 594 项，生产源文件为 65 个。
+- 7B 未修改 Page 3 前端，未生成新候选包，也未执行隔离宿主 v2 交互验收。
+- 新增 7A `dsht-starting-package-draft-v2` Schema、Starting Package v2 契约和验收矩阵。
+- 7A 明确 Page 3 按 `gameId` 保存共同核心、目标卡模块、目标绑定和字段 provenance，不建立开局历史或 Opening Profile 库。
+- 7A 记录 v1 `sceneDraft` 到 v2 共同核心的只读映射，并保持运行时未修改。
 - 创建独立仓库 `DSHT-Program-Card`。
 - 部署 `codex-rules@v1.0.0` 不可变快照。
 - 新增项目级 `AGENTS.md`、迁移状态和目录职责。

@@ -138,14 +138,18 @@ function clientHarness({
   let panel;
   let startGroup;
   let composer;
+  let statusSection;
   let panelDisposed = 0;
   let startGroupDisposed = 0;
   let composerDisposed = 0;
+  let statusDisposed = 0;
   let gameModeDisposed = 0;
   let gameModeRegistrations = 0;
   let overlayRegistrations = 0;
   let overlayDisposed = 0;
   let lastOverlayArgs = null;
+  let reminder = null;
+  const openedPanels = [];
   let linked = initialLinked;
   let enabled = getEnabled;
   let activeGameId = currentGameId;
@@ -218,8 +222,36 @@ function clientHarness({
   const tavernUi = {
     async callHost(name, args) {
       calls.push({ name, args });
-      if (args.op === "linkCard") linked = true;
-      if (args.op === "unlinkCard") linked = false;
+      if (args.op === "linkCard") {
+        linked = true;
+        if (args.gameId === activeGameId
+          && args.cardId === currentCardFor(args.gameId).cardId) {
+          reminder = null;
+        }
+      }
+      if (args.op === "unlinkCard") {
+        linked = false;
+        if (args.gameId === activeGameId
+          && args.cardId === currentCardFor(args.gameId).cardId) {
+          reminder = {
+            schemaVersion: 1,
+            cardId: args.cardId,
+            cardName: "Program Card",
+            phase: decisions.has(args.gameId) ? "draft" : "none",
+            createdAt: 100,
+            dismissedAt: null,
+          };
+        }
+      }
+      if (args.op === "readUnlinkReminder") {
+        return reminder === null || reminder.dismissedAt !== null
+          ? null
+          : structuredClone(reminder);
+      }
+      if (args.op === "dismissUnlinkReminder") {
+        if (reminder) reminder = { ...reminder, dismissedAt: 120 };
+        return structuredClone(reminder);
+      }
       if (args.op === "currentCard") {
         return {
           gameId: args.gameId,
@@ -286,6 +318,17 @@ function clientHarness({
         composerDisposed += 1;
       };
     },
+    registerStatusSection(descriptor) {
+      statusSection = descriptor;
+      return () => {
+        statusSection = null;
+        statusDisposed += 1;
+      };
+    },
+    async openPanel(id, gameId) {
+      openedPanels.push({ id, gameId });
+      return true;
+    },
   };
   const react = fakeReact();
   const dispose = registerOpeningSetupGateClient({
@@ -317,14 +360,18 @@ function clientHarness({
     get panel() { return panel; },
     get startGroup() { return startGroup; },
     get composer() { return composer; },
+    get statusSection() { return statusSection; },
     get panelDisposed() { return panelDisposed; },
     get startGroupDisposed() { return startGroupDisposed; },
     get composerDisposed() { return composerDisposed; },
+    get statusDisposed() { return statusDisposed; },
     get gameModeRegistrations() { return gameModeRegistrations; },
     get gameModeDisposed() { return gameModeDisposed; },
     get overlayRegistrations() { return overlayRegistrations; },
     get overlayDisposed() { return overlayDisposed; },
     get lastOverlayArgs() { return lastOverlayArgs; },
+    get reminder() { return reminder === null ? null : structuredClone(reminder); },
+    get openedPanels() { return openedPanels; },
     get decisions() { return decisions; },
     setCurrentGame(gameId, card) {
       activeGameId = gameId;
@@ -353,12 +400,19 @@ async function renderNativeEntry(harness, sessionId = "game-001") {
   return harness.react.render(element.type, element.props);
 }
 
+async function renderStatusSection(harness, gameId = "game-001") {
+  const element = harness.statusSection.render({ gameId });
+  return harness.react.render(element.type, element.props);
+}
+
 test("client registers management and a native conversation entry", () => {
   const harness = clientHarness();
 
   assert.equal(harness.panel.id, "opening-setup");
   assert.equal(harness.panel.title, "通用开局");
   assert.equal(typeof harness.panel.render, "function");
+  assert.equal(harness.statusSection.id, "opening-unlink-status");
+  assert.equal(harness.statusSection.title, "通用开局");
   assert.equal(harness.composer.id, "opening-setup-entry");
   assert.deepEqual(Array.from(harness.composer.modes), ["play"]);
   assert.equal(typeof harness.composer.render, "function");
@@ -369,6 +423,7 @@ test("client registers management and a native conversation entry", () => {
   assert.equal(harness.panelDisposed, 1);
   assert.equal(harness.startGroupDisposed, 0);
   assert.equal(harness.composerDisposed, 1);
+  assert.equal(harness.statusDisposed, 1);
 });
 
 test("right-sidebar switch enables the native entry without opening a GameMode", async () => {
@@ -407,6 +462,7 @@ test("right-sidebar panel links and unlinks cards without toggling the master sw
     args: {
       op: "linkCard",
       cardId: "cards/program-card.json",
+      gameId: "game-001",
     },
   });
 
@@ -416,13 +472,106 @@ test("right-sidebar panel links and unlinks cards without toggling the master sw
     node.type === "button" && node.children?.[0] === "取消关联");
   assert.ok(unlink);
   await unlink.props.onClick();
+  assert.equal(linkedHarness.calls.some(call => call.args.op === "unlinkCard"), false);
+  const confirmationTree = await renderPanel(linkedHarness);
+  const confirmation = findElement(confirmationTree, node =>
+    node.props?.["data-opening-setup-unlink-confirm"]
+      === "cards/program-card.json");
+  assert.ok(confirmation);
+  const keep = findElement(confirmation, node =>
+    node.type === "button" && node.children?.[0] === "保留关联");
+  assert.ok(keep);
+  await keep.props.onClick();
+  const keptTree = await renderPanel(linkedHarness);
+  assert.equal(findElement(keptTree, node =>
+    node.props?.["data-opening-setup-unlink-confirm"]), null);
+  assert.equal(linkedHarness.calls.some(call => call.args.op === "unlinkCard"), false);
+
+  await findElement(keptTree, node =>
+    node.type === "button" && node.children?.[0] === "取消关联").props.onClick();
+  const secondConfirmationTree = await renderPanel(linkedHarness);
+  const secondConfirmation = findElement(secondConfirmationTree, node =>
+    node.props?.["data-opening-setup-unlink-confirm"]
+      === "cards/program-card.json");
+  const confirm = findElement(confirmation, node =>
+    node.type === "button" && node.children?.[0] === "取消关联");
+  const secondConfirm = findElement(secondConfirmation, node =>
+    node.type === "button" && node.children?.[0] === "取消关联");
+  assert.ok(secondConfirm);
+  assert.ok(confirm);
+  await secondConfirm.props.onClick();
   assert.deepEqual(linkedHarness.calls.at(-1), {
     name: "dsht-program-card/opening-settings",
     args: {
       op: "unlinkCard",
       cardId: "cards/program-card.json",
+      gameId: "game-001",
     },
   });
+});
+
+test("unlink reminder returns the player to native flow and retains access to saved data", async () => {
+  const harness = clientHarness({
+    defaultEnabled: true,
+    getEnabled: true,
+    linked: true,
+    currentCardLinked: true,
+    currentCardState: "ready",
+    useOverlay: true,
+  });
+  harness.setDecision("game-001", {
+    mode: "scene",
+    status: "draft",
+    cardId: "cards/program-card.json",
+    cardRevision: 1,
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const entry = await renderNativeEntry(harness);
+  await findElement(entry, node =>
+    node.type === "button" && node.children?.[0] === "继续开局设定")
+    .props.onClick();
+  assert.equal(harness.overlayRegistrations, 1);
+  const tree = await renderPanel(harness);
+  await findElement(tree, node =>
+    node.type === "button" && node.children?.[0] === "取消关联").props.onClick();
+  const confirmationTree = await renderPanel(harness);
+  const confirmation = findElement(confirmationTree, node =>
+    node.props?.["data-opening-setup-unlink-confirm"]
+      === "cards/program-card.json");
+  await findElement(confirmation, node =>
+    node.type === "button" && node.children?.[0] === "取消关联").props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+
+  assert.ok(harness.calls.some(call => (
+    call.args.op === "unlinkCard"
+    && call.args.cardId === "cards/program-card.json"
+    && call.args.gameId === "game-001"
+  )), JSON.stringify({
+    name: "dsht-program-card/opening-settings",
+    args: {
+      op: "unlinkCard",
+      cardId: "cards/program-card.json",
+      gameId: "game-001",
+    },
+  }));
+  assert.equal(harness.reminder.phase, "draft");
+  assert.equal(harness.overlayDisposed, 1);
+
+  const status = await renderStatusSection(harness);
+  assert.ok(findElement(status, node =>
+    node.children?.[0] === "查看保留数据"));
+  await findElement(status, node =>
+    node.type === "button" && node.children?.[0] === "查看保留数据")
+    .props.onClick();
+  assert.deepEqual(harness.openedPanels, [{
+    id: "opening-setup",
+    gameId: "game-001",
+  }]);
+
+  await findElement(status, node =>
+    node.type === "button" && node.children?.[0] === "关闭提醒")
+    .props.onClick();
+  assert.ok(Number.isSafeInteger(harness.reminder.dismissedAt));
 });
 
 test("management panel excludes unsupported and missing test-card noise", () => {
@@ -730,6 +879,12 @@ test("settings changes refresh linked GameMode state in another browser tab", as
     node.type === "button" && node.children?.[0] === "取消关联");
   assert.ok(unlink);
   await unlink.props.onClick();
+  const confirmTree = await renderPanel(linkedFirst);
+  const confirmation = findElement(confirmTree, node =>
+    node.props?.["data-opening-setup-unlink-confirm"]
+      === "cards/program-card.json");
+  await findElement(confirmation, node =>
+    node.type === "button" && node.children?.[0] === "取消关联").props.onClick();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(second.gameModeDisposed, 1);
 

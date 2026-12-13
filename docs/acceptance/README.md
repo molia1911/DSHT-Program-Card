@@ -16,5 +16,12 @@
 - `6c-ai-residual-candidates.md`：6C 请求预算、证据绑定、候选解析、取消和已接受候选 provenance。
 - `6d-opening-review-freeze.md`：6D 技术阻断、叙事提示、冻结幂等和 Page 5 定向修改门禁。
 - `6e-engine-handoff.md`：6E 显式适配器、伪造读回、部分字段、Receipt 幂等和宿主缺口门禁。
+- `7a-starting-package-contract.md`：7A Starting Package v2 Schema、目标绑定、模块、provenance 和 v1 映射门禁。
+- `7b-starting-package-repository.md`：7B 按局 Repository、v1 只读映射、revision/卡片冲突和 core-only RPC 门禁。
+- `7c-target-capability.md`：7C 目标卡能力描述、精确卡绑定、模块校验、多适配器后端失败关闭和沙盘 RPC 门禁。
+- `7d-page-3-v2-ui.md`：7D 沙盘 Page 3、自动目标绑定、动态模块、失败关闭和场景 v1 兼容门禁。
+- `7e-sandbox-freeze-handoff.md`：7E 沙盘 v2 审核、冻结、target 交接、字段级读回和失败关闭门禁。
+- `7f-lifecycle-cleanup.md`：7F 解除关联确认、原生返回提醒、重新关联、归档、删除事件和墓碑门禁。
+- `7g-isolated-acceptance.md`：7G `rc.28` 候选包安装、解除关联、归档/删除、删卡后清理、真实 Gemma 长响应取消、390px 和重启持久性记录。
 
 验收矩阵描述必须覆盖的场景；是否通过以对应执行记录和仓库校验结果为准。

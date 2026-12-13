@@ -1,6 +1,6 @@
 # DSHT Program Card 包
 
-本目录是最终插件包 `dsht-program-card` 的生产代码路径。当前同时保留旧 v1 运行期和新的 4B–4E 声明式开局运行期；不包含获批生产 Profile 或测试夹具。
+本目录是最终插件包 `dsht-program-card` 的生产代码路径。当前同时保留旧 v1 运行期和新的 4B–4E 声明式开局运行期；Page 3 已支持沙盘 Starting Package v2，场景路径继续使用 v1 兼容草稿；不包含获批生产 Profile 或测试夹具。
 
 当前模块：
 
@@ -12,6 +12,7 @@ src/services/
   opening-ai-candidates.mjs
   opening-engine-handoff.mjs
   opening-extraction.mjs
+  opening-package-review.mjs
   opening-review.mjs
   opening-session-client-projection.mjs
   opening-session-initialization-preparation.mjs
@@ -20,6 +21,8 @@ src/services/
   profile-runtime-builder-registry.mjs
   resolved-opening-configuration-builder.mjs
   resolved-opening-configuration-resolver.mjs
+  starting-package-draft.mjs
+  target-capability-registry.mjs
   ...
 src/client/
   opening-analysis-view.mjs
@@ -69,4 +72,4 @@ client.js
 npm run test:core
 ```
 
-当前 Node 测试为 584 项；两个 test-only fixture 共 51 项测试，由根目录 `npm run test:fixtures` 执行。交付用 `client.js` 由 `npm --prefix packages/dsht-program-card run build:client` 从连续开局客户端源文件生成。`build:opening-client` 生成独立命名的声明式客户端文件；`build:legacy-client` 只用于保留旧 v1 回归，不作为候选包默认产物。6C 已通过本地 Gemma4-26B 真实候选验收，6D 已验证 AI provenance 和冻结；6E 的显式适配器和无适配器失败关闭已完成。隔离宿主 `rc.27` 已通过 Page 5 冻结/刷新和 Page 6 unavailable；真实目标引擎闭环仍受宿主公开 API 限制。
+当前 Node 测试为 618 项；两个 test-only fixture 共 51 项测试，由根目录 `npm run test:fixtures` 执行。交付用 `client.js` 由 `npm --prefix packages/dsht-program-card run build:client` 从连续开局客户端源文件生成。`build:opening-client` 生成独立命名的声明式客户端文件；`build:legacy-client` 只用于保留旧 v1 回归，不作为候选包默认产物。6C 已通过本地 Gemma4-26B 真实候选验收，6D 已验证 AI provenance 和冻结；6E 的显式适配器和无适配器失败关闭已完成。7B–7E 已实现按局 Starting Package、目标能力、沙盘 Page 3、v2 冻结和字段级交接；7F 已实现解除关联提醒和宿主删除墓碑。隔离宿主 `rc.28` 已通过 Page 5 冻结/刷新、Page 6 unavailable、解除关联、归档/删除、390px、重启和真实 Gemma 长响应取消验收；真实 Target Capability、适配器和真实目标引擎闭环仍未完成。
