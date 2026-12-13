@@ -88,6 +88,18 @@
 
 结论：至少应把 adapter version、engine version 和 readback.stateDigest 纳入幂等比较，或在诊断中标记变化。
 
+#### R7：Page 3 没有记录目标引擎绑定
+
+当前 Page 3 只保存卡片、分析来源和场景值；6E 在冻结之后才通过 `resolveAdapter()` 选择适配器。对场景最小包还可以工作，但沙盘模块必须在 Page 3 就知道目标引擎支持哪些字段，否则会出现“页面能填、冻结后才发现引擎不接收”的错位。
+
+结论：Page 3 应记录目标引擎/适配器身份，或至少记录 Page 2 产出的受信任能力快照。冻结和交接必须使用同一绑定，不能重新按注册顺序猜一次。
+
+#### R8：字段来源在草稿层被折叠成玩家
+
+`originsFor()` 对任何非空值都标记为 `player`。玩家确认本身是正确事实，但它没有区分“玩家原创”和“玩家接受了一个 AI 候选”。虽然冻结快照的 `usedCandidateIds` 仍能追溯部分 AI 使用，Page 3 的字段级来源已经丢失。
+
+结论：Page 3 应分别记录 `suggestedBy`（card / worldbook / derived / ai）和 `confirmedBy`（player），而不是只保留一个 origin。
+
 ## 4. 验证结果
 
 2026-12-13 实际运行：
