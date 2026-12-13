@@ -5,7 +5,7 @@ DSHT 程序式人物卡的独立后续仓库，用于重新建立产品边界、
 ## 当前状态
 
 > **阶段：6C–6D 隔离验收通过，6E 协议与失败关闭完成；真实 `.dshcard` 引擎闭环仍阻塞；判定为 `technical-preview`。**
-> Page 1–4 连续工作台、本地解析、宿主 AI 残差候选、Page 5 审核冻结和 Page 6 显式适配器交接已接通。AI 只处理 `missing/ambiguous` 槽位，接受候选后仍需手动保存；冻结只生成产品二快照，不启动目标引擎。无适配器时 Page 6 明确失败关闭，不伪造 Receipt。Node 核心测试 584 项、fixture 测试 51 项、Python 契约测试 222 项全部通过。最新隔离候选为 `dsht-program-card@0.1.0-rc.27`，`publishable: false`；Gemma 真实返回、候选审核、AI provenance、cache miss 取消、Page 5 冻结/刷新和 Page 6 unavailable 已实测。
+> Page 1–4 连续工作台、本地解析、宿主 AI 残差候选、Page 5 审核冻结和 Page 6 显式适配器交接已接通。AI 只处理 `missing/ambiguous` 槽位，接受候选后仍需手动保存；冻结只生成产品二快照，不启动目标引擎。无适配器时 Page 6 明确失败关闭，不伪造 Receipt。Node 核心测试 585 项、fixture 测试 51 项、Python 契约测试 222 项全部通过。最新隔离候选为 `dsht-program-card@0.1.0-rc.27`，`publishable: false`；Gemma 真实返回、候选审核、AI provenance、cache miss 取消、Page 5 冻结/刷新和 Page 6 unavailable 已实测。
 
 旧仓库 `molia1911/DSHT-Program-Card-Issue` 已转为私密，保持为历史来源，不再作为新开发的默认入口。审查与迁移基线为 `38e03270559ef3bbd0111d37c4c8f81491044b27`。
 
@@ -66,7 +66,7 @@ npm run check
 - 两个 fixture 的逐文件来源与摘要模式是否合法；
 - 项目文本中是否出现常见密钥模式；
 - 根规则是否保留关键边界；
-- 222 项 Python 契约测试、584 项 Node 核心测试和 51 项 fixture 测试是否全部通过。
+- 222 项 Python 契约测试、585 项 Node 核心测试和 51 项 fixture 测试是否全部通过。
 
 仅运行 Node 侧的仓库校验可执行 `npm test`；Python 测试单独执行 `npm run test:python`。
 

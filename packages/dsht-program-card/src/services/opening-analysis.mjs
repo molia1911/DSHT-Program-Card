@@ -233,14 +233,32 @@ function projectEntry(entry, sourceId, index, sourceName) {
 }
 
 function classifyEntryType(title, keys, content) {
-  const sample = [title, ...keys, text(content, 320)].join(" ").toLowerCase();
-  if (/(人物|角色|女主|男主|未婚|第三者|伴侣|npc|character|relationship)/i.test(sample)) return "character";
-  if (/(地点|城市|区域|建筑|场景|地图|位置|location|place)/i.test(sample)) return "location";
-  if (/(组织|势力|阵营|机构|公司|家族|organization|faction)/i.test(sample)) return "organization";
-  if (/(规则|系统|机制|状态|判定|限制|rule|system)/i.test(sample)) return "rule";
-  if (/(物品|道具|装备|货币|资源|线索|item|equipment)/i.test(sample)) return "item";
-  if (/(历史|事件|时间线|进程|灾变|战争|event|timeline)/i.test(sample)) return "event";
-  if (/(文化|习俗|阶层|社会|文风|氛围|风格|culture|society)/i.test(sample)) return "culture";
+  const heading = [title, ...keys].join(" ").toLowerCase();
+  const body = text(content, 320).toLowerCase();
+  const headingRules = [
+    ["character", /(人物资料|角色资料|登场人物|人物卡|角色卡|npc|character\s*(?:profile|sheet|card)?|(?:^|[\s·:：\-—])(?:人物|角色)(?:[\s·:：\-—]|$))/i],
+    ["location", /(地点资料|场景资料|(?:^|[\s·:：\-—])(?:地点|场景|位置)(?:[\s·:：\-—]|$)|城市|区域|建筑|地图|location|place)/i],
+    ["organization", /(组织|势力|阵营|机构|公司|家族|organization|faction)/i],
+    ["rule", /(规则|系统|机制|状态|判定|限制|rule|system)/i],
+    ["item", /(物品|道具|装备|货币|资源|线索|item|equipment)/i],
+    ["event", /(历史|事件|时间线|进程|灾变|战争|event|timeline)/i],
+    ["culture", /(文化|习俗|阶层|社会|文风|氛围|风格|culture|society)/i],
+  ];
+  for (const [type, pattern] of headingRules) {
+    if (pattern.test(heading)) return type;
+  }
+  const bodyRules = [
+    ["character", /(人物资料|角色资料|登场人物|npc|character\s+(?:profile|sheet|card))/i],
+    ["location", /(地点资料|场景资料|location\s*[:：]|place\s*[:：])/i],
+    ["organization", /(组织资料|势力资料|organization\s*[:：]|faction\s*[:：])/i],
+    ["rule", /(规则资料|系统资料|rule\s*[:：]|system\s*[:：])/i],
+    ["item", /(物品资料|道具资料|item\s*[:：]|equipment\s*[:：])/i],
+    ["event", /(事件资料|时间线资料|event\s*[:：]|timeline\s*[:：])/i],
+    ["culture", /(文化资料|习俗资料|culture\s*[:：]|society\s*[:：])/i],
+  ];
+  for (const [type, pattern] of bodyRules) {
+    if (pattern.test(body)) return type;
+  }
   return "concept";
 }
 

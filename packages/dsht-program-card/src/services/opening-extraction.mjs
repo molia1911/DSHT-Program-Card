@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
 export const OPENING_EXTRACTION_SCHEMA_VERSION = 1;
-export const OPENING_EXTRACTION_RULE_VERSION = "opening-extraction-rules-v1";
+export const OPENING_EXTRACTION_RULE_VERSION = "opening-extraction-rules-v2";
 
 const MAX_CANDIDATES_PER_SLOT = 3;
 const MAX_EVIDENCE_REFS_PER_CANDIDATE = 3;
@@ -512,14 +512,51 @@ function situationCandidates(card, openings) {
   }
   const opening = firstOpening(openings);
   if (!opening) return [];
+  const preview = opening.preview || opening.content;
+  if (!isNarrativeSituation(preview)) return [];
   return [createCandidate(
     "scene.situation",
-    opening.preview || opening.content,
+    preview,
     "derived",
     "card.opening-as-situation",
     0.55,
     [openingEvidence(opening)],
   )].filter(Boolean);
+}
+
+function isNarrativeSituation(value) {
+  const situation = normalizeOpeningExtractionText(value, 600);
+  if (!situation) return false;
+  if (/^#{1,6}\s/mu.test(situation)) return false;
+  if (/(?:请确认|请提供|推荐使用|帮我设计|请选择|后台日志|正则|版本|主角：|欢迎来到)/iu.test(situation)) {
+    return false;
+  }
+  return situation.split("\n").filter(Boolean).length <= 4;
+}
+
+function isPlausibleLocation(value) {
+  const location = normalizeOpeningExtractionText(value, 120);
+  if (!location) return false;
+  if (/^[#>*+\-、，,。；;：:\s]/u.test(location)) return false;
+  if (/[\n#*]/u.test(location)) return false;
+  if (/^(?:v?\d+(?:\.\d+)+)(?:\s*版本)?$/iu.test(location)) return false;
+  if (/(?:版本|正则|日志|台词|物品|关系动态|主角|推荐使用|请确认|请提供)/iu.test(location)) {
+    return false;
+  }
+  if (location.includes("、")) return false;
+  return true;
+}
+
+function isPlausibleCharacterName(value) {
+  const name = normalizeOpeningExtractionText(value, 120);
+  if (!name || name.length > 60) return false;
+  if (/^[#>*+\-、，,。；;：:\s]/u.test(name)) return false;
+  if (/[\n#*]/u.test(name)) return false;
+  if (/^(?:第[一二三四五六七八九十百零\d]+阶段|阶段|模块|规则|系统|机制|角色定义|剧情推进|剧情|世界观|背景|序章|终章|双面反差|引擎)/u.test(name)) {
+    return false;
+  }
+  if (/(?:阶段|规则|机制|定义|引擎|推进|配置|系统)$/u.test(name)) return false;
+  return true;
 }
 
 function entryLocationName(entry) {
@@ -533,7 +570,7 @@ function entryLocationName(entry) {
   if (!stripped || /^(?:地点|场景|位置|place|location)$/iu.test(stripped)) {
     return "";
   }
-  return stripped;
+  return isPlausibleLocation(stripped) ? stripped : "";
 }
 
 function trimLocationLead(value) {
@@ -569,7 +606,7 @@ function locationCaptures(textValue) {
     }
   }
   return uniqueTextList(
-    values.map(trimLocationLead).filter(Boolean),
+    values.map(trimLocationLead).filter(isPlausibleLocation),
     MAX_CANDIDATES_PER_SLOT,
     120,
   );
@@ -669,13 +706,15 @@ function characterName(entry) {
     120,
   );
   if (stripped
-    && !/^(?:人物|角色|登场人物|npc|character)$/iu.test(stripped)) {
+    && !/^(?:人物|角色|登场人物|npc|character)$/iu.test(stripped)
+    && isPlausibleCharacterName(stripped)) {
     return stripped;
   }
   for (const key of entry.keys || []) {
     const value = normalizeOpeningExtractionText(key, 120);
     if (value
-      && !/(?:地点|场景|位置|location|place)/iu.test(value)) {
+      && !/(?:地点|场景|位置|location|place)/iu.test(value)
+      && isPlausibleCharacterName(value)) {
       return value;
     }
   }

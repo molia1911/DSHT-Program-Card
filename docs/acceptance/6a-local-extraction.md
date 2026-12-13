@@ -2,6 +2,7 @@
 
 - 状态：自动化门禁通过
 - 日期：2026-12-12
+- 补验：2026-12-13 增加结构标题和元开场防污染用例
 - 契约：[`6a-opening-extraction.md`](../architecture/6a-opening-extraction.md)
 - 路线：[`roadmap-6x.md`](../roadmap-6x.md)
 
@@ -32,6 +33,7 @@
 | 6A-10 | 伪造 origin | 校验失败关闭 | `opening-extraction.test.mjs` |
 | 6A-11 | 超长候选 | 校验失败关闭 | `opening-extraction.test.mjs` |
 | 6A-12 | 分析过程 | 宿主 `runTask` 从未被调用 | `opening-extraction.test.mjs` |
+| 6A-13 | 结构标题、规则标题和元开场 | 不进入人物、关系、地点或情境候选 | `opening-extraction.test.mjs` |
 
 ## 3. 当前输出
 
@@ -47,13 +49,13 @@
 
 | 检查 | 结果 |
 |---|---|
-| 6A 专项测试 | 7 项通过 |
+| 6A 专项测试 | 8 项通过 |
 | 现有 Page 2 分析测试 | 7 项通过 |
-| Node 核心测试 | 556 项通过 |
-| 生产包边界 | 61 个生产源文件和 3 个入口文件通过 |
-| 完整 `npm run check` | 10 个规则文件、10 个生产 Schema、两个 fixture、556 项 Node、51 项 fixture、222 项 Python 全部通过 |
+| Node 核心测试 | 585 项通过 |
+| 生产包边界 | 64 个生产源文件和 3 个入口文件通过 |
+| 完整 `npm run check` | 10 个规则文件、10 个生产 Schema、两个 fixture、585 项 Node、51 项 fixture、222 项 Python 全部通过 |
 
-该记录对应 2026-12-12 本次 6A 执行结果。
+该记录对应 2026-12-12 的 6A 执行结果，以及 2026-12-13 的结构标题/元开场防污染补验。
 
 ## 5. 后续
 

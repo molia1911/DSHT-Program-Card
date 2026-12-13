@@ -39,7 +39,7 @@
     "src/services/opening-session-host-handlers.mjs": "faea6c010a57aa1c98d175e3bbeef9886582c1fbf9523e924cf761280ad6e762",
     "src/services/opening-session-initialization-preparation.mjs": "1ad0a955bb25c67024f1adb25a7e7fb4afb9848a66c15b73b581b71dd58c915b",
     "src/services/opening-session-lifecycle-service.mjs": "f1a3a5d0f0c3a857d3f2d5d574fcbe912b99a9d3ceb2732f624ceced3c978926",
-    "src/services/opening-analysis.mjs": "f7884635d3785ce49afff5f7deb2b17ec6fa6473cb574c54ec10b726025c7731",
+    "src/services/opening-analysis.mjs": "f15dacdee59f58a5dddace44164c7d5f04c31ec6960cc29ebcc5301b35028d87",
     "src/services/opening-setup-card-links.mjs": "f8339d0fd5ba8878462047bda60e5003bce83d811fbd454536450cdffe288649",
     "src/services/opening-setup-gate.mjs": "90ac21cecfdfddd8ca2044d62e613b38e434d6fdd1df1c038bb3b9363b626102",
     "src/services/profile-catalog-loader.mjs": "d1d78456c806e85d757e121ea3722442df3764b1249fd5f01b5df3f09f42fbf9",
@@ -75,7 +75,7 @@
     "src/services/opening-draft.mjs": "f1769214170342ae327902d313b12a0a328a8a4be9e9b992330d73b118adfdef",
     "src/services/opening-ai-candidates.mjs": "bf3bf061594678ac3eab54d39e2326ff94a2c7b73cb1d521666279bbb94a8e35",
     "src/services/opening-engine-handoff.mjs": "8816859ecf947f24bac49121a5e02ddebcb03a27ca88ab4391353edfcfaf1602",
-    "src/services/opening-extraction.mjs": "df394f6df621bb6540a7304f2fa0b2965bed289f618b8f38d11c8ae7fe20fb1c",
+    "src/services/opening-extraction.mjs": "2b446021da448ebdec2eb434590c3f8a9c662852df4b95b0d7881d62e7726e54",
     "src/services/opening-review.mjs": "3215a837f0acf8c1a18486b5dea6903b4de6fef6ab7c0a76403907f9314ef24f",
     "src/services/opening-scene-draft.mjs": "1f0e02837672e6cc8ebfd2c8491cdb5c9777dd53dadc280448e1b70279d53c35"
   }

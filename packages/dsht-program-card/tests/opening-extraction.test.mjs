@@ -225,6 +225,41 @@ test("complex worldbooks remain excerpted and deterministic", async () => {
   assert.equal(excerptSizes.every(size => size <= 120), true);
 });
 
+test("section headings and meta openings do not become cast or scene facts", async () => {
+  const entries = [
+    {
+      title: "# 角色定义",
+      keys: ["角色定义"],
+      content: "## 性别与关系配置\n第零阶段首回合确认{{user}}性别与伴侣状态。",
+    },
+    {
+      title: "# 第零阶段：猎笼建造",
+      keys: ["第零阶段"],
+      content: "- 必须完成：至少1场完整深夜场景；至少2个日常场景。",
+    },
+    {
+      title: "# 剧情推进规则",
+      keys: ["规则"],
+      content: "- 系统须不断制造{{user}}与伴侣的摩擦。",
+    },
+  ];
+  const harness = createHarness({
+    card: rawCard({
+      scenario: "",
+      first_mes: "# 请确认正则\n欢迎来到 0.9版本。\n请提供你的设定，推荐使用Claude模型。",
+      alternate_greetings: [],
+    }),
+    entries,
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const extraction = analysis.extraction;
+
+  assert.equal(field(extraction, "cast.present").status, "missing");
+  assert.equal(field(extraction, "relationships").status, "missing");
+  assert.equal(field(extraction, "scene.situation").status, "missing");
+  assert.deepEqual(candidateValues(field(extraction, "scene.location")), []);
+});
+
 test("CJK and English keywords share the same deterministic slot rules", async () => {
   const harness = createHarness({
     card: rawCard({
