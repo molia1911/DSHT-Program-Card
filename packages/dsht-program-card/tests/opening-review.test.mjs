@@ -162,6 +162,75 @@ test("narrative warnings do not block freezing and only one opening is stored", 
   assert.equal(Object.hasOwn(frozen, "openings"), false);
 });
 
+test("selected opening differences remain narrative warnings", () => {
+  const analysisValue = analysis({
+    selectedOpening: {
+      presetId: "opening:1",
+      contentDigest: "sha256:" + "b".repeat(64),
+      digest: "sha256:" + "d".repeat(64),
+      label: "雨夜初遇",
+      kind: "narrative",
+      initialBindings: {
+        protagonist: {},
+        scene: {
+          location: "旧巷旅店",
+          time: "雨夜",
+        },
+        cast: [],
+        relationships: [],
+        confidence: 0.7,
+      },
+    },
+  });
+  const { sceneDraft, openingDraft } = drafts({ analysisValue });
+  const review = buildOpeningReview({
+    analysis: analysisValue,
+    sceneDraft,
+    openingDraft,
+    reviewedAt: 120,
+  });
+
+  assert.equal(review.canFreeze, true);
+  assert.ok(review.narrative.some(item =>
+    item.code === "OPENING_NARRATIVE_SELECTED_LOCATION_DIFFERS"));
+  assert.ok(review.narrative.some(item =>
+    item.code === "OPENING_NARRATIVE_SELECTED_TIME_DIFFERS"));
+});
+
+test("unresolved dynamic opening references do not create false location warnings", () => {
+  const dynamicAddress = String.fromCharCode(123, 123)
+    + ["ADDRESS", "dynamic01"].join("_")
+    + String.fromCharCode(125, 125);
+  const analysisValue = analysis({
+    selectedOpening: {
+      presetId: "opening:1",
+      contentDigest: "sha256:" + "b".repeat(64),
+      digest: "sha256:" + "d".repeat(64),
+      label: "动态地点开场",
+      kind: "narrative",
+      initialBindings: {
+        protagonist: {},
+        scene: {
+          location: dynamicAddress,
+        },
+        cast: [],
+        relationships: [],
+        confidence: 0.7,
+      },
+    },
+  });
+  const { sceneDraft, openingDraft } = drafts({ analysisValue });
+  const review = buildOpeningReview({
+    analysis: analysisValue,
+    sceneDraft,
+    openingDraft,
+    reviewedAt: 120,
+  });
+
+  assert.equal(review.narrative.some(item =>
+    item.code === "OPENING_NARRATIVE_SELECTED_LOCATION_DIFFERS"), false);
+});
+
 test("freeze records only accepted AI candidates that match saved values", () => {
   const analysisValue = analysis();
   const { sceneDraft, openingDraft } = drafts({ analysisValue });

@@ -85,6 +85,72 @@ function findElement(node, predicate) {
   return null;
 }
 
+function findAllElements(node, predicate, result = []) {
+  if (Array.isArray(node)) {
+    for (const child of node) findAllElements(child, predicate, result);
+    return result;
+  }
+  if (!node || typeof node !== "object") return result;
+  if (predicate(node)) result.push(node);
+  for (const child of node.children || []) {
+    findAllElements(child, predicate, result);
+  }
+  return result;
+}
+
+function openingPreset(overrides = {}) {
+  return {
+    presetId: "preset-narrative",
+    label: "雨夜初遇",
+    preview: "雨夜，你走进旧巷尽头的旅店。",
+    kind: "narrative",
+    impactLevel: "A",
+    newGameEligibility: "eligible",
+    requiresUserReview: false,
+    confidence: 0.82,
+    reasonCodes: ["OPENING_KIND_NARRATIVE"],
+    initialBindings: {
+      protagonist: {
+        identity: "旅店老板",
+        age: 25,
+      },
+      scene: {
+        location: "旧巷旅店",
+        time: "雨夜",
+      },
+      cast: ["旧友"],
+      relationships: [],
+      confidence: 0.68,
+    },
+    stateSeed: {
+      kind: "initvar",
+      status: "explicit",
+      confidence: 0.9,
+      values: {
+        "世界.时间": "2027-09-01",
+      },
+      valueCount: 1,
+      rawDigest: "sha256:" + "b".repeat(64),
+      diagnostics: [],
+    },
+    worldbookRefs: [{
+      sourceId: "source:a",
+      entryId: "entry:1",
+      title: "地点·旧巷旅店",
+      enabled: true,
+      matchedKeys: ["旧巷", "旅店"],
+      constant: false,
+    }],
+    dependencyChecks: [],
+    implicitRequirements: {
+      protagonistAgeHints: [25],
+      relationshipStageHints: ["重逢"],
+      priorStoryRisk: "none",
+    },
+    ...overrides,
+  };
+}
+
 function analysisResult({ selectedSourceIds = ["source:a"] } = {}) {
   const source = {
     sourceId: "source:a",
@@ -114,6 +180,65 @@ function analysisResult({ selectedSourceIds = ["source:a"] } = {}) {
       preview: "清晨，旅店刚开门。",
       digest: "sha256:opening",
     }],
+    openingCatalog: {
+      schemaVersion: 1,
+      catalogId: "opening-catalog:1",
+      cardId: "cards/a",
+      cardRevision: 2,
+      ruleVersion: "opening-preset-rules-v1",
+      presetCount: 3,
+      sourceCount: 3,
+      truncated: false,
+      presets: [
+        openingPreset(),
+        openingPreset({
+          presetId: "preset-interview",
+          label: "开始前确认角色",
+          preview: "请选择你的身份，并填写年龄、偏好和排除项。",
+          kind: "interview",
+          impactLevel: "B",
+          newGameEligibility: "review",
+          requiresUserReview: true,
+          confidence: 0.8,
+          reasonCodes: [
+            "OPENING_KIND_INTERVIEW",
+            "OPENING_NEW_GAME_REQUIRES_REVIEW",
+          ],
+          stateSeed: {
+            kind: "none",
+            status: "absent",
+            confidence: 0,
+            values: {},
+            valueCount: 0,
+            rawDigest: null,
+            diagnostics: [],
+          },
+          worldbookRefs: [],
+        }),
+        openingPreset({
+          presetId: "preset-midstory",
+          label: "多年以后",
+          preview: "多年后，你再次回到旧巷，旅店已经换了主人。",
+          kind: "midstory",
+          impactLevel: "D",
+          newGameEligibility: "review",
+          requiresUserReview: true,
+          confidence: 0.68,
+          reasonCodes: [
+            "OPENING_KIND_MIDSTORY",
+            "OPENING_STRONG_PRIOR_STORY_SIGNAL",
+            "OPENING_IMPACT_D_MIDSTORY",
+          ],
+          implicitRequirements: {
+            protagonistAgeHints: [35],
+            relationshipStageHints: ["重新相遇"],
+            priorStoryRisk: "strong",
+          },
+        }),
+      ],
+      diagnostics: [],
+      digest: "sha256:" + "d".repeat(64),
+    },
     styleProfile: {
       worldBases: [{
         id: "realistic",
@@ -291,6 +416,85 @@ test("Page 2 overlay loads a bounded analysis and shows style before sources", a
   assert.equal(harness.calls[0].name, "dsht-program-card/opening-settings");
   assert.equal(harness.calls[0].args.op, "analyzeOpening");
   assert.equal("selectedSourceIds" in harness.calls[0].args, false);
+});
+
+test("Page 2 shows a compact opening catalog with a separate detail pane", async () => {
+  const harness = createHarness();
+  const element = harness.descriptor.render({ close() {} });
+  const page = await harness.React.render(element.type, element.props);
+  const rows = findAllElements(page, node =>
+    typeof node.props?.["data-opening-id"] === "string");
+  const detail = findElement(page, node =>
+    node.props?.["data-opening-detail"] === "preset-narrative");
+
+  assert.ok(findElement(page, node =>
+    node.type === "h2"
+    && node.children?.[0] === "作者开场预检"));
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].props["aria-pressed"], "true");
+  assert.ok(detail);
+  assert.ok(findElement(detail, node =>
+    node.type === "dd"
+    && node.children?.[0] === "旧巷旅店"));
+  assert.ok(findElement(detail, node =>
+    typeof node.children?.[0] === "string"
+    && node.children[0].includes("STATE SEED")));
+  assert.equal(harness.calls.length, 1);
+});
+
+test("opening search and review filters narrow the catalog without selecting a preset", async () => {
+  const harness = createHarness();
+  let element = harness.descriptor.render({ close() {} });
+  let page = await harness.React.render(element.type, element.props);
+  const search = findElement(page, node =>
+    node.type === "input"
+    && node.props?.["aria-label"] === "搜索开场");
+  search.props.onChange({ target: { value: "多年" } });
+  element = harness.descriptor.render({ close() {} });
+  page = await harness.React.render(element.type, element.props);
+
+  let count = findElement(page, node =>
+    typeof node.props?.["data-filtered-opening-count"] === "string");
+  assert.ok(count.children[0].includes("1 / 3"));
+  assert.equal(findAllElements(page, node =>
+    typeof node.props?.["data-opening-id"] === "string").length, 1);
+
+  const clearSearch = findElement(page, node =>
+    node.type === "input"
+    && node.props?.["aria-label"] === "搜索开场");
+  clearSearch.props.onChange({ target: { value: "" } });
+  element = harness.descriptor.render({ close() {} });
+  page = await harness.React.render(element.type, element.props);
+  const reviewFilter = findElement(page, node =>
+    node.type === "button"
+    && typeof node.children?.[0] === "string"
+    && node.children[0].startsWith("需复查"));
+  reviewFilter.props.onClick();
+  element = harness.descriptor.render({ close() {} });
+  page = await harness.React.render(element.type, element.props);
+
+  count = findElement(page, node =>
+    typeof node.props?.["data-filtered-opening-count"] === "string");
+  assert.ok(count.children[0].includes("2 / 3"));
+  assert.equal(harness.calls.length, 1);
+});
+
+test("clicking an opening row changes only the Page 2 detail pane", async () => {
+  const harness = createHarness();
+  let element = harness.descriptor.render({ close() {} });
+  let page = await harness.React.render(element.type, element.props);
+  const interviewRow = findElement(page, node =>
+    node.props?.["data-opening-id"] === "preset-interview");
+  interviewRow.props.onClick();
+  element = harness.descriptor.render({ close() {} });
+  page = await harness.React.render(element.type, element.props);
+
+  assert.ok(findElement(page, node =>
+    node.props?.["data-opening-detail"] === "preset-interview"));
+  const selected = findElement(page, node =>
+    node.props?.["data-opening-id"] === "preset-interview");
+  assert.equal(selected.props["aria-pressed"], "true");
+  assert.equal(harness.calls.length, 1);
 });
 
 test("Page 2 lets the player narrow sources and re-run server-side analysis", async () => {

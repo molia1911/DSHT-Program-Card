@@ -296,7 +296,121 @@ function extractionResult() {
   };
 }
 
+function flowOpeningPreset(overrides = {}) {
+  return {
+    presetId: "preset-narrative",
+    contentDigest: "sha256:" + "b".repeat(64),
+    presetDigest: "sha256:" + "e".repeat(64),
+    label: "雨夜初遇",
+    preview: "雨夜，你走进旧巷尽头的旅店。",
+    kind: "narrative",
+    impactLevel: "A",
+    newGameEligibility: "eligible",
+    requiresUserReview: false,
+    confidence: 0.82,
+    reasonCodes: ["OPENING_KIND_NARRATIVE"],
+    initialBindings: {
+      protagonist: {
+        identity: "旅店老板",
+        age: 25,
+      },
+      scene: {
+        location: "旧巷旅店",
+        time: "雨夜",
+      },
+      cast: ["旧友"],
+      relationships: [],
+      confidence: 0.68,
+    },
+    stateSeed: {
+      kind: "initvar",
+      status: "explicit",
+      confidence: 0.9,
+      values: {
+        "世界.时间": "2027-09-01",
+      },
+      valueCount: 1,
+      rawDigest: "sha256:" + "c".repeat(64),
+      diagnostics: [],
+    },
+    worldbookRefs: [{
+      sourceId: "source:a",
+      entryId: "entry:1",
+      title: "地点·旧巷旅店",
+      enabled: true,
+      matchedKeys: ["旧巷", "旅店"],
+      constant: false,
+    }],
+    dependencyChecks: [],
+    implicitRequirements: {
+      protagonistAgeHints: [25],
+      relationshipStageHints: ["重逢"],
+      priorStoryRisk: "none",
+    },
+    ...overrides,
+  };
+}
+
 function analysisResult() {
+  const openingCatalog = {
+    schemaVersion: 1,
+    catalogId: "opening-catalog:1",
+    cardId: "cards/a",
+    cardRevision: 2,
+    ruleVersion: "opening-preset-rules-v1",
+    presetCount: 3,
+    sourceCount: 3,
+    truncated: false,
+    presets: [
+      flowOpeningPreset(),
+      flowOpeningPreset({
+        presetId: "preset-interview",
+        label: "开始前确认角色",
+        preview: "请选择你的身份，并填写年龄、偏好和排除项。",
+        kind: "interview",
+        impactLevel: "B",
+        newGameEligibility: "review",
+        requiresUserReview: true,
+        confidence: 0.8,
+        reasonCodes: [
+          "OPENING_KIND_INTERVIEW",
+          "OPENING_NEW_GAME_REQUIRES_REVIEW",
+        ],
+        stateSeed: {
+          kind: "none",
+          status: "absent",
+          confidence: 0,
+          values: {},
+          valueCount: 0,
+          rawDigest: null,
+          diagnostics: [],
+        },
+        worldbookRefs: [],
+      }),
+      flowOpeningPreset({
+        presetId: "preset-midstory",
+        label: "多年以后",
+        preview: "多年后，你再次回到旧巷，旅店已经换了主人。",
+        kind: "midstory",
+        impactLevel: "D",
+        newGameEligibility: "review",
+        requiresUserReview: true,
+        confidence: 0.68,
+        reasonCodes: [
+          "OPENING_KIND_MIDSTORY",
+          "OPENING_STRONG_PRIOR_STORY_SIGNAL",
+          "OPENING_IMPACT_D_MIDSTORY",
+        ],
+        implicitRequirements: {
+          protagonistAgeHints: [35],
+          relationshipStageHints: ["重新相遇"],
+          priorStoryRisk: "strong",
+        },
+      }),
+    ],
+    diagnostics: [],
+    digest: "sha256:" + "d".repeat(64),
+  };
   return {
     schemaVersion: 1,
     analysisId: "analysis:1",
@@ -314,6 +428,12 @@ function analysisResult() {
       preview: "清晨，旅店刚刚开门。",
       digest: "sha256:" + "b".repeat(64),
     }],
+    openingCatalog,
+    selectedOpening: {
+      ...openingCatalog.presets[0],
+      openingId: openingCatalog.presets[0].presetId,
+      usableForFacts: true,
+    },
     styleProfile: {
       worldBases: [{
         id: "realistic",
@@ -430,6 +550,7 @@ function sceneContext(values = emptyDraftValues(), revision = null) {
     analysisId: "analysis:1",
     sourceDigest: "sha256:" + "a".repeat(64),
     card: analysisResult().card,
+    selectedOpening: analysisResult().selectedOpening,
     selectedSources: analysisResult().sourceScope.selectedSources,
     slotCandidates: analysisResult().slotCandidates,
     capabilityHypothesis: analysisResult().capabilityHypothesis,
@@ -437,6 +558,7 @@ function sceneContext(values = emptyDraftValues(), revision = null) {
     draft: revision === null
       ? null
       : {
+          schemaVersion: 1,
           draftId: "scene-draft:1",
           revision,
           values,
@@ -562,6 +684,7 @@ function startingPackageContext({
     sourceDigest: "sha256:" + "a".repeat(64),
     card: analysisResult().card,
     source: draft ? "v2" : "empty",
+    selectedOpening: analysisResult().selectedOpening,
     draft,
     staleReason: null,
     capabilities: startingPackageCapability(capabilityStatus),
@@ -575,6 +698,7 @@ function openingContext(sceneDraft, draft = null) {
     analysisId: "analysis:1",
     sourceDigest: "sha256:" + "c".repeat(64),
     card: analysisResult().card,
+    selectedOpening: analysisResult().selectedOpening,
     sceneDraft,
     openings: analysisResult().openings,
     draft,
@@ -759,7 +883,21 @@ function createHarness({
         };
         return entryResult({ decision: currentDecision });
       }
-      if (args.op === "analyzeOpening") return structuredClone(currentAnalysis);
+      if (args.op === "analyzeOpening") {
+        currentAnalysis = structuredClone(analysis);
+        if (typeof args.selectedOpeningId === "string") {
+          const preset = currentAnalysis.openingCatalog?.presets?.find(item =>
+            item.presetId === args.selectedOpeningId);
+          if (preset) {
+            currentAnalysis.selectedOpening = {
+              ...structuredClone(preset),
+              openingId: preset.presetId,
+              usableForFacts: ["narrative", "midstory"].includes(preset.kind),
+            };
+          }
+        }
+        return structuredClone(currentAnalysis);
+      }
       if (args.op === "readSceneDraft") {
         return currentSceneDraft === null
           ? sceneContext()
@@ -1008,6 +1146,117 @@ test("Stage 2 shows local extraction coverage, gaps, and field evidence", async 
   assert.equal(
     harness.calls.filter(call => call.args.op === "analyzeOpening").length,
     1,
+  );
+});
+
+test("Stage 2 shows the opening catalog with a compact list and detail pane", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+  });
+  const tree = await renderWorkspace(harness);
+  const rows = allElements(tree, node =>
+    typeof node.props?.["data-opening-id"] === "string");
+  const detail = findElement(tree, node =>
+    node.props?.["data-opening-detail"] === "preset-narrative");
+
+  assert.ok(findElement(tree, node =>
+    node.type === "h3" && node.children?.[0] === "选择这一局的作者开场"));
+  assert.equal(rows.length, 3);
+  assert.equal(rows[0].props["aria-pressed"], "true");
+  assert.ok(detail);
+  assert.ok(findElement(detail, node =>
+    node.type === "dd" && node.children?.[0] === "旧巷旅店"));
+  assert.equal(
+    harness.calls.filter(call => call.args.op === "analyzeOpening").length,
+    1,
+  );
+});
+
+test("Stage 2 opening search, filters, and row selection stay local", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+  });
+  let tree = await renderWorkspace(harness);
+  const search = findElement(tree, node =>
+    node.type === "input" && node.props?.["aria-label"] === "搜索开场");
+  search.props.onChange({ target: { value: "多年" } });
+  tree = await renderWorkspace(harness);
+  let count = findElement(tree, node =>
+    typeof node.props?.["data-filtered-opening-count"] === "string");
+  assert.ok(count.children[0].includes("1 / 3"));
+  assert.equal(allElements(tree, node =>
+    typeof node.props?.["data-opening-id"] === "string").length, 1);
+
+  const clearSearch = findElement(tree, node =>
+    node.type === "input" && node.props?.["aria-label"] === "搜索开场");
+  clearSearch.props.onChange({ target: { value: "" } });
+  tree = await renderWorkspace(harness);
+  const reviewFilter = findElement(tree, node =>
+    node.type === "button"
+    && typeof node.children?.[0] === "string"
+    && node.children[0].startsWith("需复查"));
+  reviewFilter.props.onClick();
+  tree = await renderWorkspace(harness);
+  count = findElement(tree, node =>
+    typeof node.props?.["data-filtered-opening-count"] === "string");
+  assert.ok(count.children[0].includes("2 / 3"));
+
+  const interviewRow = findElement(tree, node =>
+    node.props?.["data-opening-id"] === "preset-interview");
+  interviewRow.props.onClick();
+  tree = await renderWorkspace(harness);
+  assert.ok(findElement(tree, node =>
+    node.props?.["data-opening-detail"] === "preset-interview"));
+  assert.equal(
+    harness.calls.filter(call => call.args.op === "analyzeOpening").length,
+    1,
+  );
+});
+
+test("Stage 2 passes the selected opening into Stage 3 instead of using the first opening", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+  });
+  let tree = await renderWorkspace(harness);
+  const selectedRow = findElement(tree, node =>
+    node.props?.["data-opening-id"] === "preset-midstory");
+  selectedRow.props.onClick();
+  tree = await renderWorkspace(harness);
+  const selected = findElement(tree, node =>
+    node.props?.["data-opening-id"] === "preset-midstory");
+  assert.equal(selected.props["aria-pressed"], "true");
+
+  const continueButton = findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →");
+  continueButton.props.onClick();
+  tree = await renderWorkspace(harness);
+  await renderChildComponent(harness, tree);
+
+  const readCall = harness.calls.find(call => call.args.op === "readSceneDraft");
+  assert.ok(readCall);
+  assert.equal(readCall.args.selectedOpeningId, "preset-midstory");
+  assert.equal(
+    readCall.args.selectedOpeningDigest,
+    "sha256:" + "b".repeat(64),
   );
 });
 

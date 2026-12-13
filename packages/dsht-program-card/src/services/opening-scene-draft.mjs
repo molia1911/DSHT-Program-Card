@@ -1,6 +1,10 @@
 import { createHash } from "node:crypto";
 
 import { SCENE_DRAFT_SCHEMA_VERSION } from "../storage/opening-session-repository.mjs";
+import {
+  openingPresetRefFromAnalysis,
+  openingPresetRefMatchesAnalysis,
+} from "./opening-selection.mjs";
 
 function draftError(code, message, cause) {
   const error = new Error(message || code, cause === undefined ? undefined : { cause });
@@ -139,6 +143,7 @@ export function sceneDraftSourceDigest(analysis) {
     analysisId: analysis.analysisId,
     cardId: analysis.card.cardId,
     cardRevision: analysis.card.revision,
+    openingPresetRef: openingPresetRefFromAnalysis(analysis),
     sources: analysis.sourceScope.selectedSources
       .map(source => source.sourceId)
       .sort(),
@@ -202,6 +207,7 @@ export function buildSceneDraftRecord({
     cardRevision: analysis.card.revision,
     analysisId: analysis.analysisId,
     sourceDigest: sceneDraftSourceDigest(analysis),
+    openingPresetRef: openingPresetRefFromAnalysis(analysis),
     sourceRefs: analysis.sourceScope.selectedSources.map(source => ({
       sourceId: source.sourceId,
       kind: source.kind,
@@ -227,6 +233,13 @@ export function sceneDraftStaleReason(draft, analysis) {
   }
   if (draft.cardRevision !== analysis.card.revision) {
     return "人物卡 revision 已变化，旧草稿需要重新核对。";
+  }
+  if (draft.openingPresetRef !== undefined
+    && !openingPresetRefMatchesAnalysis(
+      draft.openingPresetRef ?? null,
+      analysis,
+    )) {
+    return "本局选中的作者开场已经变化，旧草稿需要重新核对。";
   }
   if (draft.analysisId !== analysis.analysisId
     || draft.sourceDigest !== sceneDraftSourceDigest(analysis)) {

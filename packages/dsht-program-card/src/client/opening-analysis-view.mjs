@@ -2,6 +2,17 @@ import {
   createOpeningScenePage,
   registerOpeningSceneStyles,
 } from "./opening-scene-view.mjs";
+import {
+  OPENING_ELIGIBILITY_LABELS,
+  OPENING_KIND_LABELS,
+  OPENING_STATE_LABELS,
+  openingBindingFacts,
+  openingCatalogFilters,
+  openingFilterMatches,
+  openingPresetsFromAnalysis,
+  openingReasonLabels,
+  openingSearchText,
+} from "./opening-preset-catalog.mjs";
 
 const ANALYSIS_STYLE_ID = "dsht-opening-analysis-style";
 
@@ -248,6 +259,219 @@ const ANALYSIS_STYLES = `
 }
 .dsht-analysis__slot-status[data-status="ready"] { color: var(--analysis-green); border-color: rgba(134, 185, 168, .28); }
 .dsht-analysis__slot-status[data-status="needs-choice"] { color: var(--analysis-gold); border-color: rgba(217, 183, 122, .3); }
+.dsht-analysis__opening-tools {
+  display: grid;
+  grid-template-columns: minmax(180px, 280px) minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+.dsht-analysis__opening-search {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 13px;
+  border: 1px solid var(--analysis-line-strong);
+  border-radius: 11px;
+  color: var(--analysis-text);
+  background: rgba(7, 15, 18, .48);
+}
+.dsht-analysis__opening-search::placeholder { color: var(--analysis-subtle); }
+.dsht-analysis__opening-filters { display: flex; flex-wrap: wrap; gap: 7px; }
+.dsht-analysis__opening-filter {
+  min-height: 44px;
+  padding: 0 11px;
+  border: 1px solid var(--analysis-line);
+  border-radius: 999px;
+  color: var(--analysis-muted);
+  background: rgba(255, 255, 255, .025);
+  font-size: 9.5px;
+}
+.dsht-analysis__opening-filter[aria-pressed="true"] {
+  border-color: rgba(217, 183, 122, .46);
+  color: var(--analysis-gold);
+  background: rgba(217, 183, 122, .09);
+}
+.dsht-analysis__opening-count {
+  margin: 0 0 9px;
+  color: var(--analysis-subtle);
+  font-size: 9px;
+}
+.dsht-analysis__opening-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(270px, .92fr);
+  gap: 10px;
+  align-items: start;
+}
+.dsht-analysis__opening-list {
+  max-height: min(560px, 58vh);
+  overflow: auto;
+  border: 1px solid var(--analysis-line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .018);
+  scrollbar-color: rgba(217, 183, 122, .34) transparent;
+}
+.dsht-analysis__opening-row {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+  min-height: 76px;
+  padding: 11px 12px;
+  border: 0;
+  border-top: 1px solid var(--analysis-line);
+  color: var(--analysis-text);
+  background: transparent;
+  text-align: left;
+}
+.dsht-analysis__opening-row:first-child { border-top: 0; }
+.dsht-analysis__opening-row:hover { background: rgba(255, 255, 255, .035); }
+.dsht-analysis__opening-row[data-selected="true"] {
+  background:
+    linear-gradient(90deg, rgba(217, 183, 122, .11), transparent 76%),
+    rgba(255, 255, 255, .025);
+  box-shadow: inset 2px 0 0 var(--analysis-gold);
+}
+.dsht-analysis__opening-impact {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--analysis-line-strong);
+  border-radius: 9px;
+  color: var(--analysis-muted);
+  background: rgba(255, 255, 255, .035);
+  font-family: Georgia, serif;
+  font-size: 15px;
+  font-weight: 700;
+}
+.dsht-analysis__opening-impact[data-impact="A"] { color: var(--analysis-green); border-color: rgba(134, 185, 168, .34); }
+.dsht-analysis__opening-impact[data-impact="B"] { color: var(--analysis-gold); border-color: rgba(217, 183, 122, .37); }
+.dsht-analysis__opening-impact[data-impact="C"] { color: #e6b27d; border-color: rgba(230, 178, 125, .4); }
+.dsht-analysis__opening-impact[data-impact="D"] { color: var(--analysis-danger); border-color: rgba(238, 154, 143, .4); }
+.dsht-analysis__opening-copy { min-width: 0; }
+.dsht-analysis__opening-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  align-items: center;
+  color: var(--analysis-subtle);
+  font-size: 8.5px;
+}
+.dsht-analysis__opening-meta em {
+  color: var(--analysis-green);
+  font-style: normal;
+}
+.dsht-analysis__opening-meta em[data-review="true"] { color: var(--analysis-gold); }
+.dsht-analysis__opening-copy strong {
+  display: block;
+  margin-top: 5px;
+  overflow: hidden;
+  font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsht-analysis__opening-copy p {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 4px 0 0;
+  color: var(--analysis-muted);
+  font-size: 9.5px;
+  line-height: 1.55;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.dsht-analysis__opening-facts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.dsht-analysis__opening-fact {
+  padding: 3px 6px;
+  border: 1px solid var(--analysis-line);
+  border-radius: 999px;
+  color: var(--analysis-subtle);
+  background: rgba(255, 255, 255, .025);
+  font-size: 8.5px;
+}
+.dsht-analysis__opening-detail {
+  position: sticky;
+  top: 0;
+  min-height: 240px;
+  padding: 15px;
+  border: 1px solid var(--analysis-line);
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 100% 0%, rgba(134, 185, 168, .1), transparent 38%),
+    rgba(255, 255, 255, .025);
+}
+.dsht-analysis__opening-detail h3 { margin: 0; font-size: 14px; line-height: 1.4; }
+.dsht-analysis__opening-detail > p {
+  margin: 7px 0 0;
+  color: var(--analysis-muted);
+  font-size: 10px;
+  line-height: 1.68;
+}
+.dsht-analysis__opening-detail-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.dsht-analysis__opening-badge {
+  padding: 4px 7px;
+  border: 1px solid var(--analysis-line);
+  border-radius: 999px;
+  color: var(--analysis-muted);
+  background: rgba(255, 255, 255, .03);
+  font-size: 8.5px;
+}
+.dsht-analysis__opening-badge[data-tone="review"] { color: var(--analysis-gold); border-color: rgba(217, 183, 122, .34); }
+.dsht-analysis__opening-badge[data-tone="blocked"] { color: var(--analysis-danger); border-color: rgba(238, 154, 143, .34); }
+.dsht-analysis__opening-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin-top: 13px;
+}
+.dsht-analysis__opening-detail-grid div {
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid var(--analysis-line);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .025);
+}
+.dsht-analysis__opening-detail-grid dt { color: var(--analysis-subtle); font-size: 8px; }
+.dsht-analysis__opening-detail-grid dd { margin: 3px 0 0; overflow-wrap: anywhere; font-size: 9.5px; line-height: 1.5; }
+.dsht-analysis__opening-subhead {
+  margin: 14px 0 7px;
+  color: var(--analysis-green);
+  font-size: 8px;
+  font-weight: 800;
+  letter-spacing: .14em;
+}
+.dsht-analysis__opening-issues { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.dsht-analysis__opening-issues li {
+  padding: 7px 8px;
+  border-radius: 8px;
+  color: var(--analysis-muted);
+  background: rgba(255, 255, 255, .03);
+  font-size: 9px;
+  line-height: 1.5;
+}
+.dsht-analysis__opening-issues li[data-severity="warning"] { color: var(--analysis-gold); }
+.dsht-analysis__opening-issues li[data-severity="blocking-review"] { color: var(--analysis-danger); }
+.dsht-analysis__opening-refs { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.dsht-analysis__opening-refs li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 1px solid var(--analysis-line);
+  border-radius: 8px;
+  color: var(--analysis-muted);
+  font-size: 9px;
+}
+.dsht-analysis__opening-refs small { color: var(--analysis-subtle); }
+.dsht-analysis__opening-refs em { color: var(--analysis-danger); font-style: normal; }
+.dsht-analysis__opening-detail-note {
+  margin-top: 13px !important;
+  padding-top: 10px;
+  border-top: 1px solid var(--analysis-line);
+  color: var(--analysis-subtle) !important;
+  font-size: 8.5px !important;
+}
 .dsht-analysis__aside { position: sticky; top: 18px; display: grid; gap: 12px; }
 .dsht-analysis__aside-card { padding: 18px; }
 .dsht-analysis__aside-card h2 { margin: 0 0 10px; font-size: 14px; }
@@ -318,7 +542,15 @@ const ANALYSIS_STYLES = `
   .dsht-analysis__layout { grid-template-columns: 1fr; }
   .dsht-analysis__aside { position: static; }
   .dsht-analysis__style-grid { grid-template-columns: 1fr; }
+  .dsht-analysis__opening-tools,
+  .dsht-analysis__opening-workspace { grid-template-columns: 1fr; }
+  .dsht-analysis__opening-detail { position: static; }
+  .dsht-analysis__opening-list { max-height: min(430px, 46vh); }
   .dsht-analysis__hero-meta { display: none; }
+}
+@media (max-width: 480px) {
+  .dsht-analysis__opening-detail-grid { grid-template-columns: 1fr; }
+  .dsht-analysis__opening-filter { padding: 0 9px; }
 }
 `;
 
@@ -355,7 +587,10 @@ function validateAnalysis(value, gameId) {
     || !Array.isArray(value.sourceScope.selectedEntries)
     || !Array.isArray(value.slotCandidates)
     || !Array.isArray(value.diagnostics)
-    || !isPlainObject(value.capabilityHypothesis)) {
+    || !isPlainObject(value.capabilityHypothesis)
+    || (value.openingCatalog !== undefined
+      && (!isPlainObject(value.openingCatalog)
+        || !Array.isArray(value.openingCatalog.presets)))) {
     throw analysisError(
       "OPENING_ANALYSIS_RESPONSE_INVALID",
       "开局资料检测返回了无效结果",
@@ -478,6 +713,9 @@ export function registerOpeningAnalysisOverlay({
       error: null,
     });
     const [page, setPage] = React.useState("analysis");
+    const [openingQuery, setOpeningQuery] = React.useState("");
+    const [openingFilter, setOpeningFilter] = React.useState("all");
+    const [activeOpeningId, setActiveOpeningId] = React.useState(null);
 
     async function load(selectedSourceIds) {
       setState(previous => ({
@@ -530,6 +768,21 @@ export function registerOpeningAnalysisOverlay({
     const entries = analysis?.sourceScope?.selectedEntries || [];
     const slots = analysis?.slotCandidates || [];
     const diagnostics = analysis?.diagnostics || [];
+    const openingPresets = openingPresetsFromAnalysis(analysis);
+    const normalizedOpeningQuery = openingQuery
+      .trim()
+      .toLocaleLowerCase("zh-Hans-CN");
+    const filteredOpenings = openingPresets.filter(preset =>
+      openingFilterMatches(preset, openingFilter)
+      && (
+        !normalizedOpeningQuery
+        || openingSearchText(preset).includes(normalizedOpeningQuery)
+      ));
+    const activeOpening = filteredOpenings.find(preset =>
+      preset.presetId === activeOpeningId)
+      || filteredOpenings[0]
+      || null;
+    const openingFilters = openingCatalogFilters(openingPresets);
     const changedScope = analysis
       ? analysis.sourceScope.selectedSources.length !== state.selectedSourceIds.length
         || analysis.sourceScope.selectedSources.some(source =>
@@ -549,6 +802,194 @@ export function registerOpeningAnalysisOverlay({
 
     const closePage = () => {
       if (typeof close === "function") close();
+    };
+    const openingRow = preset => h("button", {
+      key: preset.presetId,
+      type: "button",
+      className: "dsht-analysis__opening-row",
+      "data-opening-id": preset.presetId,
+      "data-selected": activeOpening?.presetId === preset.presetId
+        ? "true"
+        : "false",
+      "aria-pressed": activeOpening?.presetId === preset.presetId
+        ? "true"
+        : "false",
+      onClick: () => setActiveOpeningId(preset.presetId),
+    },
+      h("span", {
+        className: "dsht-analysis__opening-impact",
+        "data-impact": preset.impactLevel,
+        "aria-label": "影响等级 " + preset.impactLevel,
+      }, preset.impactLevel),
+      h("span", { className: "dsht-analysis__opening-copy" },
+        h("span", { className: "dsht-analysis__opening-meta" },
+          OPENING_KIND_LABELS[preset.kind] || preset.kind || "待判断",
+          h("span", null, "·"),
+          h("em", {
+            "data-review": preset.newGameEligibility !== "eligible"
+              ? "true"
+              : "false",
+          },
+            OPENING_ELIGIBILITY_LABELS[preset.newGameEligibility]
+              || preset.newGameEligibility
+              || "资格未知",
+          ),
+        ),
+        h("strong", null, preset.label || "未命名开场"),
+        h("p", null, preset.preview || "当前开场没有可用预览。"),
+        openingBindingFacts(preset).length > 0
+          ? h("span", { className: "dsht-analysis__opening-facts" },
+              openingBindingFacts(preset).map((fact, index) =>
+                h("span", {
+                  key: fact + ":" + index,
+                  className: "dsht-analysis__opening-fact",
+                }, fact)),
+            )
+          : null,
+      ),
+    );
+    const openingDetail = preset => {
+      const protagonist = preset.initialBindings?.protagonist || {};
+      const scene = preset.initialBindings?.scene || {};
+      const cast = Array.isArray(preset.initialBindings?.cast)
+        ? preset.initialBindings.cast
+        : [];
+      const relationships = Array.isArray(preset.initialBindings?.relationships)
+        ? preset.initialBindings.relationships
+        : [];
+      const stateSeed = preset.stateSeed || {};
+      const worldbookRefs = Array.isArray(preset.worldbookRefs)
+        ? preset.worldbookRefs
+        : [];
+      const dependencyChecks = Array.isArray(preset.dependencyChecks)
+        ? preset.dependencyChecks
+        : [];
+      const reasonLabels = openingReasonLabels(preset);
+      return h("article", {
+        className: "dsht-analysis__opening-detail",
+        "data-opening-detail": preset.presetId,
+      },
+        h("h3", null, preset.label || "未命名开场"),
+        h("p", null, preset.preview || "当前开场没有可用预览。"),
+        h("div", { className: "dsht-analysis__opening-detail-badges" },
+          h("span", { className: "dsht-analysis__opening-badge" },
+            "影响 " + preset.impactLevel),
+          h("span", {
+            className: "dsht-analysis__opening-badge",
+            "data-tone": preset.newGameEligibility === "eligible"
+              ? "ready"
+              : preset.newGameEligibility === "ineligible"
+                ? "blocked"
+                : "review",
+          },
+            OPENING_ELIGIBILITY_LABELS[preset.newGameEligibility]
+              || "资格未知",
+          ),
+          h("span", { className: "dsht-analysis__opening-badge" },
+            "分类置信度 " + percent(preset.confidence),
+          ),
+        ),
+        h("dl", { className: "dsht-analysis__opening-detail-grid" },
+          h("div", null,
+            h("dt", null, "角色身份"),
+            h("dd", null, protagonist.identity || "未明确"),
+          ),
+          h("div", null,
+            h("dt", null, "年龄线索"),
+            h("dd", null,
+              protagonist.age !== undefined ? String(protagonist.age) : "未明确",
+            ),
+          ),
+          h("div", null,
+            h("dt", null, "开场地点"),
+            h("dd", null, scene.location || "未明确"),
+          ),
+          h("div", null,
+            h("dt", null, "开场时间"),
+            h("dd", null, scene.time || "未明确"),
+          ),
+          h("div", null,
+            h("dt", null, "可能在场"),
+            h("dd", null, cast.length ? cast.join("、") : "未明确"),
+          ),
+          h("div", null,
+            h("dt", null, "关系阶段"),
+            h("dd", null,
+              preset.implicitRequirements?.relationshipStageHints?.length
+                ? preset.implicitRequirements.relationshipStageHints.join("、")
+                : "未明确",
+            ),
+          ),
+        ),
+        h("h4", { className: "dsht-analysis__opening-subhead" }, "STATE SEED"),
+        h("p", null,
+          (OPENING_STATE_LABELS[stateSeed.kind] || "无结构化状态")
+          + " · "
+          + (stateSeed.valueCount ?? 0)
+          + " 个路径"
+          + (stateSeed.rawDigest
+            ? " · " + stateSeed.rawDigest.slice(0, 15) + "…"
+            : ""),
+        ),
+        reasonLabels.length > 0
+          ? h("div", null,
+              h("h4", { className: "dsht-analysis__opening-subhead" }, "REVIEW"),
+              h("ul", { className: "dsht-analysis__opening-issues" },
+                reasonLabels.map((label, index) => h("li", {
+                  key: label + ":" + index,
+                  "data-severity": preset.requiresUserReview
+                    ? "warning"
+                    : "info",
+                }, label)),
+              ),
+            )
+          : null,
+        dependencyChecks.length > 0
+          ? h("div", null,
+              h("h4", { className: "dsht-analysis__opening-subhead" }, "DEPENDENCIES"),
+              h("ul", { className: "dsht-analysis__opening-issues" },
+                dependencyChecks.slice(0, 6).map((check, index) => h("li", {
+                  key: check.code + ":" + index,
+                  "data-severity": check.severity,
+                },
+                  check.severity === "warning"
+                    ? "有世界书条目需要复查"
+                    : "已发现可参考的世界书依赖",
+                )),
+              ),
+            )
+          : null,
+        worldbookRefs.length > 0
+          ? h("div", null,
+              h("h4", { className: "dsht-analysis__opening-subhead" }, "WORLDBOOK"),
+              h("ul", { className: "dsht-analysis__opening-refs" },
+                worldbookRefs.slice(0, 6).map(ref => h("li", {
+                  key: ref.sourceId + ":" + ref.entryId,
+                },
+                  h("span", null,
+                    ref.title,
+                    h("small", null, " · " + ref.matchedKeys.join("、")),
+                  ),
+                  h("em", null, ref.enabled ? "已启用" : "当前禁用"),
+                )),
+              ),
+            )
+          : null,
+        relationships.length > 0
+          ? h("div", null,
+              h("h4", { className: "dsht-analysis__opening-subhead" }, "RELATIONSHIPS"),
+              h("ul", { className: "dsht-analysis__opening-issues" },
+                relationships.slice(0, 6).map((relationship, index) =>
+                  h("li", { key: relationship.person + ":" + index },
+                    relationship.person + " · " + relationship.relation,
+                  )),
+              ),
+            )
+          : null,
+        h("p", { className: "dsht-analysis__opening-detail-note" },
+          "这里只做预检，不会选中或绑定开场。正式选择、差异处理和起始包调整在 Page 3 进行。",
+        ),
+      );
     };
     const topbar = h("header", { className: "dsht-analysis__topbar" },
       h("div", { className: "dsht-analysis__brand" },
@@ -650,6 +1091,76 @@ export function registerOpeningAnalysisOverlay({
           ),
           h("section", {
             className: "dsht-analysis__panel",
+            "aria-label": "作者开场预检",
+            "data-opening-catalog": analysis.openingCatalog?.catalogId || "",
+          },
+            h("header", { className: "dsht-analysis__section-head" },
+              h("div", null,
+                h("span", null, "OPENING PREVIEW"),
+                h("h2", null, "作者开场预检"),
+                h("p", null,
+                  "先按正文、隐含绑定、状态种子和世界书依赖筛选作者开场。这里只做预检，不会直接选中或开始某一局。",
+                ),
+              ),
+              h("span", { className: "dsht-analysis__confidence" },
+                openingPresets.length + " 个开场",
+              ),
+            ),
+            openingPresets.length > 0
+              ? h("div", null,
+                  h("div", { className: "dsht-analysis__opening-tools" },
+                    h("input", {
+                      type: "search",
+                      className: "dsht-analysis__opening-search",
+                      value: openingQuery,
+                      placeholder: "搜索人物、地点、时间、关系或世界书…",
+                      "aria-label": "搜索开场",
+                      onChange: event =>
+                        setOpeningQuery(String(event?.target?.value ?? "")),
+                    }),
+                    h("div", {
+                      className: "dsht-analysis__opening-filters",
+                      "aria-label": "开场筛选",
+                    },
+                      openingFilters.map(filter => h("button", {
+                        key: filter.id,
+                        type: "button",
+                        className: "dsht-analysis__opening-filter",
+                        "aria-pressed": openingFilter === filter.id
+                          ? "true"
+                          : "false",
+                        onClick: () => setOpeningFilter(filter.id),
+                      }, filter.label + " " + filter.count)),
+                    ),
+                  ),
+                  h("p", {
+                    className: "dsht-analysis__opening-count",
+                    "data-filtered-opening-count": String(filteredOpenings.length),
+                  },
+                    "当前显示 " + filteredOpenings.length
+                    + " / " + openingPresets.length
+                    + " 个开场。列表可滚动，右侧只展示当前条目的预检详情。",
+                  ),
+                  filteredOpenings.length > 0
+                    ? h("div", { className: "dsht-analysis__opening-workspace" },
+                        h("div", {
+                          className: "dsht-analysis__opening-list",
+                          "data-opening-list": "true",
+                        },
+                          filteredOpenings.map(openingRow),
+                        ),
+                        openingDetail(activeOpening),
+                      )
+                    : h("div", { className: "dsht-analysis__empty" },
+                        "没有符合当前搜索或筛选条件的开场。可以清空搜索词，或切回“全部”。",
+                      ),
+                )
+              : h("div", { className: "dsht-analysis__empty" },
+                  "当前卡没有可用开场。后续仍可在 Page 4 使用完全自定义开场。",
+                ),
+          ),
+          h("section", {
+            className: "dsht-analysis__panel",
             "aria-label": "本次开局使用的资料范围",
           },
             h("header", { className: "dsht-analysis__section-head" },
@@ -745,7 +1256,7 @@ export function registerOpeningAnalysisOverlay({
           h("section", { className: "dsht-analysis__aside-card" },
             h("h2", null, "本页边界"),
             h("p", null,
-              "Page 2 只完成世界风格和资料范围检测。它不会创建开局、不会启动程序式引擎，也不会复制人物卡或世界书正文。",
+              "Page 2 只完成世界风格、作者开场和资料范围预检。它不会选中开场、创建开局、启动程序式引擎，也不会复制人物卡或世界书正文。",
             ),
             h("dl", { className: "dsht-analysis__facts" },
               h("div", null,
@@ -754,7 +1265,14 @@ export function registerOpeningAnalysisOverlay({
               ),
               h("div", null,
                 h("dt", null, "开场候选"),
-                h("dd", null, analysis.openings.length + " 个"),
+                h("dd", null, openingPresets.length + " 个"),
+              ),
+              h("div", null,
+                h("dt", null, "需复查开场"),
+                h("dd", null,
+                  openingPresets.filter(preset =>
+                    preset.requiresUserReview === true).length + " 个",
+                ),
               ),
               h("div", null,
                 h("dt", null, "引擎目标"),

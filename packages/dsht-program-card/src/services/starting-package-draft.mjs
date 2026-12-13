@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
 
-export const STARTING_PACKAGE_DRAFT_SCHEMA_VERSION = 2;
+import {
+  openingPresetRefFromAnalysis,
+  openingPresetRefMatchesAnalysis,
+  validateOpeningPresetRef,
+} from "./opening-selection.mjs";
+
+export const STARTING_PACKAGE_DRAFT_SCHEMA_VERSION = 3;
+export const LEGACY_STARTING_PACKAGE_DRAFT_SCHEMA_VERSION = 2;
 
 const MODES = Object.freeze(["scene", "sandbox"]);
 const SUGGESTED_BY = Object.freeze([
@@ -574,7 +581,7 @@ function normalizeValidation(value, { trim = true } = {}) {
 }
 
 function normalizeDraft(value, { trim = true } = {}) {
-  exactKeys(value, [
+  const currentKeys = [
     "schemaVersion",
     "draftId",
     "revision",
@@ -585,8 +592,17 @@ function normalizeDraft(value, { trim = true } = {}) {
     "provenance",
     "validation",
     "savedAt",
-  ], "startingPackageDraft");
-  if (value.schemaVersion !== STARTING_PACKAGE_DRAFT_SCHEMA_VERSION) {
+  ];
+  const legacy = value?.schemaVersion === LEGACY_STARTING_PACKAGE_DRAFT_SCHEMA_VERSION;
+  exactKeys(
+    value,
+    legacy
+      ? currentKeys
+      : [...currentKeys, "openingPresetRef"],
+    "startingPackageDraft",
+  );
+  if (![LEGACY_STARTING_PACKAGE_DRAFT_SCHEMA_VERSION,
+    STARTING_PACKAGE_DRAFT_SCHEMA_VERSION].includes(value.schemaVersion)) {
     throw draftError(
       "UNSUPPORTED_STARTING_PACKAGE_DRAFT_SCHEMA",
       "Unsupported starting package draft schema version",
@@ -613,6 +629,10 @@ function normalizeDraft(value, { trim = true } = {}) {
   const target = normalizeTarget(value.target, { trim });
   const core = normalizeCore(value.core, { trim });
   const modules = normalizeModules(value.modules, { trim });
+  const openingPresetRef = legacy
+    ? null
+    : value.openingPresetRef ?? null;
+  validateOpeningPresetRef(openingPresetRef);
   if (value.mode === "sandbox" && target === null) {
     throw draftError(
       "INVALID_STARTING_PACKAGE_TARGET",
@@ -653,6 +673,7 @@ function normalizeDraft(value, { trim = true } = {}) {
     draftId: opaqueId(value.draftId, "startingPackageDraft.draftId"),
     revision: value.revision,
     mode: value.mode,
+    openingPresetRef,
     target,
     core,
     modules,
@@ -691,6 +712,7 @@ export function startingPackageSourceDigest(analysis) {
     analysisId: analysis.analysisId,
     cardId: analysis.card.cardId,
     cardRevision: analysis.card.revision,
+    openingPresetRef: openingPresetRefFromAnalysis(analysis),
     sources: analysis.sourceScope.selectedSources
       .map(source => source.sourceId)
       .sort(),
@@ -758,7 +780,8 @@ function missingCorePaths(core) {
 }
 
 function inferredValidation(core, analysis) {
-  const ambiguous = [];
+  const ambiguous = new Set();
+  const missing = new Set(missingCorePaths(core));
   const coreSlotIds = new Set([
     "protagonist.displayName",
     "protagonist.identity",
@@ -770,12 +793,18 @@ function inferredValidation(core, analysis) {
   ]);
   for (const slot of analysis.slotCandidates ?? []) {
     if (coreSlotIds.has(slot.slotId) && slot.status === "needs-choice") {
-      ambiguous.push("core." + slot.slotId);
+      ambiguous.add("core." + slot.slotId);
+    }
+  }
+  for (const field of analysis.extraction?.fields || []) {
+    if (!coreSlotIds.has(field.slotId)) continue;
+    if (field.status === "ambiguous") {
+      ambiguous.add("core." + field.slotId);
     }
   }
   return {
-    missing: missingCorePaths(core),
-    ambiguous,
+    missing: [...missing],
+    ambiguous: [...ambiguous],
     conflicts: [],
     unsupported: [],
   };
@@ -821,7 +850,8 @@ export function buildStartingPackageDraftRecord({
   }
   if (existing !== null
     && (!isPlainObject(existing)
-      || existing.schemaVersion !== STARTING_PACKAGE_DRAFT_SCHEMA_VERSION)) {
+      || ![LEGACY_STARTING_PACKAGE_DRAFT_SCHEMA_VERSION,
+        STARTING_PACKAGE_DRAFT_SCHEMA_VERSION].includes(existing.schemaVersion))) {
     throw draftError(
       "INVALID_STARTING_PACKAGE_EXISTING",
       "An existing v2 starting package is required",
@@ -838,6 +868,7 @@ export function buildStartingPackageDraftRecord({
   }
   const normalizedCore = normalizeCore(core);
   const normalizedModules = normalizeModules(modules);
+  const openingPresetRef = openingPresetRefFromAnalysis(analysis);
   const sourceDigest = startingPackageSourceDigest(analysis);
   const computedProvenance = {
     analysisId: analysis.analysisId,
@@ -887,6 +918,7 @@ export function buildStartingPackageDraftRecord({
     draftId: existing?.draftId ?? startingPackageDraftId(gameId, analysis),
     revision: existing === null ? 1 : existing.revision + 1,
     mode,
+    openingPresetRef,
     target: normalizedTarget,
     core: normalizedCore,
     modules: normalizedModules,
@@ -944,6 +976,7 @@ export function mapSceneDraftV1ToStartingPackageV2(sceneDraft, { gameId } = {}) 
     ).slice(7, 31),
     revision: 1,
     mode: "scene",
+    openingPresetRef: sceneDraft.openingPresetRef ?? null,
     target: null,
     core: {
       protagonist: sceneDraft.values.protagonist,
@@ -974,6 +1007,13 @@ export function startingPackageDraftStaleReason(draft, analysis) {
   if (!draft || !analysis) return null;
   if (draft.provenance.analysisId !== analysis.analysisId) {
     return "人物卡、资料范围或来源内容已变化，旧起始包需要重新核对。";
+  }
+  if (draft.openingPresetRef !== undefined
+    && !openingPresetRefMatchesAnalysis(
+      draft.openingPresetRef ?? null,
+      analysis,
+    )) {
+    return "本局选中的作者开场已经变化，旧起始包需要重新核对。";
   }
   if (draft.provenance.sourceDigest !== startingPackageSourceDigest(analysis)) {
     return "起始包来源摘要与当前资料不一致，需要重新核对。";

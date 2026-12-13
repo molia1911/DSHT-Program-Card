@@ -1,3 +1,5 @@
+import { MAX_OPENINGS } from "./opening-presets.mjs";
+
 function contextError(code, message, cause) {
   const error = new Error(message || code, cause === undefined ? undefined : { cause });
   error.code = code;
@@ -93,7 +95,7 @@ function narrativeIdentityOf(data, rawCard) {
       : []),
   ];
   const openingOptions = openingValues
-    .slice(0, 8)
+    .slice(0, MAX_OPENINGS)
     .map(openingOption)
     .filter(Boolean);
   if (openingOptions.length) identity.openingOptions = openingOptions;

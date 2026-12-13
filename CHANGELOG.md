@@ -2,6 +2,26 @@
 
 ## Unreleased
 
+- 完成 8D–8G 主链路：Stage 2 选中开场后，服务端将 `presetId` 和 `contentDigest` 绑定到 Stage 3 分析；Stage 4 只保存最终开场，Stage 5 冻结 revision，Stage 6 继续对真实目标引擎失败关闭。
+- 修复长篇叙事下 Page 2 地点预检被“大厅 / 房间”等泛化词覆盖的问题；具体建筑和地点优先，默认正式叙事详情显示“凤来楼 / 正午”。
+- 修复人物背景传记被当成玩家初始关系的问题；关系短语必须同时包含玩家指向和明确亲属或角色关系，当前真实卡输出“亲生母亲、姐姐、贴身丫鬟、姐姐”。
+- 长正文世界书继续保留短公开证据；`{{PERSON_*}}` / `{{CHAR_*}}` 能绑定到命中人物条目，伪地点、HTML 封面和问询文本不产生舞台事实。
+- `rc.38` 在隔离 DSH 用 54 开场真实卡完成 Stage 2–6 验收：第 6 个正式叙事开场解析出天赐、凤来楼、晚上和前两短句情境；Stage 4 沿用卡内原开场，Stage 5 冻结 revision 1，Stage 6 unavailable；刷新后入口保留，390px 无页面级横向溢出。
+- 生成并安装 `dsht-program-card@0.1.0-rc.38`：Package Digest `sha256:2e9ee20491665274025643e1e4ae57401ecf306cb0d78118422a9b8b1c45a91a`，ZIP SHA-256 `8cffe1dec7e2d194e0a575bf21d33d6ea279b5997b5d7536e77e27c2f18cee4d`，重启后 `.tavern-status.json` 为 `ok: true`。
+- 完整检查通过：648 项 Node 核心测试、51 项 fixture 测试、229 项 Python 契约测试，以及 70 个生产源文件和 3 个入口文件边界。
+- 新增 8A `dsht-opening-preset-v1` Schema、Opening Preset v1 契约和决策 `0009`：作者开场包含分类、影响等级、隐含绑定、状态种子、世界书依赖和新局资格。
+- 新增 8B `opening-presets.mjs`：纯本地索引最多 256 个开场，单篇正文 12,000 字、预览 320 字、状态种子 128 路径，并生成稳定预设与目录 Digest。
+- 8B 识别封面、建档问询、开局工坊、正式叙事、中途场景和未知开场；影响等级覆盖 A–D，并给出 `eligible/review/ineligible/unknown` 新局资格。
+- 8B 支持 `<initvar>`、`<stat_data>`、`<opening_state>` 和纯文本状态线索；非法 JSON 保留 `review`，不丢弃开场。
+- 8B 将开场与受限世界书条目联动，命中禁用条目时标记 C 级并提示复查；不会自动修改世界书。
+- 真实卡只读验证：`脂粉丛中养玉郎` 的 54 个开场全部索引，`岁岁年年` 的 6 个备选均解析 `initvar`，`鹿知予` 的 3 个阶段开场均携带 `initvar`。
+- 新增 8C Stage 2 作者开场预检：搜索、五类筛选、紧凑可滚动列表、独立详情、隐含绑定、状态种子和 D 级风险提示；页面交互不发起新的 Host RPC。
+- 8C 复用共享开场展示模块，连续工作台和旧分析视图均可使用；正式选中与绑定仍保留到 8D。
+- 修复开场证据标签 `160` 与校验上限 `120`、开场候选预览 `320` 与校验上限 `220` 不一致导致的复杂卡阻断。
+- 修复整段 fenced HTML `first_mes` 被误判为正式叙事并显示 CSS 的问题；现在归类为“封面 / 展示”，并使用安全预览。
+- `rc.32` 在隔离 DSH 用 54 开场真实卡验证 Page 2：48 个可新开、6 个需复查；搜索“白露珠”得到 `7 / 54`，叠加“需复查”得到 `1 / 54`；390px 下页面宽度、`scrollWidth` 和 `clientWidth` 均为 `390`。
+- 新增 8A/8B/8C 架构与验收文档；生产 Schema 增至 13 个，生产源文件增至 69 个，Node 核心测试增至 633 项，Python 契约测试增至 229 项。
+- 生成并安装 `dsht-program-card@0.1.0-rc.32`；ZIP SHA-256 为 `79a646137afb1e22c61566d73b8bd2dba20317bd2d52b33feebeb2ddf4e280ae`，Package Digest 为 `sha256:a213574dd62bb96b4006d1544e7266d2b1c9d7c33f7e8b49df2a3cb0e6ef610a`；宿主重启后 `.tavern-status.json` 为 `ok: true`。
 - 新增决策 `0008`：沙盘开局按目标引擎的持久可变状态判定，不按开放世界、题材、资料规模或阶段文本推断；同步更新 Starting Package 契约和项目规则。
 - 生成并安装 `dsht-program-card@0.1.0-rc.28`；ZIP SHA-256 为 `123e9af09c3fb6af98b1e0e2218c05714cbf443fd1f63e010ac49ec697fc2e54`，Package Digest 为 `sha256:3276d1186f91c113a1adaef81765b2e7a01157cc5707bfbfc525b8552c793eca`。
 - 在隔离 DSH `3382` 完成取消关联、草稿提醒、关闭提醒、查看保留数据、重新关联和入口恢复验收。

@@ -72,10 +72,56 @@ function timeBucket(text) {
     bucket.terms.some(term => value.includes(term)))?.id || null;
 }
 
+function isUnresolvedDynamicReference(value) {
+  return /^\s*\{\{[\s\S]{1,160}\}\}\s*$/u.test(String(value || ""));
+}
+
 export function narrativeChecks({ sceneDraft, openingDraft, analysis }) {
   const checks = [];
+  const selectedOpening = analysis?.selectedOpening || null;
   const sceneTime = sceneDraft?.values?.scene?.time || "";
   const openingText = openingDraft?.content || "";
+  const selectedLocation = selectedOpening?.initialBindings?.scene?.location || "";
+  const sceneLocation = sceneDraft?.values?.scene?.location || "";
+  if (selectedLocation
+    && sceneLocation
+    && !isUnresolvedDynamicReference(selectedLocation)
+    && selectedLocation.toLocaleLowerCase("zh-Hans-CN")
+      !== sceneLocation.toLocaleLowerCase("zh-Hans-CN")) {
+    checks.push(check(
+      "OPENING_NARRATIVE_SELECTED_LOCATION_DIFFERS",
+      "起始包地点与作者开场不同",
+      "作者开场写的是「" + selectedLocation + "」，当前起始包是「"
+        + sceneLocation + "」。这可以是有意的改写，不会阻止冻结。",
+      "scene",
+    ));
+  }
+  const selectedTime = selectedOpening?.initialBindings?.scene?.time || "";
+  if (selectedTime
+    && sceneTime
+    && !isUnresolvedDynamicReference(selectedTime)
+    && selectedTime.toLocaleLowerCase("zh-Hans-CN")
+      !== sceneTime.toLocaleLowerCase("zh-Hans-CN")) {
+    checks.push(check(
+      "OPENING_NARRATIVE_SELECTED_TIME_DIFFERS",
+      "起始包时间与作者开场不同",
+      "作者开场写的是「" + selectedTime + "」，当前起始包是「"
+        + sceneTime + "」。这不会阻止冻结，但请确认是否有意改写。",
+      "scene",
+    ));
+  }
+  if (selectedOpening
+    && openingDraft?.mode === "card"
+    && openingDraft.sourceOpeningId
+    && openingDraft.sourceOpeningId !== selectedOpening.presetId) {
+    checks.push(check(
+      "OPENING_NARRATIVE_TEXT_SOURCE_DIFFERS",
+      "最终开场白来自另一段作者开场",
+      "Stage 03 绑定的是「" + selectedOpening.label
+        + "」，Stage 04 使用了另一段卡内开场。若这是有意选择，可以继续。",
+      "opening",
+    ));
+  }
   const sceneBucket = timeBucket(sceneTime);
   const openingBucket = timeBucket(openingText);
   if (sceneBucket && openingBucket && sceneBucket !== openingBucket) {

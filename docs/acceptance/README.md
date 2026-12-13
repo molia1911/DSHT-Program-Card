@@ -23,5 +23,9 @@
 - `7e-sandbox-freeze-handoff.md`：7E 沙盘 v2 审核、冻结、target 交接、字段级读回和失败关闭门禁。
 - `7f-lifecycle-cleanup.md`：7F 解除关联确认、原生返回提醒、重新关联、归档、删除事件和墓碑门禁。
 - `7g-isolated-acceptance.md`：7G `rc.28` 候选包安装、解除关联、归档/删除、删卡后清理、真实 Gemma 长响应取消、390px 和重启持久性记录。
+- `8a-opening-preset-contract.md`：8A Opening Preset Schema、扁平状态种子、影响等级和失败关闭门禁。
+- `8b-opening-index.md`：8B 完整开场索引、分类、`initvar`、禁用世界书依赖和确定性门禁。
+- `8c-page-2-opening-catalog.md`：8C Stage 2 开场搜索、筛选、详情切换和零 Host RPC 门禁。
+- `8d-8g-selected-opening.md`：8D–8G 选中开场事实源、Page 3 绑定、Page 4/5 叙事提示、Repository v3 和隔离宿主验收记录。
 
 验收矩阵描述必须覆盖的场景；是否通过以对应执行记录和仓库校验结果为准。

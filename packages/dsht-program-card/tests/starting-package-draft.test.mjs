@@ -110,7 +110,26 @@ function sceneDraftV1() {
   };
 }
 
-test("core-only v2 drafts use server-derived provenance and source bindings", () => {
+function selectedOpening(overrides = {}) {
+  return {
+    presetId: "opening:2",
+    label: "雨夜初遇",
+    kind: "narrative",
+    impactLevel: "A",
+    newGameEligibility: "eligible",
+    contentDigest: "sha256:" + "b".repeat(64),
+    digest: "sha256:" + "c".repeat(64),
+    stateSeed: {
+      kind: "initvar",
+      status: "explicit",
+      valueCount: 2,
+      rawDigest: "sha256:" + "d".repeat(64),
+    },
+    ...overrides,
+  };
+}
+
+test("core-only drafts use server-derived provenance and source bindings", () => {
   const draft = buildStartingPackageDraftRecord({
     gameId: "game-001",
     analysis: analysis(),
@@ -118,7 +137,7 @@ test("core-only v2 drafts use server-derived provenance and source bindings", ()
     savedAt: 100,
   });
 
-  assert.equal(draft.schemaVersion, 2);
+  assert.equal(draft.schemaVersion, 3);
   assert.equal(draft.revision, 1);
   assert.equal(draft.target, null);
   assert.deepEqual(draft.modules, []);
@@ -131,12 +150,12 @@ test("core-only v2 drafts use server-derived provenance and source bindings", ()
   assert.deepEqual(draft.validation.missing, []);
 });
 
-test("v1 scene drafts map read-only into the v2 core without claiming AI provenance", () => {
+test("v1 scene drafts map read-only into the current core without claiming AI provenance", () => {
   const draft = mapSceneDraftV1ToStartingPackageV2(sceneDraftV1(), {
     gameId: "game-001",
   });
 
-  assert.equal(draft.schemaVersion, 2);
+  assert.equal(draft.schemaVersion, 3);
   assert.equal(draft.revision, 1);
   assert.equal(draft.mode, "scene");
   assert.equal(draft.target, null);
@@ -150,6 +169,32 @@ test("v1 scene drafts map read-only into the v2 core without claiming AI provena
   assert.equal(
     draft.provenance.fields["core.scene.location"].suggestedBy,
     "worldbook",
+  );
+});
+
+test("v3 drafts persist the selected opening reference and become stale when it changes", () => {
+  const current = analysis({ selectedOpening: selectedOpening() });
+  const draft = buildStartingPackageDraftRecord({
+    gameId: "game-001",
+    analysis: current,
+    core: core(),
+    savedAt: 100,
+  });
+
+  assert.equal(draft.schemaVersion, 3);
+  assert.equal(draft.openingPresetRef.presetId, "opening:2");
+  assert.equal(draft.openingPresetRef.contentDigest, "sha256:" + "b".repeat(64));
+  assert.equal(startingPackageDraftStaleReason(draft, current), null);
+  assert.match(
+    startingPackageDraftStaleReason(
+      draft,
+      analysis({
+        selectedOpening: selectedOpening({
+          contentDigest: "sha256:" + "e".repeat(64),
+        }),
+      }),
+    ),
+    /作者开场/u,
   );
 });
 

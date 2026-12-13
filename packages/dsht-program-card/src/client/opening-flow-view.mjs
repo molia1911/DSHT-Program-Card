@@ -1,3 +1,15 @@
+import {
+  OPENING_ELIGIBILITY_LABELS,
+  OPENING_KIND_LABELS,
+  OPENING_STATE_LABELS,
+  openingBindingFacts,
+  openingCatalogFilters,
+  openingFilterMatches,
+  openingPresetsFromAnalysis,
+  openingReasonLabels,
+  openingSearchText,
+} from "./opening-preset-catalog.mjs";
+
 const FLOW_STYLE_ID = "dsht-opening-flow-style";
 
 const FLOW_STYLES = `
@@ -776,6 +788,215 @@ const FLOW_STYLES = `
 .dsht-flow__source strong { display: block; font-size: 13px; }
 .dsht-flow__source small { display: block; margin-top: 4px; color: var(--flow-muted); font-size: 11px; }
 .dsht-flow__source em { color: var(--flow-green); font-size: 11px; font-style: normal; }
+.dsht-flow__opening-tools {
+  display: grid;
+  grid-template-columns: minmax(220px, 320px) minmax(0, 1fr);
+  gap: 10px;
+  align-items: center;
+}
+.dsht-flow__opening-search {
+  width: 100%;
+  min-height: 44px;
+  padding: 0 13px;
+  border: 1px solid var(--flow-line-strong);
+  border-radius: 11px;
+  color: var(--flow-ink);
+  background: var(--flow-field);
+}
+.dsht-flow__opening-search::placeholder { color: var(--flow-faint); }
+.dsht-flow__opening-filters { display: flex; flex-wrap: wrap; gap: 7px; }
+.dsht-flow__opening-filter {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--flow-line);
+  border-radius: 999px;
+  color: var(--flow-muted);
+  background: var(--flow-surface-muted);
+  font-size: 11px;
+}
+.dsht-flow__opening-filter[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--flow-accent) 55%, var(--flow-line));
+  color: var(--flow-ink);
+  background: var(--flow-accent-soft);
+}
+.dsht-flow__opening-count {
+  margin: 10px 0 0;
+  color: var(--flow-faint);
+  font-size: 11px;
+}
+.dsht-flow__opening-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1.08fr) minmax(290px, .92fr);
+  gap: 12px;
+  align-items: start;
+  margin-top: 12px;
+}
+.dsht-flow__opening-list {
+  max-height: min(560px, 56vh);
+  overflow: auto;
+  border: 1px solid var(--flow-line);
+  border-radius: 14px;
+  background: rgba(255, 255, 255, .022);
+  scrollbar-color: color-mix(in srgb, var(--flow-accent) 40%, transparent) transparent;
+}
+.dsht-flow__opening-row {
+  width: 100%;
+  min-height: 82px;
+  display: grid;
+  grid-template-columns: 36px minmax(0, 1fr);
+  gap: 11px;
+  align-items: start;
+  padding: 12px;
+  border: 0;
+  border-top: 1px solid var(--flow-line);
+  color: var(--flow-ink);
+  background: transparent;
+  text-align: left;
+}
+.dsht-flow__opening-row:first-child { border-top: 0; }
+.dsht-flow__opening-row:hover { background: var(--flow-hover); }
+.dsht-flow__opening-row[data-selected="true"] {
+  background:
+    linear-gradient(90deg, var(--flow-accent-soft), transparent 78%),
+    rgba(255, 255, 255, .018);
+  box-shadow: inset 2px 0 0 var(--flow-accent);
+}
+.dsht-flow__opening-impact {
+  width: 32px;
+  height: 32px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--flow-line-strong);
+  border-radius: 9px;
+  color: var(--flow-muted);
+  background: var(--flow-surface-muted);
+  font-family: Georgia, serif;
+  font-size: 16px;
+  font-weight: 700;
+}
+.dsht-flow__opening-impact[data-impact="A"] { color: var(--flow-green); border-color: color-mix(in srgb, var(--flow-green) 45%, var(--flow-line)); }
+.dsht-flow__opening-impact[data-impact="B"] { color: var(--flow-accent); border-color: color-mix(in srgb, var(--flow-accent) 46%, var(--flow-line)); }
+.dsht-flow__opening-impact[data-impact="C"] { color: var(--flow-warning); border-color: color-mix(in srgb, var(--flow-warning) 52%, var(--flow-line)); }
+.dsht-flow__opening-impact[data-impact="D"] { color: var(--flow-danger); border-color: color-mix(in srgb, var(--flow-danger) 50%, var(--flow-line)); }
+.dsht-flow__opening-copy { min-width: 0; }
+.dsht-flow__opening-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  align-items: center;
+  color: var(--flow-faint);
+  font-size: 10px;
+}
+.dsht-flow__opening-meta em { color: var(--flow-green); font-style: normal; }
+.dsht-flow__opening-meta em[data-review="true"] { color: var(--flow-warning); }
+.dsht-flow__opening-copy strong {
+  display: block;
+  margin-top: 5px;
+  overflow: hidden;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsht-flow__opening-copy p {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 4px 0 0;
+  color: var(--flow-muted);
+  font-size: 11px;
+  line-height: 1.58;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+.dsht-flow__opening-facts { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 7px; }
+.dsht-flow__opening-fact {
+  padding: 3px 7px;
+  border: 1px solid var(--flow-line);
+  border-radius: 999px;
+  color: var(--flow-faint);
+  background: var(--flow-surface-muted);
+  font-size: 10px;
+}
+.dsht-flow__opening-detail {
+  position: sticky;
+  top: 0;
+  min-height: 260px;
+  padding: 16px;
+  border: 1px solid var(--flow-line);
+  border-radius: 14px;
+  background:
+    radial-gradient(circle at 100% 0%, var(--flow-green-soft), transparent 40%),
+    rgba(255, 255, 255, .025);
+}
+.dsht-flow__opening-detail h4 { margin: 0; font-size: 15px; line-height: 1.4; }
+.dsht-flow__opening-detail > p {
+  margin: 7px 0 0;
+  color: var(--flow-muted);
+  font-size: 11px;
+  line-height: 1.68;
+}
+.dsht-flow__opening-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.dsht-flow__opening-badge {
+  padding: 4px 8px;
+  border: 1px solid var(--flow-line);
+  border-radius: 999px;
+  color: var(--flow-muted);
+  background: var(--flow-surface-muted);
+  font-size: 10px;
+}
+.dsht-flow__opening-badge[data-tone="review"] { color: var(--flow-warning); border-color: color-mix(in srgb, var(--flow-warning) 42%, var(--flow-line)); }
+.dsht-flow__opening-badge[data-tone="blocked"] { color: var(--flow-danger); border-color: color-mix(in srgb, var(--flow-danger) 42%, var(--flow-line)); }
+.dsht-flow__opening-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 7px;
+  margin: 13px 0 0;
+}
+.dsht-flow__opening-detail-grid div {
+  min-width: 0;
+  padding: 8px 9px;
+  border: 1px solid var(--flow-line);
+  border-radius: 9px;
+  background: var(--flow-surface-muted);
+}
+.dsht-flow__opening-detail-grid dt { color: var(--flow-faint); font-size: 9px; }
+.dsht-flow__opening-detail-grid dd { margin: 3px 0 0; overflow-wrap: anywhere; font-size: 11px; line-height: 1.5; }
+.dsht-flow__opening-subhead {
+  margin: 14px 0 7px;
+  color: var(--flow-green);
+  font-size: 9px;
+  font-weight: 800;
+  letter-spacing: .14em;
+}
+.dsht-flow__opening-issues { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.dsht-flow__opening-issues li {
+  padding: 7px 8px;
+  border-radius: 8px;
+  color: var(--flow-muted);
+  background: var(--flow-surface-muted);
+  font-size: 10px;
+  line-height: 1.5;
+}
+.dsht-flow__opening-issues li[data-severity="warning"] { color: var(--flow-warning); }
+.dsht-flow__opening-issues li[data-severity="blocking-review"] { color: var(--flow-danger); }
+.dsht-flow__opening-refs { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.dsht-flow__opening-refs li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 8px;
+  padding: 7px 8px;
+  border: 1px solid var(--flow-line);
+  border-radius: 8px;
+  color: var(--flow-muted);
+  font-size: 10px;
+}
+.dsht-flow__opening-refs small { color: var(--flow-faint); }
+.dsht-flow__opening-note {
+  margin-top: 13px !important;
+  padding-top: 10px;
+  border-top: 1px solid var(--flow-line);
+  color: var(--flow-faint) !important;
+  font-size: 10px !important;
+}
 .dsht-flow__details { border-top: 1px solid var(--flow-line); }
 .dsht-flow__details summary {
   min-height: 44px;
@@ -1454,6 +1675,9 @@ const FLOW_STYLES = `
   .dsht-flow__aside { position: static; }
   .dsht-flow__mode-grid { grid-template-columns: 1fr; }
   .dsht-flow__mode-card { min-height: 164px; }
+  .dsht-flow__opening-tools,
+  .dsht-flow__opening-workspace { grid-template-columns: 1fr; }
+  .dsht-flow__opening-detail { position: static; }
 }
 @media (max-width: 720px) {
   .dsht-flow__shell { padding: 12px 14px 34px; }
@@ -1466,6 +1690,8 @@ const FLOW_STYLES = `
   .dsht-flow__rail-step + .dsht-flow__rail-step::before { width: 18px; margin: 0 5px; }
   .dsht-flow__hero h1 { font-size: clamp(28px, 8vw, 34px); }
   .dsht-flow__hero p { font-size: 14px; }
+  .dsht-flow__opening-list { max-height: min(430px, 46vh); }
+  .dsht-flow__opening-detail-grid { grid-template-columns: 1fr; }
   .dsht-flow__section-toggle {
     grid-template-columns: auto minmax(0, 1fr);
     align-items: start;
@@ -1742,7 +1968,10 @@ function validateAnalysis(value, gameId) {
     || !Array.isArray(value.sourceScope.selectedEntries)
     || !Array.isArray(value.slotCandidates)
     || !Array.isArray(value.diagnostics)
-    || !isPlainObject(value.capabilityHypothesis)) {
+    || !isPlainObject(value.capabilityHypothesis)
+    || (value.openingCatalog !== undefined
+      && (!isPlainObject(value.openingCatalog)
+        || !Array.isArray(value.openingCatalog.presets)))) {
     throw flowError("OPENING_FLOW_ANALYSIS_INVALID", "开局资料检测返回了无效结果");
   }
   if (value.extraction !== undefined) {
@@ -1757,7 +1986,12 @@ function validateSceneContext(value, gameId) {
     || value.gameId !== gameId
     || typeof value.analysisId !== "string"
     || !isPlainObject(value.card)
+    || (value.selectedOpening !== undefined
+      && value.selectedOpening !== null
+      && (!isPlainObject(value.selectedOpening)
+        || typeof value.selectedOpening.presetId !== "string"))
     || (value.draft !== null && (!isPlainObject(value.draft)
+      || ![1, 2].includes(value.draft.schemaVersion)
       || !Number.isSafeInteger(value.draft.revision)
       || !isPlainObject(value.draft.values)))
     || !Array.isArray(value.selectedSources)
@@ -1774,10 +2008,14 @@ function validateStartingPackageContext(value, gameId) {
     || value.gameId !== gameId
     || typeof value.analysisId !== "string"
     || !isPlainObject(value.card)
+    || (value.selectedOpening !== undefined
+      && value.selectedOpening !== null
+      && (!isPlainObject(value.selectedOpening)
+        || typeof value.selectedOpening.presetId !== "string"))
     || !["v2", "sceneDraft-v1", "empty"].includes(value.source)
     || (value.draft !== null && (
       !isPlainObject(value.draft)
-      || value.draft.schemaVersion !== 2
+      || ![2, 3].includes(value.draft.schemaVersion)
       || typeof value.draft.draftId !== "string"
       || !Number.isSafeInteger(value.draft.revision)
       || !isPlainObject(value.draft.core)
@@ -1853,7 +2091,7 @@ function slotStatus(status) {
 const EXTRACTION_STATUS_LABELS = Object.freeze({
   ready: "已解析",
   ambiguous: "待确认",
-  missing: "资料不足",
+  missing: "未检测到",
   unsupported: "未支持",
 });
 
@@ -1872,7 +2110,27 @@ function extractionField(analysis, slotId) {
   return extractionFor(analysis)?.fields.find(field => field.slotId === slotId) || null;
 }
 
-function extractionStatusLabel(status) {
+function selectedOpeningArgs(analysis) {
+  const selected = analysis?.selectedOpening;
+  return selected
+    ? {
+        selectedOpeningId: selected.presetId,
+        selectedOpeningDigest: selected.contentDigest,
+      }
+    : {};
+}
+
+function selectedOpeningPreset(analysis) {
+  const selected = analysis?.selectedOpening;
+  if (!selected) return null;
+  return openingPresetsFromAnalysis(analysis).find(preset =>
+    preset.presetId === selected.presetId) || selected;
+}
+
+function extractionStatusLabel(status, slotId = "") {
+  if (status === "missing" && slotId === "protagonist.displayName") {
+    return "需你填写";
+  }
   return EXTRACTION_STATUS_LABELS[status] || "待确认";
 }
 
@@ -2049,7 +2307,7 @@ function localExtractionCard(h, analysis) {
         counts.needsAi
           ? "本地解析已完成大部分字段；仍有 " + counts.needsAi
             + " 个槽位可能在后续阶段请求 AI，本页不会发起调用。"
-          : "当前没有需要进入 AI 的槽位；资料不足项仍可在下一阶段手动补充。",
+          : "当前没有需要进入 AI 的槽位；未检测项仍可在下一阶段手动补充。",
       ),
       h("div", {
         className: "dsht-flow__ai-budget",
@@ -2195,6 +2453,360 @@ function categoryCards(h, analysis) {
             ),
           )
         : h("p", null, primary.reason || "当前没有形成可展示的证据链。"),
+    ),
+  );
+}
+
+function selectedOpeningBindingCard(h, analysis) {
+  const preset = selectedOpeningPreset(analysis);
+  if (!preset) return null;
+  const stateSeed = preset.stateSeed || {};
+  const facts = openingBindingFacts(preset);
+  const usable = ["narrative", "midstory"].includes(preset.kind);
+  return h("section", {
+    className: "dsht-flow__card dsht-flow__selected-opening",
+    "data-opening-binding": preset.presetId,
+    "data-opening-kind": preset.kind,
+  },
+    h("header", { className: "dsht-flow__card-header" },
+      h("div", null,
+        h("span", { className: "dsht-flow__eyebrow" }, "BOUND OPENING"),
+        h("h3", null, preset.label || "未命名开场"),
+        h("p", null,
+          usable
+            ? "Stage 03 的舞台事实只从这一段完整正文和它的预设证据中解析。"
+            : "这不是正式叙事开场；不会用封面、问询或工坊文本生成舞台事实。",
+        ),
+      ),
+      h("span", {
+        className: "dsht-flow__opening-impact",
+        "data-impact": preset.impactLevel,
+      }, preset.impactLevel),
+    ),
+    h("div", { className: "dsht-flow__card-body" },
+      h("div", { className: "dsht-flow__opening-badges" },
+        h("span", { className: "dsht-flow__opening-badge" },
+          OPENING_KIND_LABELS[preset.kind] || preset.kind || "待判断",
+        ),
+        h("span", { className: "dsht-flow__opening-badge" },
+          OPENING_ELIGIBILITY_LABELS[preset.newGameEligibility]
+            || "资格未知",
+        ),
+        h("span", { className: "dsht-flow__opening-badge" },
+          "状态 " + (OPENING_STATE_LABELS[stateSeed.kind] || "无结构化状态"),
+        ),
+      ),
+      facts.length
+        ? h("div", { className: "dsht-flow__opening-facts" },
+            facts.map((fact, index) =>
+              h("span", {
+                key: fact + ":" + index,
+                className: "dsht-flow__opening-fact",
+              }, fact)),
+          )
+        : null,
+      !usable
+        ? h("p", { className: "dsht-flow__save-notice dsht-flow__warning" },
+            "请返回 Stage 02 选择正式叙事开场，或保留本页手动填写的值。",
+          )
+        : preset.requiresUserReview
+          ? h("p", { className: "dsht-flow__save-notice dsht-flow__warning" },
+              "这个开场需要复查；当前不会被自动替换，也不会覆盖玩家已确认值。",
+            )
+          : null,
+    ),
+  );
+}
+
+function openingCatalogCard(h, analysis, {
+  query,
+  filterId,
+  activeId,
+  setQuery,
+  setFilterId,
+  setActiveId,
+}) {
+  const presets = openingPresetsFromAnalysis(analysis);
+  const normalizedQuery = String(query || "")
+    .trim()
+    .toLocaleLowerCase("zh-Hans-CN");
+  const filtered = presets.filter(preset =>
+    openingFilterMatches(preset, filterId)
+    && (
+      !normalizedQuery
+      || openingSearchText(preset).includes(normalizedQuery)
+    ));
+  const active = filtered.find(preset => preset.presetId === activeId)
+    || filtered[0]
+    || null;
+  const confirmed = presets.find(preset => preset.presetId === activeId) || null;
+  const selectedHidden = confirmed !== null
+    && !filtered.some(preset => preset.presetId === confirmed.presetId);
+  const filters = openingCatalogFilters(presets);
+
+  const row = preset => h("button", {
+    key: preset.presetId,
+    type: "button",
+    className: "dsht-flow__opening-row",
+    "data-opening-id": preset.presetId,
+    "data-selected": activeId === preset.presetId ? "true" : "false",
+    "aria-pressed": activeId === preset.presetId ? "true" : "false",
+    onClick: () => setActiveId(preset.presetId),
+  },
+    h("span", {
+      className: "dsht-flow__opening-impact",
+      "data-impact": preset.impactLevel,
+      "aria-label": "影响等级 " + preset.impactLevel,
+    }, preset.impactLevel),
+    h("span", { className: "dsht-flow__opening-copy" },
+      h("span", { className: "dsht-flow__opening-meta" },
+        OPENING_KIND_LABELS[preset.kind] || preset.kind || "待判断",
+        h("span", null, "·"),
+        h("em", {
+          "data-review": preset.newGameEligibility !== "eligible"
+            ? "true"
+            : "false",
+        },
+          OPENING_ELIGIBILITY_LABELS[preset.newGameEligibility]
+            || preset.newGameEligibility
+            || "资格未知",
+        ),
+      ),
+      h("strong", null, preset.label || "未命名开场"),
+      h("p", null, preset.preview || "当前开场没有可用预览。"),
+      openingBindingFacts(preset).length
+        ? h("span", { className: "dsht-flow__opening-facts" },
+            openingBindingFacts(preset).map((fact, index) =>
+              h("span", {
+                key: fact + ":" + index,
+                className: "dsht-flow__opening-fact",
+              }, fact)),
+          )
+        : null,
+    ),
+  );
+
+  const detail = preset => {
+    const protagonist = preset.initialBindings?.protagonist || {};
+    const scene = preset.initialBindings?.scene || {};
+    const cast = Array.isArray(preset.initialBindings?.cast)
+      ? preset.initialBindings.cast
+      : [];
+    const relationships = Array.isArray(preset.initialBindings?.relationships)
+      ? preset.initialBindings.relationships
+      : [];
+    const stateSeed = preset.stateSeed || {};
+    const worldbookRefs = Array.isArray(preset.worldbookRefs)
+      ? preset.worldbookRefs
+      : [];
+    const dependencyChecks = Array.isArray(preset.dependencyChecks)
+      ? preset.dependencyChecks
+      : [];
+    const reasons = openingReasonLabels(preset);
+    return h("article", {
+      className: "dsht-flow__opening-detail",
+      "data-opening-detail": preset.presetId,
+    },
+      h("h4", null, preset.label || "未命名开场"),
+      h("p", { className: "dsht-flow__save-notice" },
+        activeId === preset.presetId
+          ? "本局将使用这一段作者开场。继续后会按它的完整正文解析 Stage 03 事实。"
+          : "点击左侧条目切换本局开场。",
+      ),
+      h("p", null, preset.preview || "当前开场没有可用预览。"),
+      h("div", { className: "dsht-flow__opening-badges" },
+        h("span", { className: "dsht-flow__opening-badge" },
+          "影响 " + preset.impactLevel),
+        h("span", {
+          className: "dsht-flow__opening-badge",
+          "data-tone": preset.newGameEligibility === "eligible"
+            ? "ready"
+            : preset.newGameEligibility === "ineligible"
+              ? "blocked"
+              : "review",
+        },
+          OPENING_ELIGIBILITY_LABELS[preset.newGameEligibility]
+            || "资格未知",
+        ),
+        h("span", { className: "dsht-flow__opening-badge" },
+          "分类置信度 " + percent(preset.confidence),
+        ),
+      ),
+      h("dl", { className: "dsht-flow__opening-detail-grid" },
+        h("div", null,
+          h("dt", null, "角色身份"),
+          h("dd", null, protagonist.identity || "未明确"),
+        ),
+        h("div", null,
+          h("dt", null, "年龄线索"),
+          h("dd", null,
+            protagonist.age !== undefined ? String(protagonist.age) : "未明确",
+          ),
+        ),
+        h("div", null,
+          h("dt", null, "开场地点"),
+          h("dd", null, scene.location || "未明确"),
+        ),
+        h("div", null,
+          h("dt", null, "开场时间"),
+          h("dd", null, scene.time || "未明确"),
+        ),
+        h("div", null,
+          h("dt", null, "可能在场"),
+          h("dd", null, cast.length ? cast.join("、") : "未明确"),
+        ),
+        h("div", null,
+          h("dt", null, "关系阶段"),
+          h("dd", null,
+            preset.implicitRequirements?.relationshipStageHints?.length
+              ? preset.implicitRequirements.relationshipStageHints.join("、")
+              : "未明确",
+          ),
+        ),
+      ),
+      h("h5", { className: "dsht-flow__opening-subhead" }, "STATE SEED"),
+      h("p", null,
+        (OPENING_STATE_LABELS[stateSeed.kind] || "无结构化状态")
+        + " · " + (stateSeed.valueCount ?? 0) + " 个路径"
+        + (stateSeed.rawDigest
+          ? " · " + stateSeed.rawDigest.slice(0, 15) + "…"
+          : ""),
+      ),
+      reasons.length
+        ? h("div", null,
+            h("h5", { className: "dsht-flow__opening-subhead" }, "REVIEW"),
+            h("ul", { className: "dsht-flow__opening-issues" },
+              reasons.map((label, index) => h("li", {
+                key: label + ":" + index,
+                "data-severity": preset.requiresUserReview
+                  ? "warning"
+                  : "info",
+              }, label)),
+            ),
+          )
+        : null,
+      dependencyChecks.length
+        ? h("div", null,
+            h("h5", { className: "dsht-flow__opening-subhead" }, "DEPENDENCIES"),
+            h("ul", { className: "dsht-flow__opening-issues" },
+              dependencyChecks.slice(0, 6).map((check, index) => h("li", {
+                key: check.code + ":" + index,
+                "data-severity": check.severity,
+              },
+                check.severity === "warning"
+                  ? "有世界书条目需要复查"
+                  : "已发现可参考的世界书依赖",
+              )),
+            ),
+          )
+        : null,
+      worldbookRefs.length
+        ? h("div", null,
+            h("h5", { className: "dsht-flow__opening-subhead" }, "WORLDBOOK"),
+            h("ul", { className: "dsht-flow__opening-refs" },
+              worldbookRefs.slice(0, 6).map(ref => h("li", {
+                key: ref.sourceId + ":" + ref.entryId,
+              },
+                h("span", null,
+                  ref.title,
+                  h("small", null, " · " + ref.matchedKeys.join("、")),
+                ),
+                h("em", null, ref.enabled ? "已启用" : "当前禁用"),
+              )),
+            ),
+          )
+        : null,
+      relationships.length
+        ? h("div", null,
+            h("h5", { className: "dsht-flow__opening-subhead" }, "RELATIONSHIPS"),
+            h("ul", { className: "dsht-flow__opening-issues" },
+              relationships.slice(0, 6).map((relationship, index) =>
+                h("li", { key: relationship.person + ":" + index },
+                  relationship.person + " · " + relationship.relation,
+                )),
+            ),
+          )
+        : null,
+      h("p", { className: "dsht-flow__opening-note" },
+        "选中的开场会成为 Stage 03 的唯一正文事实源；起始包字段仍由玩家确认， 不会把封面或问询文本当成叙事。",
+      ),
+    );
+  };
+
+  return h("section", {
+    className: "dsht-flow__card",
+    "data-opening-catalog": analysis.openingCatalog?.catalogId || "",
+  },
+    h("header", { className: "dsht-flow__card-header" },
+      h("div", null,
+        h("span", { className: "dsht-flow__eyebrow" }, "OPENING SELECTION"),
+        h("h3", null, "选择这一局的作者开场"),
+        h("p", null,
+          "按人物、地点、时间、状态种子和世界书依赖检索作者开场。"
+          + "选中的开场会随 Stage 03 请求一起提交，不会默认使用第一段。",
+        ),
+      ),
+      h("span", { className: "dsht-flow__card-meta" },
+        confirmed
+          ? "已选 · " + (confirmed.label || "未命名开场")
+          : presets.length + " 个开场",
+      ),
+    ),
+    h("div", { className: "dsht-flow__card-body" },
+      presets.length
+        ? h("div", null,
+            h("div", { className: "dsht-flow__opening-tools" },
+              h("input", {
+                type: "search",
+                className: "dsht-flow__opening-search",
+                value: query,
+                placeholder: "搜索人物、地点、时间、关系或世界书…",
+                "aria-label": "搜索开场",
+                onChange: event =>
+                  setQuery(String(event?.target?.value ?? "")),
+              }),
+              h("div", {
+                className: "dsht-flow__opening-filters",
+                "aria-label": "开场筛选",
+              },
+                filters.map(filter => h("button", {
+                  key: filter.id,
+                  type: "button",
+                  className: "dsht-flow__opening-filter",
+                  "aria-pressed": filterId === filter.id ? "true" : "false",
+                  onClick: () => setFilterId(filter.id),
+                }, filter.label + " " + filter.count)),
+              ),
+            ),
+            h("p", {
+              className: "dsht-flow__opening-count",
+              "data-filtered-opening-count": String(filtered.length),
+            },
+              "当前显示 " + filtered.length + " / " + presets.length
+              + " 个开场。列表可滚动，右侧只展示当前条目的预检详情。",
+            ),
+            selectedHidden
+              ? h("p", { className: "dsht-flow__save-notice dsht-flow__warning" },
+                  "当前已选开场不在筛选结果中；它仍会作为本局绑定，清空搜索或切回“全部”即可查看。",
+                )
+              : null,
+            filtered.length
+              ? h("div", { className: "dsht-flow__opening-workspace" },
+                  h("div", {
+                    className: "dsht-flow__opening-list",
+                    "data-opening-list": "true",
+                  },
+                    filtered.map(row),
+                  ),
+                  detail(active),
+                )
+              : h("p", { className: "dsht-flow__hint" },
+                  "没有符合当前搜索或筛选条件的开场。可以清空搜索词，或切回“全部”。",
+                ),
+          )
+        : h("p", { className: "dsht-flow__hint" },
+            "当前卡没有可用开场。后续仍可在 Stage 04 使用完全自定义开场。",
+          ),
     ),
   );
 }
@@ -2635,7 +3247,10 @@ function emptyStartingPackageForm() {
 }
 
 function defaultOpeningForm(context) {
-  const source = context.openings[0] || null;
+  const source = context.openings.find(opening =>
+    opening.openingId === context.selectedOpening?.presetId)
+    || context.openings[0]
+    || null;
   return source
     ? {
         mode: "card",
@@ -2672,6 +3287,10 @@ function validateOpeningDraftContext(value, gameId) {
     || value.gameId !== gameId
     || typeof value.analysisId !== "string"
     || !isPlainObject(value.card)
+    || (value.selectedOpening !== undefined
+      && value.selectedOpening !== null
+      && (!isPlainObject(value.selectedOpening)
+        || typeof value.selectedOpening.presetId !== "string"))
     || !isPlainObject(value.sceneDraft)
     || typeof value.sceneDraft.draftId !== "string"
     || !Number.isSafeInteger(value.sceneDraft.revision)
@@ -2865,6 +3484,7 @@ export function registerOpeningFlowOverlay({
             gameId: targetGameId,
             analysisId: analysis.analysisId,
             selectedSourceIds,
+            ...selectedOpeningArgs(analysis),
           }),
           targetGameId,
         );
@@ -3014,6 +3634,7 @@ export function registerOpeningFlowOverlay({
             gameId: targetGameId,
             analysisId: sceneState.context.analysisId,
             selectedSourceIds,
+            ...selectedOpeningArgs(analysis),
             expectedRevision: sceneState.context.draft?.revision ?? null,
             values: sceneValuesFromForm(sceneState.form),
           }),
@@ -3056,6 +3677,7 @@ export function registerOpeningFlowOverlay({
             gameId: targetGameId,
             analysisId: analysis.analysisId,
             selectedSourceIds,
+            ...selectedOpeningArgs(analysis),
           }),
           targetGameId,
         );
@@ -3092,6 +3714,7 @@ export function registerOpeningFlowOverlay({
             gameId: targetGameId,
             analysisId: analysis.analysisId,
             selectedSourceIds,
+            ...selectedOpeningArgs(analysis),
           }),
           targetGameId,
         );
@@ -3150,6 +3773,7 @@ export function registerOpeningFlowOverlay({
             gameId: targetGameId,
             analysisId: analysis.analysisId,
             selectedSourceIds,
+            ...selectedOpeningArgs(analysis),
             candidateId: candidate.candidateId,
             status,
           }),
@@ -3256,7 +3880,7 @@ export function registerOpeningFlowOverlay({
         "data-status": extracted.status,
       },
         h("div", { className: "dsht-flow__local-candidate-head" },
-          h("strong", null, extractionStatusLabel(extracted.status)),
+          h("strong", null, extractionStatusLabel(extracted.status, slotId)),
           h("span", null,
             extracted.valueCandidates.length
               ? extracted.valueCandidates.length + " 个本地候选"
@@ -3767,6 +4391,7 @@ export function registerOpeningFlowOverlay({
               liveSituation,
             ),
           ),
+          selectedOpeningBindingCard(h, analysis),
           visibleSectionGroups.map(group =>
             h("div", {
               key: group.id,
@@ -3970,6 +4595,7 @@ export function registerOpeningFlowOverlay({
             gameId: targetGameId,
             analysisId: analysis.analysisId,
             selectedSourceIds,
+            ...selectedOpeningArgs(analysis),
           }),
           targetGameId,
         );
@@ -4204,6 +4830,7 @@ export function registerOpeningFlowOverlay({
             gameId: targetGameId,
             analysisId: packageState.context.analysisId,
             selectedSourceIds,
+            ...selectedOpeningArgs(analysis),
             expectedRevision: packageState.context.draft?.revision ?? null,
             core: startingPackageCoreFromForm(packageState.form.core),
             modules: modulesFromForm(capability, packageState.form.modules),
@@ -4276,7 +4903,7 @@ export function registerOpeningFlowOverlay({
         "data-status": extracted.status,
       },
         h("div", { className: "dsht-flow__local-candidate-head" },
-          h("strong", null, extractionStatusLabel(extracted.status)),
+          h("strong", null, extractionStatusLabel(extracted.status, slotId)),
           h("span", null,
             extracted.valueCandidates.length
               ? extracted.valueCandidates.length + " 个本地候选"
@@ -4841,6 +5468,7 @@ export function registerOpeningFlowOverlay({
               liveSituation,
             ),
           ),
+          selectedOpeningBindingCard(h, analysis),
           h("section", {
             className: "dsht-flow__card dsht-flow__target-card",
             "data-target-binding": "server-owned",
@@ -5138,6 +5766,7 @@ export function registerOpeningFlowOverlay({
             gameId: targetGameId,
             analysisId: analysis.analysisId,
             selectedSourceIds,
+            ...selectedOpeningArgs(analysis),
           }),
           targetGameId,
         );
@@ -5201,6 +5830,8 @@ export function registerOpeningFlowOverlay({
       if (!context) return;
       const source = context.openings.find(opening =>
         opening.openingId === openingState.form.sourceOpeningId)
+        || context.openings.find(opening =>
+          opening.openingId === context.selectedOpening?.presetId)
         || context.openings[0]
         || null;
       if (mode === "custom") {
@@ -5251,6 +5882,7 @@ export function registerOpeningFlowOverlay({
             gameId: targetGameId,
             analysisId: openingState.context.analysisId,
             selectedSourceIds,
+            ...selectedOpeningArgs(analysis),
             expectedRevision: openingState.context.draft?.revision ?? null,
             values: openingValuesFromForm(openingState.form),
           }),
@@ -5375,6 +6007,7 @@ export function registerOpeningFlowOverlay({
               sceneValues?.scene.situation || "起始包还没有明确情境。",
             ),
           ),
+          selectedOpeningBindingCard(h, analysis),
           h("section", { className: "dsht-flow__card" },
             h("header", { className: "dsht-flow__card-header" },
               h("div", null,
@@ -5630,6 +6263,7 @@ export function registerOpeningFlowOverlay({
             gameId: targetGameId,
             analysisId: analysis.analysisId,
             selectedSourceIds,
+            ...selectedOpeningArgs(analysis),
           }),
           targetGameId,
         );
@@ -5665,6 +6299,7 @@ export function registerOpeningFlowOverlay({
             gameId: targetGameId,
             analysisId: analysis.analysisId,
             selectedSourceIds,
+            ...selectedOpeningArgs(analysis),
             expectedFrozenRevision:
               reviewState.context.frozenOpening?.frozenRevision ?? null,
           }),
@@ -6066,6 +6701,7 @@ export function registerOpeningFlowOverlay({
             gameId: targetGameId,
             analysisId: analysis.analysisId,
             selectedSourceIds,
+            ...selectedOpeningArgs(analysis),
           }),
           targetGameId,
         );
@@ -6099,6 +6735,7 @@ export function registerOpeningFlowOverlay({
             gameId: targetGameId,
             analysisId: analysis.analysisId,
             selectedSourceIds,
+            ...selectedOpeningArgs(analysis),
           }),
           targetGameId,
         );
@@ -6410,6 +7047,9 @@ export function registerOpeningFlowOverlay({
     const [handoffRefreshToken, setHandoffRefreshToken] = React.useState(0);
     const [pendingLeave, setPendingLeave] = React.useState(null);
     const [visualTheme, setVisualTheme] = React.useState("deep");
+    const [openingQuery, setOpeningQuery] = React.useState("");
+    const [openingFilterId, setOpeningFilterId] = React.useState("all");
+    const [activeOpeningId, setActiveOpeningId] = React.useState(null);
 
     async function loadEntry() {
       setEntryState({ loading: true, entry: null, error: null });
@@ -6426,7 +7066,7 @@ export function registerOpeningFlowOverlay({
           && entry.entryVisible === true) {
           setMaxStage(2);
           setStage("analysis");
-          void loadAnalysis();
+          void loadAnalysis(undefined, entry.resumeOpeningPresetId);
         } else {
           setStage("mode");
         }
@@ -6440,7 +7080,12 @@ export function registerOpeningFlowOverlay({
       }
     }
 
-    async function loadAnalysis(selectedSourceIds) {
+    async function loadAnalysis(
+      selectedSourceIds,
+      selectedOpeningId,
+      selectedOpeningDigest,
+      allowDefaultBind = true,
+    ) {
       setAnalysisState(previous => ({
         ...previous,
         loading: previous.analysis === null,
@@ -6455,6 +7100,12 @@ export function registerOpeningFlowOverlay({
             ...(selectedSourceIds === undefined
               ? {}
               : { selectedSourceIds }),
+            ...(selectedOpeningId === undefined || selectedOpeningId === null
+              ? {}
+              : { selectedOpeningId }),
+            ...(selectedOpeningDigest === undefined
+              ? {}
+              : { selectedOpeningDigest }),
           }),
           targetGameId,
         );
@@ -6466,6 +7117,35 @@ export function registerOpeningFlowOverlay({
             .map(source => source.sourceId),
           error: null,
         });
+        const presets = openingPresetsFromAnalysis(analysis);
+        const defaultPreset = analysis.selectedOpening?.presetId
+          ? presets.find(preset =>
+              preset.presetId === analysis.selectedOpening.presetId)
+          : presets.find(preset =>
+              preset.kind === "narrative"
+              && preset.newGameEligibility === "eligible")
+            || presets.find(preset => preset.kind === "narrative")
+            || presets[0]
+            || null;
+        if (allowDefaultBind
+          && !selectedOpeningId
+          && !analysis.selectedOpening
+          && defaultPreset) {
+          return loadAnalysis(
+            selectedSourceIds,
+            defaultPreset.presetId,
+            defaultPreset.contentDigest,
+            false,
+          );
+        }
+        setActiveOpeningId(previous => {
+          if (presets.some(preset => preset.presetId === previous)) {
+            return previous;
+          }
+          return defaultPreset?.presetId
+            || null;
+        });
+        return analysis;
       } catch (error) {
         setAnalysisState(previous => ({
           ...previous,
@@ -6473,6 +7153,7 @@ export function registerOpeningFlowOverlay({
           busy: false,
           error: publicError(error, "OPENING_FLOW_ANALYSIS_FAILED"),
         }));
+        return null;
       }
     }
 
@@ -6612,13 +7293,32 @@ export function registerOpeningFlowOverlay({
       leave(action.kind, action.nextStage);
     }
 
-    function goNextFromAnalysis() {
+    async function goNextFromAnalysis() {
       if (!analysisState.analysis) return;
       const changedScope = analysisState.analysis.sourceScope.selectedSources.length
         !== analysisState.selectedSourceIds.length
         || analysisState.analysis.sourceScope.selectedSources.some(source =>
           !analysisState.selectedSourceIds.includes(source.sourceId));
       if (changedScope || analysisState.busy) return;
+      const presets = openingPresetsFromAnalysis(analysisState.analysis);
+      const selected = presets.find(preset =>
+        preset.presetId === activeOpeningId)
+        || presets.find(preset =>
+          preset.kind === "narrative"
+          && preset.newGameEligibility === "eligible")
+        || presets.find(preset => preset.kind === "narrative")
+        || presets[0]
+        || null;
+      if (selected
+        && analysisState.analysis.selectedOpening?.presetId !== selected.presetId) {
+        setActiveOpeningId(selected.presetId);
+        const refreshed = await loadAnalysis(
+          analysisState.selectedSourceIds,
+          selected.presetId,
+          selected.contentDigest,
+        );
+        if (!refreshed) return;
+      }
       setSceneMounted(true);
       setMaxStage(3);
       setStage("scene");
@@ -6640,6 +7340,7 @@ export function registerOpeningFlowOverlay({
       || "当前人物卡";
     const decisionMode = entry?.decision?.mode;
     const selectedSourceSet = new Set(analysisState.selectedSourceIds);
+    const openingPresets = openingPresetsFromAnalysis(analysis);
     const changedScope = analysis
       ? analysis.sourceScope.selectedSources.length !== analysisState.selectedSourceIds.length
         || analysis.sourceScope.selectedSources.some(source =>
@@ -6891,6 +7592,14 @@ export function registerOpeningFlowOverlay({
                     : h("div", { className: "dsht-flow__stage-layout" },
                         h("div", { className: "dsht-flow__column" },
                           categoryCards(h, analysis),
+                          openingCatalogCard(h, analysis, {
+                            query: openingQuery,
+                            filterId: openingFilterId,
+                            activeId: activeOpeningId,
+                            setQuery: setOpeningQuery,
+                            setFilterId: setOpeningFilterId,
+                            setActiveId: setActiveOpeningId,
+                          }),
                           localExtractionCard(h, analysis),
                           h("section", { className: "dsht-flow__card" },
                             h("header", { className: "dsht-flow__card-header" },
@@ -6984,7 +7693,11 @@ export function registerOpeningFlowOverlay({
                             h("div", { className: "dsht-flow__card-body" },
                               h("h3", { className: "dsht-flow__aside-title" }, "本阶段结论"),
                               h("p", { className: "dsht-flow__aside-copy" },
-                                "资料足够支持一个场景起始包；最终值仍由你在下一阶段确认。",
+                                analysis.sourceScope.coverage === "enough"
+                                  ? "已找到正式叙事开场和可用资料；最终起始包仍由你在下一阶段确认。"
+                                  : analysis.sourceScope.coverage === "partial"
+                                    ? "当前只有部分场景证据；可以继续，但缺失字段需要你确认或手动填写。"
+                                    : "当前没有足够的正式场景证据；不会用封面或问询文本伪造起始包。",
                               ),
                               h("dl", { className: "dsht-flow__summary-list" },
                                 h("div", null,
@@ -6993,7 +7706,15 @@ export function registerOpeningFlowOverlay({
                                 ),
                                 h("div", null,
                                   h("dt", null, "开场候选"),
-                                  h("dd", null, analysis.openings.length + " 个"),
+                                  h("dd", null, openingPresets.length + " 个"),
+                                ),
+                                h("div", null,
+                                  h("dt", null, "需复查开场"),
+                                  h("dd", null,
+                                    openingPresets.filter(preset =>
+                                      preset.requiresUserReview === true).length
+                                      + " 个",
+                                  ),
                                 ),
                                 extractionFor(analysis)
                                   ? h("div", null,
@@ -7051,6 +7772,7 @@ export function registerOpeningFlowOverlay({
                                   disabled: analysisState.busy,
                                   onClick: () => void loadAnalysis(
                                     analysisState.selectedSourceIds,
+                                    activeOpeningId,
                                   ),
                                 }, analysisState.busy ? "正在重检…" : "按所选来源重检")
                               : h("button", {

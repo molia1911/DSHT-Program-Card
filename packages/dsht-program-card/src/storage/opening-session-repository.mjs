@@ -16,10 +16,14 @@ import {
   mapSceneDraftV1ToStartingPackageV2,
   validateStartingPackageDraftV2,
 } from "../services/starting-package-draft.mjs";
+import {
+  validateOpeningPresetRef,
+} from "../services/opening-selection.mjs";
 
 export const STORAGE_SCHEMA_VERSION = 1;
 export const OPENING_DECISION_SCHEMA_VERSION = 1;
-export const SCENE_DRAFT_SCHEMA_VERSION = 1;
+export const SCENE_DRAFT_SCHEMA_VERSION = 2;
+export const LEGACY_SCENE_DRAFT_SCHEMA_VERSION = 1;
 export const OPENING_DRAFT_SCHEMA_VERSION = 1;
 export const UNLINK_REMINDER_SCHEMA_VERSION = 1;
 export const DEFAULT_OPENING_DATA_MAX_BYTES = 224 * 1024;
@@ -169,11 +173,19 @@ function validateSceneDraft(draft) {
     "origins",
     "savedAt",
   ].sort();
+  if (draft.schemaVersion === SCENE_DRAFT_SCHEMA_VERSION) {
+    expectedKeys.push("openingPresetRef");
+    expectedKeys.sort();
+  }
   if (!isDeepStrictEqual(Object.keys(draft).sort(), expectedKeys)) {
     throw repositoryError("INVALID_SCENE_DRAFT", "Scene draft contains missing or unsupported fields");
   }
-  if (draft.schemaVersion !== SCENE_DRAFT_SCHEMA_VERSION) {
+  if (![LEGACY_SCENE_DRAFT_SCHEMA_VERSION, SCENE_DRAFT_SCHEMA_VERSION]
+    .includes(draft.schemaVersion)) {
     throw repositoryError("UNSUPPORTED_SCENE_DRAFT_SCHEMA", "Unsupported scene draft schema version");
+  }
+  if (draft.schemaVersion === SCENE_DRAFT_SCHEMA_VERSION) {
+    validateOpeningPresetRef(draft.openingPresetRef ?? null);
   }
   validateBoundedString(draft.draftId, "Scene draft ID", 128);
   if (!Number.isSafeInteger(draft.revision) || draft.revision < 1) {

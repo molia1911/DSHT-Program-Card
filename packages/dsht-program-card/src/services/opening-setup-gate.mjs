@@ -717,6 +717,20 @@ export function createOpeningSetupGate({
         );
       }
 
+      function analysisSelectionArgs(args) {
+        return {
+          ...(args.selectedSourceIds === undefined
+            ? {}
+            : { selectedSourceIds: args.selectedSourceIds }),
+          ...(args.selectedOpeningId === undefined
+            ? {}
+            : { selectedOpeningId: args.selectedOpeningId }),
+          ...(args.selectedOpeningDigest === undefined
+            ? {}
+            : { selectedOpeningDigest: args.selectedOpeningDigest }),
+        };
+      }
+
       async function analyzeOpening(args) {
         if (typeof args.gameId !== "string" || !args.gameId.trim()) {
           throw gateError(
@@ -743,11 +757,26 @@ export function createOpeningSetupGate({
             "selectedSourceIds must contain at most six non-empty source identifiers",
           );
         }
+        if (args.selectedOpeningId !== undefined
+          && (typeof args.selectedOpeningId !== "string"
+            || !args.selectedOpeningId.trim()
+            || args.selectedOpeningId.length > 160)) {
+          throw gateError(
+            "OPENING_ANALYSIS_OPENING_INVALID",
+            "selectedOpeningId must be a non-empty bounded string when provided",
+          );
+        }
+        if (args.selectedOpeningDigest !== undefined
+          && (typeof args.selectedOpeningDigest !== "string"
+            || !/^sha256:[0-9a-f]{64}$/.test(args.selectedOpeningDigest))) {
+          throw gateError(
+            "OPENING_ANALYSIS_OPENING_DIGEST_INVALID",
+            "selectedOpeningDigest must be a SHA-256 digest when provided",
+          );
+        }
         return requireAnalysisService().analyzeOpening({
           gameId: args.gameId.trim(),
-          ...(selectedSourceIds === undefined
-            ? {}
-            : { selectedSourceIds }),
+          ...analysisSelectionArgs(args),
         });
       }
 
@@ -826,6 +855,7 @@ export function createOpeningSetupGate({
           analysisId: analysis.analysisId,
           sourceDigest: sceneDraftSourceDigest(analysis),
           card: analysis.card,
+          selectedOpening: analysis.selectedOpening,
           draft,
           staleReason: draft ? sceneDraftStaleReason(draft, analysis) : null,
           selectedSources: analysis.sourceScope.selectedSources.map(source => ({
@@ -849,9 +879,7 @@ export function createOpeningSetupGate({
         }
         const analysis = await analyzeOpening({
           gameId,
-          ...(args.selectedSourceIds === undefined
-            ? {}
-            : { selectedSourceIds: args.selectedSourceIds }),
+          ...analysisSelectionArgs(args),
         });
         if (analysis.analysisId !== args.analysisId.trim()) {
           throw gateError(
@@ -888,9 +916,7 @@ export function createOpeningSetupGate({
         }
         const analysis = await analyzeOpening({
           gameId,
-          ...(args.selectedSourceIds === undefined
-            ? {}
-            : { selectedSourceIds: args.selectedSourceIds }),
+          ...analysisSelectionArgs(args),
         });
         if (analysis.analysisId !== args.analysisId.trim()) {
           throw gateError(
@@ -966,6 +992,7 @@ export function createOpeningSetupGate({
           analysisId: analysis.analysisId,
           sourceDigest: sceneDraftSourceDigest(analysis),
           card: analysis.card,
+          selectedOpening: analysis.selectedOpening,
           source: state.source,
           draft: state.draft,
           staleReason: state.draft
@@ -992,9 +1019,7 @@ export function createOpeningSetupGate({
         }
         const analysis = await analyzeOpening({
           gameId,
-          ...(args.selectedSourceIds === undefined
-            ? {}
-            : { selectedSourceIds: args.selectedSourceIds }),
+          ...analysisSelectionArgs(args),
         });
         if (analysis.analysisId !== args.analysisId.trim()) {
           throw gateError(
@@ -1241,6 +1266,7 @@ export function createOpeningSetupGate({
           analysisId: analysis.analysisId,
           sourceDigest: sceneDraftSourceDigest(analysis),
           card: analysis.card,
+          selectedOpening: analysis.selectedOpening,
           sceneDraft: {
             draftId: sceneDraft.draftId,
             revision: sceneDraft.revision,
@@ -1249,6 +1275,7 @@ export function createOpeningSetupGate({
           openingMode,
           startingPackageDraft,
           openings: analysis.openings,
+          selectedOpening: analysis.selectedOpening,
           draft,
           staleReason: draft
             ? openingDraftStaleReason(draft, analysis, sceneDraft)
@@ -1267,9 +1294,7 @@ export function createOpeningSetupGate({
         }
         const analysis = await analyzeOpening({
           gameId,
-          ...(args.selectedSourceIds === undefined
-            ? {}
-            : { selectedSourceIds: args.selectedSourceIds }),
+          ...analysisSelectionArgs(args),
         });
         if (analysis.analysisId !== args.analysisId.trim()) {
           throw gateError(
@@ -1321,9 +1346,7 @@ export function createOpeningSetupGate({
         }
         const analysis = await analyzeOpening({
           gameId,
-          ...(args.selectedSourceIds === undefined
-            ? {}
-            : { selectedSourceIds: args.selectedSourceIds }),
+          ...analysisSelectionArgs(args),
         });
         if (analysis.analysisId !== args.analysisId.trim()) {
           throw gateError(
@@ -1410,9 +1433,7 @@ export function createOpeningSetupGate({
         }
         const analysis = await analyzeOpening({
           gameId: args.gameId.trim(),
-          ...(args.selectedSourceIds === undefined
-            ? {}
-            : { selectedSourceIds: args.selectedSourceIds }),
+          ...analysisSelectionArgs(args),
         });
         if (analysis.analysisId !== args.analysisId.trim()) {
           throw gateError(
@@ -1609,9 +1630,7 @@ export function createOpeningSetupGate({
         }
         const analysis = await analyzeOpening({
           gameId,
-          ...(args.selectedSourceIds === undefined
-            ? {}
-            : { selectedSourceIds: args.selectedSourceIds }),
+          ...analysisSelectionArgs(args),
         });
         if (analysis.analysisId !== args.analysisId.trim()) {
           throw gateError(
@@ -2009,10 +2028,27 @@ export function createOpeningSetupGate({
         const eligible = current.linked === true
           && current.openingSetupState === OPENING_SETUP_CARD_STATES.READY
           && !nativeOptedOut;
+        let resumeOpeningPresetId = null;
+        if (decision?.status === "draft") {
+          const repository = requireDecisionRepository();
+          if (decision.mode === OPENING_DECISION_MODES.SCENE) {
+            const sceneDraft = await repository.readSceneDraft({
+              gameId: current.gameId,
+            });
+            resumeOpeningPresetId = sceneDraft?.openingPresetRef?.presetId ?? null;
+          } else {
+            const state = await repository.readStartingPackageDraft({
+              gameId: current.gameId,
+            });
+            resumeOpeningPresetId =
+              state?.draft?.openingPresetRef?.presetId ?? null;
+          }
+        }
         return {
           ...current,
           decision,
           decisionStale,
+          resumeOpeningPresetId,
           analysisAvailable: analysisService !== null,
           entryVisible: eligible,
           entryState: nativeOptedOut

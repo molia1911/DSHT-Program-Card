@@ -1,5 +1,7 @@
 import { Buffer } from "node:buffer";
 
+import { MAX_OPENINGS } from "./opening-presets.mjs";
+
 function projectionError(code, message, cause) {
   const error = new Error(message || code, cause === undefined ? undefined : { cause });
   error.code = code;
@@ -123,7 +125,7 @@ function projectTargetCard(targetCard) {
     if (openingOptions !== undefined) {
       if (!Array.isArray(openingOptions)
         || openingOptions.length === 0
-        || openingOptions.length > 8
+        || openingOptions.length > MAX_OPENINGS
         || openingOptions.some((option, index) =>
           !isPlainObject(option)
           || option.id !== (index === 0 ? "primary" : "alternate-" + index)

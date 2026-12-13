@@ -1,6 +1,13 @@
 import { createHash } from "node:crypto";
 
 import { buildOpeningExtraction } from "./opening-extraction.mjs";
+import {
+  MAX_OPENINGS,
+  MAX_OPENING_TEXT,
+  MAX_STATE_SEED_VALUES,
+  buildOpeningCatalog,
+  openingsFromCard,
+} from "./opening-presets.mjs";
 
 export const OPENING_ANALYSIS_SCHEMA_VERSION = 1;
 
@@ -9,8 +16,7 @@ const DEFAULT_READ_SOURCES = 4;
 const MAX_ENTRIES_PER_SOURCE = 120;
 const MAX_SELECTED_ENTRIES = 8;
 const MAX_ENTRY_EXCERPT = 180;
-const MAX_OPENINGS = 12;
-const MAX_OPENING_TEXT = 12000;
+const MAX_ENTRY_MATCH_TEXT = 12000;
 
 const WORLD_BASE_DEFINITIONS = Object.freeze([
   {
@@ -225,6 +231,7 @@ function projectEntry(entry, sourceId, index, sourceName) {
     title,
     keys,
     excerpt: text(content, MAX_ENTRY_EXCERPT),
+    matchText: text(content, MAX_ENTRY_MATCH_TEXT),
     digest: sha256(content),
     enabled: entry.enabled !== false,
     constant: entry.constant === true,
@@ -236,8 +243,9 @@ function classifyEntryType(title, keys, content) {
   const heading = [title, ...keys].join(" ").toLowerCase();
   const body = text(content, 320).toLowerCase();
   const headingRules = [
-    ["character", /(人物资料|角色资料|登场人物|人物卡|角色卡|npc|character\s*(?:profile|sheet|card)?|(?:^|[\s·:：\-—])(?:人物|角色)(?:[\s·:：\-—]|$))/i],
+    ["character", /(人物资料|角色资料|登场人物|人物卡|角色卡|npc|character\s*(?:profile|sheet|card)?|(?:^|[\s·:：\-—])(?:人物|角色)(?:[\s·:：\-—]|$)|\{\{\s*(?:PERSON|CHAR|NPC)_[^}]+\}\})/i],
     ["location", /(地点资料|场景资料|(?:^|[\s·:：\-—])(?:地点|场景|位置)(?:[\s·:：\-—]|$)|城市|区域|建筑|地图|location|place)/i],
+    ["location", /(?:^|[/｜])(?:柳巷|街|楼|城|府|院|店|馆|厅|场|镇|村|岛|山|湖)(?:$|[/｜])/i],
     ["organization", /(组织|势力|阵营|机构|公司|家族|organization|faction)/i],
     ["rule", /(规则|系统|机制|状态|判定|限制|rule|system)/i],
     ["item", /(物品|道具|装备|货币|资源|线索|item|equipment)/i],
@@ -248,8 +256,8 @@ function classifyEntryType(title, keys, content) {
     if (pattern.test(heading)) return type;
   }
   const bodyRules = [
-    ["character", /(人物资料|角色资料|登场人物|npc|character\s+(?:profile|sheet|card))/i],
-    ["location", /(地点资料|场景资料|location\s*[:：]|place\s*[:：])/i],
+    ["character", /(人物资料|角色资料|登场人物|npc|character\s+(?:profile|sheet|card)|(?:^|\n)\s*(?:\*\*)?姓名\s*[:：])/i],
+    ["location", /(地点资料|场景资料|location\s*[:：]|place\s*[:：]|所在地段|坐落于|位于|地处|地址)/i],
     ["organization", /(组织资料|势力资料|organization\s*[:：]|faction\s*[:：])/i],
     ["rule", /(规则资料|系统资料|rule\s*[:：]|system\s*[:：])/i],
     ["item", /(物品资料|道具资料|item\s*[:：]|equipment\s*[:：])/i],
@@ -260,41 +268,6 @@ function classifyEntryType(title, keys, content) {
     if (pattern.test(body)) return type;
   }
   return "concept";
-}
-
-function openingsFromCard(card) {
-  const values = [
-    { source: "first_mes", label: "卡内主开场", value: card.first_mes },
-    ...(Array.isArray(card.alternate_greetings)
-      ? card.alternate_greetings.map((value, index) => ({
-          source: "alternate_greetings",
-          label: "卡内备用开场 " + (index + 1),
-          value,
-        }))
-      : []),
-    ...(Array.isArray(card.group_only_greetings)
-      ? card.group_only_greetings.map((value, index) => ({
-          source: "group_only_greetings",
-          label: "卡内群聊开场 " + (index + 1),
-          value,
-        }))
-      : []),
-  ];
-  return values
-    .filter(item => typeof item.value === "string" && item.value.trim())
-    .slice(0, MAX_OPENINGS)
-    .map((item, index) => {
-      const value = text(item.value, MAX_OPENING_TEXT);
-      return {
-        openingId: "opening-" + sha256(item.source + ":" + index).slice(7, 23),
-        source: item.source,
-        index,
-        label: item.label,
-        content: value,
-        preview: text(value, 220),
-        digest: sha256(value),
-      };
-    });
 }
 
 function collectSignals(card, entries, openings) {
@@ -497,12 +470,13 @@ function capabilityHypothesis(card) {
   };
 }
 
-function slotCandidates(card, entries, openings, sources) {
+function slotCandidates(card, entries, openings, sources, selectedOpening = null) {
   const hasOpenings = openings.length > 0;
   const characterEntries = entries.filter(entry => entry.entryType === "character");
   const locationEntries = entries.filter(entry => entry.entryType === "location");
   const ruleEntries = entries.filter(entry => entry.entryType === "rule");
-  const hasScenario = text(card.scenario, 500).length > 0 || hasOpenings;
+  const hasScenario = text(card.scenario, 500).length > 0
+    || selectedOpening?.usableForFacts === true;
   const locationHint = locationEntries[0]?.title
     || (sources.some(source => source.currentCardEmbedded)
       ? "可从卡内开场继续确认地点"
@@ -525,8 +499,18 @@ function slotCandidates(card, entries, openings, sources) {
       label: "开场情境",
       valueSummary: hasScenario ? "可从卡内开场与场景资料生成候选" : "需要玩家补充",
       valueOrigin: hasScenario ? "derived" : "unknown",
-      evidenceRefs: openings[0]
-        ? [{ kind: "card-opening", openingId: openings[0].openingId, label: openings[0].label }]
+      evidenceRefs: selectedOpening
+        ? [{
+            kind: "card-opening",
+            openingId: selectedOpening.presetId,
+            label: selectedOpening.label,
+          }]
+        : openings.length === 1
+          ? [{
+              kind: "card-opening",
+              openingId: openings[0].openingId,
+              label: openings[0].label,
+            }]
         : [],
       confidence: hasScenario ? 0.72 : 0.15,
       requirement: "required",
@@ -606,7 +590,30 @@ function slotCandidates(card, entries, openings, sources) {
   return slots;
 }
 
-function relevantEntries(entries) {
+function selectedEntryHit(entry, selected) {
+  if (!selected?.text) return false;
+  const titleParts = typeof entry.title === "string"
+    ? entry.title.split(/[\/|｜·:：\-—]/u)
+    : [];
+  const aliases = [
+    entry.title,
+    ...(Array.isArray(entry.keys) ? entry.keys : []),
+    ...titleParts,
+  ].filter(value => typeof value === "string" && value.trim());
+  const textValue = selected.text.toLocaleLowerCase("zh-Hans-CN");
+  return aliases.some(alias =>
+    textValue.includes(alias.toLocaleLowerCase("zh-Hans-CN")));
+}
+
+function playerLikeEntry(entry) {
+  const heading = [entry.title, ...(Array.isArray(entry.keys) ? entry.keys : [])]
+    .join(" ")
+    .toLocaleLowerCase();
+  return /(?:^|[\s·:：\-—（(])(?:user|玩家|主角|player|persona)(?:$|[\s·:：\-—）)（(]|[\p{Script=Han}])/iu
+    .test(heading);
+}
+
+function relevantEntries(entries, selected = null) {
   const allTerms = [
     ...WORLD_BASE_DEFINITIONS,
     ...TONE_DEFINITIONS,
@@ -624,10 +631,18 @@ function relevantEntries(entries) {
         entry,
         index,
         score: result.score,
+        playerEntry: playerLikeEntry(entry),
+        selectedHit: selectedEntryHit(entry, selected),
         matched: result.matched,
       };
     })
     .sort((left, right) => {
+      if (left.playerEntry !== right.playerEntry) {
+        return left.playerEntry ? -1 : 1;
+      }
+      if (left.selectedHit !== right.selectedHit) {
+        return left.selectedHit ? -1 : 1;
+      }
       if (left.score !== right.score) return right.score - left.score;
       if (left.entry.constant !== right.entry.constant) return left.entry.constant ? -1 : 1;
       return left.index - right.index;
@@ -641,6 +656,7 @@ function relevantEntries(entries) {
       keys: item.entry.keys,
       digest: item.entry.digest,
       excerpt: text(item.entry.excerpt, 120),
+      matchText: text(item.entry.matchText, MAX_ENTRY_MATCH_TEXT),
       matched: item.matched.slice(0, 4),
       entryType: item.entry.entryType,
       constant: item.entry.constant,
@@ -745,7 +761,12 @@ export function createOpeningAnalysisService({ tavern } = {}) {
     return entries;
   }
 
-  async function analyzeOpening({ gameId, selectedSourceIds } = {}) {
+  async function analyzeOpening({
+    gameId,
+    selectedSourceIds,
+    selectedOpeningId,
+    selectedOpeningDigest,
+  } = {}) {
     if (typeof gameId !== "string" || !gameId.trim()) {
       throw analysisError("INVALID_GAME_ID", "A non-empty gameId is required");
     }
@@ -756,6 +777,23 @@ export function createOpeningAnalysisService({ tavern } = {}) {
       throw analysisError(
         "OPENING_ANALYSIS_SOURCE_INVALID",
         "selectedSourceIds must be an array of non-empty source identifiers",
+      );
+    }
+    if (selectedOpeningId !== undefined
+      && (typeof selectedOpeningId !== "string"
+        || !selectedOpeningId.trim()
+        || selectedOpeningId.length > 160)) {
+      throw analysisError(
+        "OPENING_ANALYSIS_OPENING_INVALID",
+        "selectedOpeningId must be a non-empty bounded string when provided",
+      );
+    }
+    if (selectedOpeningDigest !== undefined
+      && (typeof selectedOpeningDigest !== "string"
+        || !/^sha256:[0-9a-f]{64}$/.test(selectedOpeningDigest))) {
+      throw analysisError(
+        "OPENING_ANALYSIS_OPENING_DIGEST_INVALID",
+        "selectedOpeningDigest must be a SHA-256 digest when provided",
       );
     }
     const id = gameId.trim();
@@ -802,7 +840,45 @@ export function createOpeningAnalysisService({ tavern } = {}) {
         "The card changed while opening sources were being analyzed",
       );
     }
-    const openings = openingsFromCard(card);
+    const openings = openingsFromCard(card, {
+      cardId: cardId.trim(),
+      cardRevision: revisionBefore,
+    });
+    const openingCatalog = buildOpeningCatalog({
+      card,
+      cardId: cardId.trim(),
+      cardRevision: revisionBefore,
+      entries,
+    });
+    const selectedPreset = selectedOpeningId === undefined
+      ? (openings.length === 1
+          ? openingCatalog.presets.find(preset =>
+              preset.presetId === openings[0].openingId) || null
+          : null)
+      : openingCatalog.presets.find(preset =>
+          preset.presetId === selectedOpeningId.trim()) || null;
+    if (selectedOpeningId !== undefined && !selectedPreset) {
+      throw analysisError(
+        "OPENING_ANALYSIS_OPENING_NOT_FOUND",
+        "The selected opening is not present in the current card revision",
+      );
+    }
+    if (selectedOpeningDigest !== undefined
+      && selectedPreset?.contentDigest !== selectedOpeningDigest) {
+      throw analysisError(
+        "OPENING_ANALYSIS_OPENING_CHANGED",
+        "The selected opening changed while the analysis was being prepared",
+      );
+    }
+    const selectedOpening = selectedPreset
+      ? {
+          ...selectedPreset,
+          openingId: selectedPreset.presetId,
+          usableForFacts: ["narrative", "midstory"].includes(
+            selectedPreset.kind,
+          ),
+        }
+      : null;
     const signals = collectSignals(card, entries, openings);
     const bases = worldBases(signals);
     const styleProfile = {
@@ -820,10 +896,25 @@ export function createOpeningAnalysisService({ tavern } = {}) {
       openings,
       sources.selected.length,
     );
-    const selectedEntries = relevantEntries(entries);
-    const coverage = openings.length > 0 && sources.selected.length > 0
+    const selectedOpeningRecord = selectedOpening
+      ? openings.find(opening => opening.openingId === selectedOpening.presetId)
+        || null
+      : null;
+    const selectedEntries = relevantEntries(
+      entries,
+      selectedOpening?.usableForFacts
+        ? {
+            text: selectedOpeningRecord?.content
+              || selectedOpening.preview
+              || "",
+          }
+        : null,
+    );
+    const narrativeOpenings = openingCatalog.presets.filter(preset =>
+      ["narrative", "midstory"].includes(preset.kind));
+    const coverage = narrativeOpenings.length > 0 && sources.selected.length > 0
       ? "enough"
-      : openings.length > 0 || sources.selected.length > 0
+      : narrativeOpenings.length > 0 || sources.selected.length > 0
         ? "partial"
         : "insufficient";
     const diagnostics = [
@@ -849,34 +940,65 @@ export function createOpeningAnalysisService({ tavern } = {}) {
             message: "世界风格证据不足，已保留为混合或未知，不强行分类。",
           }]
         : []),
+      ...(selectedOpening && selectedOpening.usableForFacts !== true
+        ? [{
+            code: "OPENING_ANALYSIS_SELECTED_OPENING_NON_NARRATIVE",
+            level: "warning",
+            message: "当前选择不是正式叙事开场；不会用它的封面、问询或工坊文本推断舞台事实。",
+          }]
+        : []),
     ];
     const scope = {
       availableSources: sources.available,
       selectedSources: sources.selected,
-      selectedEntries,
+      selectedEntries: selectedEntries.map(({ matchText: _matchText, ...entry }) => entry),
       coverage,
       scopeReason: sources.selected.length
         ? "仅使用当前卡内嵌世界书与宿主已启用的独立世界书，并按开局相关性排序。"
         : "本次未使用世界书来源。",
     };
     const capability = capabilityHypothesis(card);
-    const slots = slotCandidates(card, entries, openings, sources.selected);
+    const slots = slotCandidates(
+      card,
+      entries,
+      openings,
+      sources.selected,
+      selectedOpening,
+    );
     const analysisId = "analysis:" + sha256(JSON.stringify({
       gameId: id,
       cardId: cardId.trim(),
       cardRevision: revisionBefore,
       sources: sources.selected.map(source => source.sourceId),
       entries: selectedEntries.map(entry => [entry.sourceId, entry.entryId, entry.digest]),
+      openings: openingCatalog.presets.map(preset => [
+        preset.presetId,
+        preset.contentDigest,
+      ]),
+      selectedOpeningId: selectedOpening?.presetId ?? null,
+      selectedOpeningDigest: selectedOpening?.contentDigest ?? null,
     }));
     const extraction = buildOpeningExtraction({
       analysisId,
       cardId: cardId.trim(),
       cardRevision: revisionBefore,
       card,
+      ...(selectedOpening === null
+        ? {}
+        : { selectedOpeningId: selectedOpening.presetId }),
+      openingCatalog,
       sources: sources.selected,
       entries: selectedEntries,
       openings,
     });
+    const requiredMissing = extraction.coverage.missingSlots.some(slotId =>
+      slotId !== "protagonist.displayName"
+      && extraction.fields.find(field => field.slotId === slotId)?.required === true);
+    if (narrativeOpenings.length === 0) {
+      scope.coverage = sources.selected.length > 0 ? "partial" : "insufficient";
+    } else if (requiredMissing) {
+      scope.coverage = "partial";
+    }
     return {
       schemaVersion: OPENING_ANALYSIS_SCHEMA_VERSION,
       analysisId,
@@ -888,6 +1010,8 @@ export function createOpeningAnalysisService({ tavern } = {}) {
         tags: stringList(card.tags, 16, 60),
       },
       openings,
+      openingCatalog,
+      selectedOpening,
       styleProfile,
       sourceScope: scope,
       capabilityHypothesis: capability,
@@ -899,6 +1023,9 @@ export function createOpeningAnalysisService({ tavern } = {}) {
         defaultReadSourceLimit: DEFAULT_READ_SOURCES,
         entriesPerSourceLimit: MAX_ENTRIES_PER_SOURCE,
         selectedEntryLimit: MAX_SELECTED_ENTRIES,
+        openingLimit: MAX_OPENINGS,
+        openingTextLimit: MAX_OPENING_TEXT,
+        stateSeedValueLimit: MAX_STATE_SEED_VALUES,
         persisted: false,
       },
     };

@@ -21,6 +21,9 @@
 - [`7d-page-3-v2-ui.md`](./7d-page-3-v2-ui.md)：7D 沙盘 Page 3、自动目标绑定、动态模块和场景 v1 兼容。
 - [`7e-sandbox-freeze-handoff.md`](./7e-sandbox-freeze-handoff.md)：7E 沙盘 v2 审核、冻结、target 交接和字段级读回。
 - [`7f-lifecycle-cleanup.md`](./7f-lifecycle-cleanup.md)：7F 解除关联、原生返回提醒、归档、宿主删除事件和迟到写入失败关闭。
+- [`8b-opening-preset-index.md`](./8b-opening-preset-index.md)：8B 的完整开场索引、分类、状态种子、世界书依赖和确定性摘要。
+- [`8c-page-2-opening-catalog.md`](./8c-page-2-opening-catalog.md)：8C 的 Stage 2 开场搜索、筛选、紧凑列表和证据详情。
+- [`8d-selected-opening-binding.md`](./8d-selected-opening-binding.md)：8D–8F 的选中开场契约、舞台事实抽取、叙事提示和 Repository v3。
 
 区分规则：
 

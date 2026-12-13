@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import { MAX_OPENINGS } from "./opening-presets.mjs";
+
 export const OPENING_EXTRACTION_SCHEMA_VERSION = 1;
 export const OPENING_EXTRACTION_RULE_VERSION = "opening-extraction-rules-v2";
 
@@ -9,8 +11,10 @@ const MAX_EVIDENCE_REFS_PER_FIELD = 6;
 const MAX_AI_INPUT_CHARS = 6000;
 const MAX_SOURCES = 6;
 const MAX_ENTRIES = 8;
-const MAX_OPENINGS = 12;
-const MAX_OPENING_EXCERPT = 600;
+const MAX_ENTRY_SCAN_TEXT = 12000;
+const MAX_SITUATION = 240;
+const PLACEHOLDER_OPEN = "{" + "{";
+const PLACEHOLDER_CLOSE = "}" + "}";
 
 const ORIGINS = Object.freeze([
   "card",
@@ -116,12 +120,21 @@ const SLOT_BY_ID = new Map(
 const TIME_PATTERN = /(凌晨|黎明|清晨|早晨|上午|中午|正午|下午|午后|傍晚|黄昏|晚上|夜晚|深夜|午夜|天亮|翌日|次日|今天|昨日|春天|春季|夏天|夏季|秋天|秋季|冬天|冬季|数日后|一周后|几天后|monday|tuesday|wednesday|thursday|friday|saturday|sunday|dawn|morning|noon|afternoon|dusk|evening|night|midnight|spring|summer|autumn|winter)/giu;
 
 const RELATION_TERMS = Object.freeze([
-  "旧友", "恋人", "未婚妻", "未婚夫", "伴侣", "夫妻", "朋友", "好友",
-  "同学", "同事", "家人", "姐姐", "妹妹", "哥哥", "弟弟", "父亲", "母亲",
-  "老师", "学生", "主人", "仆人", "上司", "下属", "敌人", "对手", "婚约",
-  "重逢", "暧昧", "亲密", "信任", "背叛", "婚外情", "rival", "lover",
-  "friend", "partner", "spouse", "colleague", "mentor", "enemy",
+  "伴侣", "亲生母亲", "亲生父亲", "贴身丫鬟", "贴身侍女",
+  "养母", "继母", "乳母", "奶妈", "未婚妻", "未婚夫",
+  "旧友", "恋人", "伴侣", "夫妻", "朋友", "好友",
+  "同学", "同事", "家人", "姐姐", "妹妹", "哥哥", "弟弟",
+  "父亲", "母亲", "娘亲", "二叔", "叔父", "婶婶", "姨母",
+  "老师", "学生", "主人", "仆人", "丫鬟", "婢女", "侍女",
+  "上司", "下属", "敌人", "对手", "婚约", "旧识", "故人",
+  "rival", "lover", "friend", "partner", "spouse", "colleague",
+  "mentor", "enemy",
 ]);
+
+const SORTED_RELATION_TERMS = [...RELATION_TERMS]
+  .sort((left, right) =>
+    right.length - left.length
+    || left.localeCompare(right));
 
 function extractionError(code, message, cause) {
   const error = new Error(message || code, cause === undefined ? undefined : { cause });
@@ -234,8 +247,8 @@ export function normalizeOpeningExtractionSlotValue(slotId, value) {
     }
     const openingId = normalizeOpeningExtractionText(value.openingId, 80);
     const source = normalizeOpeningExtractionText(value.source, 80);
-    const label = normalizeOpeningExtractionText(value.label, 120);
-    const preview = normalizeOpeningExtractionText(value.preview, 220);
+    const label = normalizeOpeningExtractionText(value.label, 160);
+    const preview = normalizeOpeningExtractionText(value.preview, 320);
     if (!openingId || !source || !label || !preview) {
       throw extractionError(
         "OPENING_EXTRACTION_VALUE_INVALID",
@@ -280,7 +293,7 @@ function openingEvidence(opening) {
   return {
     kind: "card-opening",
     openingId: opening.openingId,
-    label: opening.label,
+    label: normalizeOpeningExtractionText(opening.label, 160),
     excerpt: normalizeOpeningExtractionText(opening.preview || opening.content, 120),
     digest: opening.digest,
   };
@@ -461,7 +474,175 @@ function candidateMatches(slotId, textValue, origin, ruleId, confidence, ref, pa
   return candidates.filter(Boolean);
 }
 
-function identityCandidates(card, entries) {
+function stripPresentationMarkup(value) {
+  return normalizeOpeningExtractionText(value, 12000)
+    .replace(/```(?:html|css|javascript|js|xml)?/giu, " ")
+    .replace(/<\/?[a-z][^>]*>/giu, " ")
+    .replace(/&(?:nbsp|amp|lt|gt|quot|#\d+|#x[0-9a-f]+);/giu, " ")
+    .replace(/[ \t]+/g, " ")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+function openingKindFor(opening, openingCatalog) {
+  const preset = openingCatalog?.presets?.find(item =>
+    item.presetId === opening.openingId
+    || item.openingId === opening.openingId);
+  return typeof preset?.kind === "string" ? preset.kind : "unknown";
+}
+
+function selectedOpeningContext({
+  openings,
+  selectedOpeningId,
+  openingCatalog,
+}) {
+  const explicitId = typeof selectedOpeningId === "string"
+    ? selectedOpeningId.trim()
+    : "";
+  let opening = null;
+  if (explicitId) {
+    opening = openings.find(item => item.openingId === explicitId) || null;
+    if (!opening) {
+      throw extractionError(
+        "OPENING_EXTRACTION_OPENING_NOT_FOUND",
+        "The selected opening is not present in the current card revision",
+      );
+    }
+  } else if (openings.length === 1) {
+    opening = openings[0];
+  }
+  if (!opening) {
+    return {
+      opening: null,
+      preset: null,
+      kind: null,
+      factsAllowed: false,
+      text: "",
+    };
+  }
+  const preset = openingCatalog?.presets?.find(item =>
+    item.presetId === opening.openingId
+    || item.openingId === opening.openingId) || null;
+  const kind = openingKindFor(opening, openingCatalog);
+  const factsAllowed = preset === null
+    ? true
+    : ["narrative", "midstory"].includes(kind);
+  return {
+    opening,
+    preset,
+    kind,
+    factsAllowed,
+    text: factsAllowed
+      ? stripPresentationMarkup(opening.content)
+      : "",
+  };
+}
+
+function entryAliases(entry) {
+  const titleParts = typeof entry.title === "string"
+    ? entry.title.split(/[\/|｜·:：\-—]/u)
+    : [];
+  return uniqueTextList([
+    characterName(entry),
+    ...(Array.isArray(entry.keys) ? entry.keys : []),
+    entry.title,
+    ...titleParts,
+  ], 16, 120)
+    .filter(value => value.length >= 2)
+    .filter(value => !/^\{\{\s*(?:user|player|char)\s*\}\}$/iu.test(value))
+    .filter(value => !/^(?:人物|角色|登场人物|npc|character)$/iu.test(value));
+}
+
+function entryScanText(entry) {
+  return normalizeOpeningExtractionText(
+    entry.matchText || entry.content || entry.excerpt,
+    MAX_ENTRY_SCAN_TEXT,
+  );
+}
+
+function locationNamesForEntry(entry) {
+  const names = uniqueTextList([
+    entryLocationName(entry),
+    ...(Array.isArray(entry.keys) ? entry.keys : []),
+    ...(typeof entry.title === "string"
+      ? entry.title.split(/[\/|｜·:：\-—]/u)
+      : []),
+  ], 8, 120)
+    .filter(value => !/\{\{|\}\}/u.test(value))
+    .filter(isPlausibleLocation);
+  for (const match of entryScanText(entry).matchAll(
+    /(?:^|\n)\s*(?:\*\*)?([^*\n：:]{2,40})(?:\*\*)?\s*[:：]/gu,
+  )) {
+    const value = normalizeOpeningExtractionText(match[1], 120)
+      .replace(/^[*#>\-\s]+|[*#\s]+$/g, "");
+    if (isPlausibleLocation(value)) names.push(value);
+  }
+  return uniqueTextList(names, 16, 120);
+}
+
+function entryMentioned(entry, textValue) {
+  if (!textValue) return false;
+  const aliases = entry.entryType === "location"
+    ? locationNamesForEntry(entry)
+    : entryAliases(entry);
+  const lower = textValue.toLocaleLowerCase("zh-Hans-CN");
+  return aliases.some(alias =>
+    lower.includes(alias.toLocaleLowerCase("zh-Hans-CN")));
+}
+
+function referencedEntries(entries, textValue, entryType) {
+  return entries.filter(entry =>
+    entry.entryType === entryType
+    && entryMentioned(entry, textValue));
+}
+
+function playerEntry(entry) {
+  const heading = [entry.title, ...(entry.keys || [])].join(" ");
+  return /(?:^|[\s·:：\-—（(])(?:user|玩家|主角|player|persona)(?:$|[\s·:：\-—）)（(]|[\p{Script=Han}])/iu
+    .test(heading);
+}
+
+function playerNameFromEntry(entry) {
+  const textValue = normalizeOpeningExtractionText(
+    entry.matchText || entry.excerpt,
+    600,
+  );
+  for (const pattern of [
+    /(?:姓名|名字|称呼)\s*[:：]\s*([^\n，,。；;]{1,40})/iu,
+    /(?:^|\n)\s*([^\n：:]{1,30})\s*\n\s*(?:性别|年龄|身份)/iu,
+  ]) {
+    const match = textValue.match(pattern);
+    const value = normalizeOpeningExtractionText(match?.[1], 120)
+      .replace(/^[*#>\-\s]+|[*#\s]+$/g, "");
+    if (value && isPlausibleCharacterName(value)) return value;
+  }
+  return "";
+}
+
+function protagonistNameCandidates(entries, selected) {
+  const candidates = [];
+  for (const entry of entries) {
+    if (!playerEntry(entry)) continue;
+    const name = playerNameFromEntry(entry);
+    if (!name) continue;
+    const mentioned = selected.text
+      ? selected.text.includes(name)
+      : false;
+    candidates.push(createCandidate(
+      "protagonist.displayName",
+      name,
+      "worldbook",
+      mentioned
+        ? "worldbook.player-entry-mentioned-in-opening"
+        : "worldbook.player-entry-name",
+      mentioned ? 0.82 : 0.62,
+      [entryEvidence(entry)],
+    ));
+  }
+  return candidates.filter(Boolean);
+}
+
+function identityCandidates(card, entries, selected) {
   const candidates = [];
   const patterns = [
     /(?:你是|你是一位|你是一名|你将扮演(?:一位|一名)?|玩家(?:是|扮演)(?:一位|一名)?|你的身份(?:是|为)?)\s*([^\n，,。！？!?；;]{2,100})/giu,
@@ -491,56 +672,109 @@ function identityCandidates(card, entries) {
       patterns,
     ));
   }
+  if (selected.text) {
+    candidates.push(...candidateMatches(
+      "protagonist.identity",
+      selected.text,
+      "derived",
+      "opening.explicit-player-identity",
+      0.78,
+      openingEvidence(selected.opening),
+      patterns,
+    ));
+  }
   return candidates;
 }
 
-function firstOpening(openings) {
-  return openings[0] || null;
-}
-
-function situationCandidates(card, openings) {
-  const scenario = cardScalar(card, "scenario");
-  if (scenario) {
-    return [createCandidate(
-      "scene.situation",
-      scenario,
-      "card",
-      "card.scenario",
-      0.9,
-      [cardEvidence("scenario", "卡内场景", scenario)],
-    )].filter(Boolean);
+function situationFromSelectedOpening(opening, textValue) {
+  const cleaned = stripPresentationMarkup(textValue)
+    .replace(/\{\{\s*(?:user|player)\s*\}\}|\{\s*(?:user|player)\s*\}/giu, "你");
+  if (!cleaned || /(?:HTML\s*展示内容|不包含可直接作为叙事的开场文本)/iu.test(cleaned)) {
+    return "";
   }
-  const opening = firstOpening(openings);
-  if (!opening) return [];
-  const preview = opening.preview || opening.content;
-  if (!isNarrativeSituation(preview)) return [];
-  return [createCandidate(
-    "scene.situation",
-    preview,
-    "derived",
-    "card.opening-as-situation",
-    0.55,
-    [openingEvidence(opening)],
-  )].filter(Boolean);
+  const paragraphs = cleaned
+    .split(/\n{2,}/u)
+    .map(value => value.trim())
+    .filter(Boolean);
+  const sentences = paragraphs
+    .flatMap(value => value.split(/(?<=[。！？!?；;])/u))
+    .map(value => value.trim())
+    .filter(Boolean);
+  const selectedSentences = [];
+  let length = 0;
+  for (const sentence of sentences) {
+    if (selectedSentences.length >= 2 || length + sentence.length > MAX_SITUATION) {
+      break;
+    }
+    selectedSentences.push(sentence);
+    length += sentence.length;
+  }
+  const situation = normalizeOpeningExtractionText(
+    selectedSentences.join("") || paragraphs[0] || cleaned,
+    MAX_SITUATION,
+  );
+  return isNarrativeSituation(situation) ? situation : "";
 }
 
 function isNarrativeSituation(value) {
-  const situation = normalizeOpeningExtractionText(value, 600);
+  const situation = normalizeOpeningExtractionText(value, MAX_SITUATION);
   if (!situation) return false;
   if (/^#{1,6}\s/mu.test(situation)) return false;
-  if (/(?:请确认|请提供|推荐使用|帮我设计|请选择|后台日志|正则|版本|主角：|欢迎来到)/iu.test(situation)) {
+  if (/(?:HTML\s*展示内容|不包含可直接作为叙事的开场文本|请确认|请提供|推荐使用|帮我设计|请选择|后台日志|正则|版本|主角：|欢迎来到)/iu.test(situation)) {
     return false;
   }
-  return situation.split("\n").filter(Boolean).length <= 4;
+  return situation.length >= 12 && situation.length <= MAX_SITUATION;
+}
+
+function situationCandidates(card, selected) {
+  if (selected.text) {
+    const situation = situationFromSelectedOpening(
+      selected.opening,
+      selected.text,
+    );
+    return situation
+      ? [createCandidate(
+          "scene.situation",
+          situation,
+          "derived",
+          "opening.selected-situation",
+          selected.kind === "midstory" ? 0.58 : 0.78,
+          [openingEvidence(selected.opening)],
+        )].filter(Boolean)
+      : [];
+  }
+  const scenario = cardScalar(card, "scenario");
+  if (!scenario) return [];
+  return [createCandidate(
+    "scene.situation",
+    scenario,
+    "card",
+    "card.scenario",
+    0.74,
+    [cardEvidence("scenario", "卡内场景", scenario)],
+  )].filter(Boolean);
 }
 
 function isPlausibleLocation(value) {
   const location = normalizeOpeningExtractionText(value, 120);
   if (!location) return false;
+  if (/\{\{|\}\}/u.test(location)) return false;
   if (/^[#>*+\-、，,。；;：:\s]/u.test(location)) return false;
   if (/[\n#*]/u.test(location)) return false;
   if (/^(?:v?\d+(?:\.\d+)+)(?:\s*版本)?$/iu.test(location)) return false;
+  if (/^(?:地点资料|场景资料|位置资料|地点|场景|位置|place|location|setting)$/iu.test(location)) {
+    return false;
+  }
   if (/(?:版本|正则|日志|台词|物品|关系动态|主角|推荐使用|请确认|请提供)/iu.test(location)) {
+    return false;
+  }
+  if (/(?:怀里|怀抱|脸蛋|小脸|脸肉|肉里|温水里|水里|梦里|心里|嘴里|手里|眼里|身上|腿上|脚上|房门的时候|的时候|之后|之前|瞬间|突然|已经|正在|不由|忍不住|还没|似乎|仿佛)/iu.test(location)) {
+    return false;
+  }
+  if (/(?:[脸胸怀梦嘴手眼身腿脚腹胸腰背肩颈头唇舌牙]里|[脸胸怀梦嘴手眼身腿脚腹胸腰背肩颈头唇舌牙]中|[脸胸怀梦嘴手眼身腿脚腹胸腰背肩颈头唇舌牙]上)$/u.test(location)) {
+    return false;
+  }
+  if (/(?:来|去|时|后|前|起来|出来|下去|上来|进去|过来|过去)$/u.test(location)) {
     return false;
   }
   if (location.includes("、")) return false;
@@ -550,6 +784,11 @@ function isPlausibleLocation(value) {
 function isPlausibleCharacterName(value) {
   const name = normalizeOpeningExtractionText(value, 120);
   if (!name || name.length > 60) return false;
+  if (/\{\{|\}\}/u.test(name)
+    && !isEntityPlaceholder(name)
+    && !/^\{\{\s*(?:user|player|char)\s*\}\}$/iu.test(name)) {
+    return false;
+  }
   if (/^[#>*+\-、，,。；;：:\s]/u.test(name)) return false;
   if (/[\n#*]/u.test(name)) return false;
   if (/^(?:第[一二三四五六七八九十百零\d]+阶段|阶段|模块|规则|系统|机制|角色定义|剧情推进|剧情|世界观|背景|序章|终章|双面反差|引擎)/u.test(name)) {
@@ -557,6 +796,24 @@ function isPlausibleCharacterName(value) {
   }
   if (/(?:阶段|规则|机制|定义|引擎|推进|配置|系统)$/u.test(name)) return false;
   return true;
+}
+
+function isEntityPlaceholder(value) {
+  if (!value.startsWith(PLACEHOLDER_OPEN)
+    || !value.endsWith(PLACEHOLDER_CLOSE)) {
+    return false;
+  }
+  const inner = value
+    .slice(PLACEHOLDER_OPEN.length, -PLACEHOLDER_CLOSE.length)
+    .trim();
+  const separator = inner.indexOf("_");
+  if (separator <= 0) return false;
+  const kind = inner.slice(0, separator).toUpperCase();
+  const suffix = inner.slice(separator + 1);
+  const allowed = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-";
+  return ["PERSON", "CHAR", "NPC"].includes(kind)
+    && suffix.length > 0
+    && [...suffix].every(char => allowed.includes(char));
 }
 
 function entryLocationName(entry) {
@@ -567,7 +824,8 @@ function entryLocationName(entry) {
     ),
     120,
   );
-  if (!stripped || /^(?:地点|场景|位置|place|location)$/iu.test(stripped)) {
+  if (!stripped
+    || /^(?:地点资料|场景资料|位置资料|地点|场景|位置|place|location|setting)$/iu.test(stripped)) {
     return "";
   }
   return isPlausibleLocation(stripped) ? stripped : "";
@@ -591,7 +849,7 @@ function trimLocationLead(value) {
 function locationCaptures(textValue) {
   const values = [];
   const explicitPatterns = [
-    /(?:地点|场景|位置|位于|坐落于|来到|走进|身处|抵达|住在|前往|回到)\s*[：:]?\s*([^\n，。；！？!?;]{2,40})/giu,
+    /(?:地点|场景|位置|位于|坐落于|来到|走进|推开|进了?|身处|抵达|住在|前往|回到)\s*[：:]?\s*([^\n，。；！？!?;]{2,40})/giu,
     /(?:location|setting|place)\s*[:：]\s*([^\n,.;!?]{2,60})/gi,
   ];
   for (const pattern of explicitPatterns) {
@@ -599,8 +857,8 @@ function locationCaptures(textValue) {
       values.push(match[1]);
     }
   }
-  if (values.length === 0 && textValue.length <= 200) {
-    const nounPattern = /([\p{Script=Han}A-Za-z0-9·'\-\s]{1,40}(?:旅店|旅馆|酒店|客栈|公寓|宅邸|庄园|学校|学院|大学|医院|公司|咖啡馆|酒吧|餐厅|小镇|城市|村庄|岛屿|港口|车站|机场|宫殿|城堡|森林|沙漠|洞穴|inn|hotel|hostel|apartment|manor|school|college|university|hospital|company|cafe|bar|restaurant|town|city|village|island|port|station|airport|palace|castle|forest|desert|cave))/giu;
+  if (values.length === 0) {
+    const nounPattern = /([\p{Script=Han}A-Za-z0-9·'\-\s]{1,40}(?:旅店|旅馆|酒店|客栈|公寓|宅邸|庄园|学校|学院|大学|医院|公司|咖啡馆|酒吧|餐厅|小镇|城市|村庄|岛屿|港口|车站|机场|宫殿|城堡|森林|沙漠|洞穴|楼|阁|院|府|宅|馆|店|厅|堂|房|间|屋|室|码头|街|巷|坊|inn|hotel|hostel|apartment|manor|school|college|university|hospital|company|cafe|bar|restaurant|town|city|village|island|port|station|airport|palace|castle|forest|desert|cave))/giu;
     for (const match of textValue.matchAll(nounPattern)) {
       values.push(match[1]);
     }
@@ -612,8 +870,37 @@ function locationCaptures(textValue) {
   );
 }
 
-function locationCandidates(card, entries, openings) {
+function locationCandidates(card, entries, selected) {
   const candidates = [];
+  if (selected.text) {
+    for (const entry of referencedEntries(entries, selected.text, "location")) {
+      const lower = selected.text.toLocaleLowerCase("zh-Hans-CN");
+      const value = locationNamesForEntry(entry).find(name =>
+        lower.includes(name.toLocaleLowerCase("zh-Hans-CN")))
+        || entryLocationName(entry);
+      if (!value) continue;
+      candidates.push(createCandidate(
+        "scene.location",
+        value,
+        "worldbook",
+        "worldbook.opening-location-entry",
+        0.88,
+        [entryEvidence(entry), openingEvidence(selected.opening)],
+      ));
+    }
+    if (candidates.length > 0) return candidates.filter(Boolean);
+    for (const value of locationCaptures(selected.text)) {
+      candidates.push(createCandidate(
+        "scene.location",
+        value,
+        "derived",
+        "opening.location-phrase",
+        0.68,
+        [openingEvidence(selected.opening)],
+      ));
+    }
+    return candidates.filter(Boolean);
+  }
   for (const entry of entries.filter(item => item.entryType === "location")) {
     const value = entryLocationName(entry);
     if (!value) continue;
@@ -641,25 +928,24 @@ function locationCandidates(card, entries, openings) {
     }
   }
   if (candidates.length) return candidates.filter(Boolean);
-  const opening = firstOpening(openings);
-  if (!opening) return [];
-  for (const value of locationCaptures(
-    normalizeOpeningExtractionText(opening.content, MAX_OPENING_EXCERPT),
-  )) {
-    candidates.push(createCandidate(
-      "scene.location",
-      value,
-      "derived",
-      "card.opening-location-phrase",
-      0.5,
-      [openingEvidence(opening)],
-    ));
-  }
   return candidates.filter(Boolean);
 }
 
-function timeCandidates(card, openings) {
+function timeCandidates(card, selected) {
   const candidates = [];
+  if (selected.text) {
+    for (const match of selected.text.matchAll(TIME_PATTERN)) {
+      candidates.push(createCandidate(
+        "scene.time",
+        match[1],
+        "derived",
+        "opening.time-keyword",
+        0.82,
+        [openingEvidence(selected.opening)],
+      ));
+    }
+    return candidates.filter(Boolean);
+  }
   const sources = [
     { field: "scenario", label: "卡内场景", value: cardScalar(card, "scenario"), origin: "card", confidence: 0.72 },
     { field: "description", label: "卡内简介", value: cardScalar(card, "description"), origin: "card", confidence: 0.56 },
@@ -675,22 +961,6 @@ function timeCandidates(card, openings) {
         "card.time-keyword",
         source.confidence,
         [cardEvidence(source.field, source.label, source.value)],
-      ));
-    }
-  }
-  const opening = firstOpening(openings);
-  if (opening) {
-    for (const match of normalizeOpeningExtractionText(
-      opening.content,
-      MAX_OPENING_EXCERPT,
-    ).matchAll(TIME_PATTERN)) {
-      candidates.push(createCandidate(
-        "scene.time",
-        match[1],
-        "derived",
-        "card.opening-time-keyword",
-        0.64,
-        [openingEvidence(opening)],
       ));
     }
   }
@@ -721,46 +991,82 @@ function characterName(entry) {
   return "";
 }
 
-function castCandidates(entries) {
+function castCandidates(entries, selected, protagonistNames) {
+  if (!selected.text) return [];
   const names = [];
   const evidenceRefs = [];
-  for (const entry of entries.filter(item => item.entryType === "character")) {
+  const protagonistKeys = new Set(
+    protagonistNames.map(value =>
+      value.toLocaleLowerCase("zh-Hans-CN")),
+  );
+  for (const entry of referencedEntries(entries, selected.text, "character")) {
     const name = characterName(entry);
-    if (!name) continue;
-    names.push(name);
+    if (!name
+      || /^\{\{\s*(?:user|player|char)\s*\}\}$/iu.test(name)
+      || protagonistKeys.has(name.toLocaleLowerCase("zh-Hans-CN"))) {
+      continue;
+    }
+    if (!names.includes(name)) names.push(name);
     evidenceRefs.push(entryEvidence(entry));
   }
-  return [createCandidate(
-    "cast.present",
-    names,
-    "worldbook",
-    "worldbook.character-entry-title",
-    0.68,
-    evidenceRefs,
-  )].filter(Boolean);
+  return names.length
+    ? [createCandidate(
+        "cast.present",
+        names,
+        "derived",
+        "opening.referenced-character-entries",
+        0.78,
+        evidenceRefs,
+      )].filter(Boolean)
+    : [];
 }
 
-function relationPhrase(entry) {
-  const sentences = normalizeOpeningExtractionText(entry.excerpt, 600)
+function relationPhrase(entry, protagonistNames) {
+  const playerAliases = uniqueTextList([
+    "{{user}}",
+    "{user}",
+    "玩家",
+    "你",
+    "您",
+    "小少爷",
+    "少爷",
+    ...protagonistNames,
+  ], 16, 120)
+    .filter(value => value.length >= 1);
+  const sentences = normalizeOpeningExtractionText(
+    entry.matchText || entry.content || entry.excerpt,
+    6000,
+  )
     .split(/(?<=[。！？!?；;])|\n+/u)
     .map(value => value.trim())
     .filter(Boolean);
-  const lowerTerms = RELATION_TERMS.map(term => term.toLocaleLowerCase("zh-Hans-CN"));
   for (const sentence of sentences) {
     const lower = sentence.toLocaleLowerCase("zh-Hans-CN");
-    if (lowerTerms.some(term => lower.includes(term))) {
-      return normalizeOpeningExtractionText(sentence, 240);
+    if (!playerAliases.some(alias =>
+      lower.includes(alias.toLocaleLowerCase("zh-Hans-CN")))) {
+      continue;
+    }
+    for (const term of SORTED_RELATION_TERMS) {
+      if (lower.includes(term.toLocaleLowerCase("zh-Hans-CN"))) {
+        return normalizeOpeningExtractionText(term, 120);
+      }
     }
   }
-  return normalizeOpeningExtractionText(entry.title, 240);
+  return "";
 }
 
-function relationshipCandidates(entries) {
+function relationshipCandidates(entries, presentNames, protagonistNames) {
   const relationships = [];
   const evidenceRefs = [];
+  const presentKeys = new Set(
+    presentNames.map(value => value.toLocaleLowerCase("zh-Hans-CN")),
+  );
   for (const entry of entries.filter(item => item.entryType === "character")) {
     const person = characterName(entry);
-    const relation = relationPhrase(entry);
+    if (!person || !presentKeys.has(person.toLocaleLowerCase("zh-Hans-CN"))) {
+      continue;
+    }
+    const relation = relationPhrase(entry, protagonistNames);
     if (!person || !relation) continue;
     relationships.push({ person, relation });
     evidenceRefs.push(entryEvidence(entry));
@@ -769,14 +1075,15 @@ function relationshipCandidates(entries) {
     "relationships",
     relationships,
     "worldbook",
-    "worldbook.character-relationship-evidence",
-    0.55,
+    "worldbook.explicit-player-relationship",
+    0.72,
     evidenceRefs,
   )].filter(Boolean);
 }
 
-function openingCandidates(openings) {
-  return openings.slice(0, MAX_CANDIDATES_PER_SLOT)
+function openingCandidates(openings, selected) {
+  const source = selected.opening ? [selected.opening] : openings;
+  return source.slice(0, MAX_CANDIDATES_PER_SLOT)
     .map(opening => createCandidate(
       "opening.text",
       {
@@ -958,6 +1265,7 @@ function sourceDigestFor({
   sources,
   entries,
   openings,
+  selectedOpening,
 }) {
   return sha256(canonicalJson({
     ruleVersion: OPENING_EXTRACTION_RULE_VERSION,
@@ -977,6 +1285,9 @@ function sourceDigestFor({
     openings: openings
       .map(opening => [opening.openingId, opening.digest])
       .sort((left, right) => canonicalJson(left).localeCompare(canonicalJson(right))),
+    selectedOpening: selectedOpening
+      ? [selectedOpening.openingId, selectedOpening.digest]
+      : null,
   }));
 }
 
@@ -1009,7 +1320,7 @@ function validateEvidenceRef(ref, allowedSourceIds, allowedOpeningIds) {
       );
     }
     assertBoundedString(ref.field, 80, "OPENING_EXTRACTION_EVIDENCE_INVALID", "Evidence field");
-    assertBoundedString(ref.label, 120, "OPENING_EXTRACTION_EVIDENCE_INVALID", "Evidence label");
+    assertBoundedString(ref.label, 160, "OPENING_EXTRACTION_EVIDENCE_INVALID", "Evidence label");
     assertBoundedString(ref.excerpt, 120, "OPENING_EXTRACTION_EVIDENCE_INVALID", "Evidence excerpt");
     assertBoundedString(ref.digest, 71, "OPENING_EXTRACTION_EVIDENCE_INVALID", "Evidence digest");
     return;
@@ -1023,7 +1334,7 @@ function validateEvidenceRef(ref, allowedSourceIds, allowedOpeningIds) {
       );
     }
     assertBoundedString(ref.openingId, 80, "OPENING_EXTRACTION_EVIDENCE_INVALID", "Evidence opening ID");
-    assertBoundedString(ref.label, 120, "OPENING_EXTRACTION_EVIDENCE_INVALID", "Evidence label");
+    assertBoundedString(ref.label, 160, "OPENING_EXTRACTION_EVIDENCE_INVALID", "Evidence label");
     assertBoundedString(ref.excerpt, 120, "OPENING_EXTRACTION_EVIDENCE_INVALID", "Evidence excerpt");
     assertBoundedString(ref.digest, 71, "OPENING_EXTRACTION_EVIDENCE_INVALID", "Evidence digest");
     if (allowedOpeningIds && !allowedOpeningIds.has(ref.openingId)) {
@@ -1396,6 +1707,8 @@ export function buildOpeningExtraction({
   cardId,
   cardRevision,
   card,
+  selectedOpeningId,
+  openingCatalog = null,
   sources = [],
   entries = [],
   openings = [],
@@ -1425,58 +1738,102 @@ export function buildOpeningExtraction({
       "Readable card data is required",
     );
   }
+  if (selectedOpeningId !== undefined
+    && (typeof selectedOpeningId !== "string"
+      || !selectedOpeningId.trim()
+      || selectedOpeningId.length > 160)) {
+    throw extractionError(
+      "OPENING_EXTRACTION_OPENING_INVALID",
+      "selectedOpeningId must be a non-empty bounded string when provided",
+    );
+  }
+  if (openingCatalog !== null && !isPlainObject(openingCatalog)) {
+    throw extractionError(
+      "OPENING_EXTRACTION_CATALOG_INVALID",
+      "openingCatalog must be an object when provided",
+    );
+  }
   const normalizedSources = normalizeSources(sources);
   const normalizedEntries = normalizeEntries(entries);
   const normalizedOpenings = normalizeOpenings(openings);
+  const selected = selectedOpeningContext({
+    openings: normalizedOpenings,
+    selectedOpeningId,
+    openingCatalog,
+  });
   const narrativeCardEvidence = cardEvidenceFor(
     card,
     ["description", "scenario", "personality"],
   );
-  const openingSupport = openingEvidenceFor(normalizedOpenings);
+  const openingSupport = selected.opening
+    ? [openingEvidence(selected.opening)]
+    : [];
   const characterEvidence = entryEvidenceFor(
     normalizedEntries,
     ["character"],
   );
+  const protagonistNames = protagonistNameCandidates(
+    normalizedEntries,
+    selected,
+  ).map(candidate => candidate.value);
+  const cast = castCandidates(
+    normalizedEntries,
+    selected,
+    protagonistNames,
+  );
+  const presentNames = cast[0]?.value || [];
   const fields = [
-    fieldFrom("protagonist.displayName", [], {
-      supportingEvidence: narrativeCardEvidence.slice(0, 2),
-    }),
-    fieldFrom("protagonist.identity", identityCandidates(card, normalizedEntries), {
-      supportingEvidence: [...narrativeCardEvidence, ...characterEvidence],
-    }),
-    fieldFrom("scene.location", locationCandidates(card, normalizedEntries, normalizedOpenings), {
+    fieldFrom(
+      "protagonist.displayName",
+      protagonistNameCandidates(normalizedEntries, selected),
+      {
+        supportingEvidence: narrativeCardEvidence.slice(0, 2),
+      },
+    ),
+    fieldFrom(
+      "protagonist.identity",
+      identityCandidates(card, normalizedEntries, selected),
+      {
+        supportingEvidence: [...narrativeCardEvidence, ...characterEvidence],
+      },
+    ),
+    fieldFrom("scene.location", locationCandidates(card, normalizedEntries, selected), {
       supportingEvidence: [
         ...cardEvidenceFor(card, ["scenario", "description"]),
         ...openingSupport,
       ],
     }),
-    fieldFrom("scene.time", timeCandidates(card, normalizedOpenings), {
+    fieldFrom("scene.time", timeCandidates(card, selected), {
       supportingEvidence: [
         ...cardEvidenceFor(card, ["scenario", "description"]),
         ...openingSupport,
       ],
     }),
-    fieldFrom("scene.situation", situationCandidates(card, normalizedOpenings), {
+    fieldFrom("scene.situation", situationCandidates(card, selected), {
       supportingEvidence: [
         ...cardEvidenceFor(card, ["scenario", "description"]),
         ...openingSupport,
       ],
     }),
-    fieldFrom("cast.present", castCandidates(normalizedEntries), {
+    fieldFrom("cast.present", cast, {
       supportingEvidence: [
         ...characterEvidence,
         ...cardEvidenceFor(card, ["description", "scenario"]),
         ...openingSupport,
       ],
     }),
-    fieldFrom("relationships", relationshipCandidates(normalizedEntries), {
+    fieldFrom("relationships", relationshipCandidates(
+      normalizedEntries,
+      presentNames,
+      protagonistNames,
+    ), {
       supportingEvidence: [
         ...characterEvidence,
         ...cardEvidenceFor(card, ["description", "scenario"]),
         ...openingSupport,
       ],
     }),
-    fieldFrom("opening.text", openingCandidates(normalizedOpenings), {
+    fieldFrom("opening.text", openingCandidates(normalizedOpenings, selected), {
       supportingEvidence: [
         ...openingSupport,
         ...cardEvidenceFor(card, ["scenario", "description"]),
@@ -1500,6 +1857,7 @@ export function buildOpeningExtraction({
     sources: normalizedSources,
     entries: normalizedEntries,
     openings: normalizedOpenings,
+    selectedOpening: selected.opening,
   });
   const extraction = {
     schemaVersion: OPENING_EXTRACTION_SCHEMA_VERSION,

@@ -1,8 +1,8 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "urn:dsht:starting-package-draft:v2",
-  "title": "DSHT Starting Package Draft v2",
-  "description": "Per-game Page 3 starting package draft. It stores the stable core, adapter-declared modules, target binding and field provenance; it contains no opening text, runtime state or copied source library.",
+  "$id": "urn:dsht:starting-package-draft:v3",
+  "title": "DSHT Starting Package Draft v2/v3",
+  "description": "Per-game Page 3 starting package draft. Version 3 adds a stable selected-opening reference while retaining v2 read compatibility; it contains no opening text, runtime state or copied source library.",
   "type": "object",
   "additionalProperties": false,
   "required": [
@@ -19,7 +19,10 @@
   ],
   "properties": {
     "schemaVersion": {
-      "const": 2
+      "enum": [
+        2,
+        3
+      ]
     },
     "draftId": {
       "$ref": "#/$defs/opaqueId"
@@ -32,6 +35,16 @@
       "enum": [
         "scene",
         "sandbox"
+      ]
+    },
+    "openingPresetRef": {
+      "oneOf": [
+        {
+          "type": "null"
+        },
+        {
+          "$ref": "#/$defs/openingPresetRef"
+        }
       ]
     },
     "target": {
@@ -66,6 +79,23 @@
     }
   },
   "allOf": [
+    {
+      "if": {
+        "properties": {
+          "schemaVersion": {
+            "const": 3
+          }
+        },
+        "required": [
+          "schemaVersion"
+        ]
+      },
+      "then": {
+        "required": [
+          "openingPresetRef"
+        ]
+      }
+    },
     {
       "if": {
         "properties": {
@@ -122,6 +152,89 @@
     "sha256Digest": {
       "type": "string",
       "pattern": "^sha256:[0-9a-f]{64}$"
+    },
+    "openingPresetRef": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "presetId",
+        "contentDigest",
+        "presetDigest",
+        "label",
+        "kind",
+        "impactLevel",
+        "newGameEligibility",
+        "stateSeed"
+      ],
+      "properties": {
+        "presetId": {
+          "$ref": "#/$defs/opaqueId"
+        },
+        "contentDigest": {
+          "$ref": "#/$defs/sha256Digest"
+        },
+        "presetDigest": {
+          "$ref": "#/$defs/sha256Digest"
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 160
+        },
+        "kind": {
+          "type": "string",
+          "maxLength": 40
+        },
+        "impactLevel": {
+          "enum": [
+            "A",
+            "B",
+            "C",
+            "D"
+          ]
+        },
+        "newGameEligibility": {
+          "enum": [
+            "eligible",
+            "review",
+            "ineligible",
+            "unknown"
+          ]
+        },
+        "stateSeed": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "status",
+            "valueCount",
+            "rawDigest"
+          ],
+          "properties": {
+            "kind": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "status": {
+              "type": "string",
+              "maxLength": 40
+            },
+            "valueCount": {
+              "type": "integer",
+              "minimum": 0
+            },
+            "rawDigest": {
+              "oneOf": [
+                {
+                  "type": "null"
+                },
+                {
+                  "$ref": "#/$defs/sha256Digest"
+                }
+              ]
+            }
+          }
+        }
+      }
     },
     "cardRevision": {
       "oneOf": [

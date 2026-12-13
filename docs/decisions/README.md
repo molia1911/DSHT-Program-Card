@@ -10,3 +10,4 @@
 - [`0006-local-extraction-ai-residual-and-freeze.md`](./0006-local-extraction-ai-residual-and-freeze.md)：6X 先做通用字段、关键词和本地规则解析，AI 只补残差；Page 5 冻结产品二快照，Page 6 再交接目标引擎；6A–6E 已实现，真实模型与真实引擎闭环分别受外部端点和宿主 API 阻塞。
 - [`0007-page-3-starting-package.md`](./0007-page-3-starting-package.md)：Page 3 采用共同核心、目标引擎模块、目标绑定和字段 provenance；已批准，7A–7C 已落地，7D 已接通沙盘 Page 3。
 - [`0008-sandbox-is-persistent-state.md`](./0008-sandbox-is-persistent-state.md)：沙盘按目标引擎持续读取和修改的持久状态判定，不按开放世界、题材或资料规模判定；已批准，作为 `0007` 的细化。
+- [`0009-opening-presets-and-state-seeds.md`](./0009-opening-presets-and-state-seeds.md)：作者开场是复合预设，包含隐含绑定、状态种子、世界书依赖和新局风险；已批准并作为 8X 契约基础。

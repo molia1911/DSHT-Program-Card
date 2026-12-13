@@ -161,13 +161,17 @@ export async function buildDeclarativeOpeningBrowserClient({
   const browserModuleId = moduleId ?? packageJson.name;
   validateIdentifier(browserModuleId, "moduleId");
 
-  const [gateView, flowView] = await Promise.all([
+  const [gateView, presetCatalog, flowView] = await Promise.all([
     readFile(new URL("src/client/opening-setup-gate-view.mjs", packageRoot), "utf8"),
+    readFile(new URL("src/client/opening-preset-catalog.mjs", packageRoot), "utf8"),
     readFile(new URL("src/client/opening-flow-view.mjs", packageRoot), "utf8"),
   ]);
+  const openingPresetImportPattern =
+    /^import\s+\{[\s\S]*?\}\s+from\s+["']\.\/opening-preset-catalog\.mjs["'];?\s*\n/m;
   const sources = [
     removeLocalImports(gateView, []),
-    removeLocalImports(flowView, []),
+    removeLocalImports(presetCatalog, []),
+    removeLocalImports(flowView, [openingPresetImportPattern]),
   ];
 
   const source = [

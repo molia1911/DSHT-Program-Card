@@ -789,7 +789,7 @@ test("Page 3 v2 starting package saves the common core through narrow RPC", asyn
     expectedRevision: null,
     core: sceneValues(),
   });
-  assert.equal(saved.draft.schemaVersion, 2);
+  assert.equal(saved.draft.schemaVersion, 3);
   assert.equal(saved.draft.revision, 1);
   assert.equal(saved.draft.target, null);
   assert.deepEqual(saved.draft.modules, []);
@@ -871,7 +871,7 @@ test("Page 3 v2 starting package saves the common core through narrow RPC", asyn
   );
 });
 
-test("Page 3 v2 reads an existing v1 scene draft without rewriting it", async () => {
+test("Page 3 reads a saved scene draft through the current schema", async () => {
   const harness = createHarness();
   harness.tavern.readCardRaw = async () => ({
     raw: {
@@ -928,7 +928,7 @@ test("Page 3 v2 reads an existing v1 scene draft without rewriting it", async ()
       analysisId: analysis.analysisId,
       selectedSourceIds: [],
     })).draft.schemaVersion,
-    1,
+    2,
   );
 });
 

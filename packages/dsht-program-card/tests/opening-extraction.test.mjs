@@ -22,7 +22,7 @@ function rawCard(data = {}) {
         scenario: "清晨，旅店刚开门，客人即将到来。",
         first_mes: "清晨，你把旅店的门推开，海风灌了进来。",
         alternate_greetings: [
-          "傍晚，旧友拖着一只旅行箱站在门口。",
+          "傍晚，旧友拖着一只旅行箱站在海边旅店门口。",
         ],
         extensions: {},
         character_book: {
@@ -128,7 +128,12 @@ function candidateValues(item) {
 
 test("local extraction returns bounded, evidence-backed opening fields", async () => {
   const harness = createHarness();
-  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const initial = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const selectedOpeningId = initial.openings[1].openingId;
+  const analysis = await harness.service.analyzeOpening({
+    gameId: "game-1",
+    selectedOpeningId,
+  });
   const extraction = analysis.extraction;
 
   assert.equal(extraction.schemaVersion, OPENING_EXTRACTION_SCHEMA_VERSION);
@@ -145,7 +150,7 @@ test("local extraction returns bounded, evidence-backed opening fields", async (
     "海边旅店",
   ]);
   assert.deepEqual(candidateValues(field(extraction, "scene.time")), [
-    "清晨",
+    "傍晚",
   ]);
   assert.deepEqual(candidateValues(field(extraction, "cast.present")), [[
     "旧友",
@@ -155,8 +160,8 @@ test("local extraction returns bounded, evidence-backed opening fields", async (
     "旧友",
   );
   assert.equal(field(extraction, "scene.situation").status, "ready");
-  assert.equal(field(extraction, "opening.text").status, "ambiguous");
-  assert.equal(field(extraction, "opening.text").valueCandidates.length, 2);
+  assert.equal(field(extraction, "opening.text").status, "ready");
+  assert.equal(field(extraction, "opening.text").valueCandidates.length, 1);
   assert.equal(
     field(extraction, "engine.programVariables").status,
     "unsupported",
@@ -189,6 +194,236 @@ test("local extraction returns bounded, evidence-backed opening fields", async (
     harness.calls.some(call => call[0] === "runTask"),
     false,
   );
+});
+
+test("opening evidence accepts the contract's 160-character label limit", async () => {
+  const longLabel = "开".repeat(130);
+  const harness = createHarness({
+    card: rawCard({
+      first_mes: longLabel + "\n" + "正文".repeat(170),
+      alternate_greetings: [],
+    }),
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const openingField = field(analysis.extraction, "opening.text");
+  const openingCandidate = openingField.valueCandidates[0];
+  const evidenceLabel = openingCandidate
+    .evidenceRefs.find(ref => ref.kind === "card-opening").label;
+
+  assert.equal(analysis.openingCatalog.presets[0].label.length, 130);
+  assert.equal(openingCandidate.value.preview.length, 320);
+  assert.equal(evidenceLabel.length, 130);
+  assert.equal(validateOpeningExtraction(analysis.extraction), true);
+});
+
+test("selected narrative opening supplies stage facts and never leaks the HTML cover placeholder", async () => {
+  const harness = createHarness({
+    card: rawCard({
+      scenario: "",
+      first_mes: "```html\n<!doctype html><html><head><style>"
+        + "body{color:#fff}".repeat(80)
+        + "</style></head><body><h1>封面</h1></body></html>\n```",
+      alternate_greetings: [
+        "晚上，天赐回到凤来楼。林晚站在三楼走廊里等他，两人是多年未见的旧识。",
+      ],
+      character_book: { entries: [] },
+    }),
+    entries: [
+      {
+        title: "User成年",
+        keys: [],
+        content: "**姓名：** 天赐\n**性别：** 男",
+      },
+      {
+        title: "人物·林晚",
+        keys: ["林晚"],
+        content: "林晚是凤来楼的旧识，与天赐多年未见。",
+      },
+      {
+        title: "地点·凤来楼",
+        keys: ["凤来楼"],
+        content: "凤来楼是京城的酒楼，三楼走廊连接各处房间。",
+      },
+    ],
+  });
+  const initial = await harness.service.analyzeOpening({ gameId: "game-1" });
+  assert.equal(initial.openings[0].preview.includes("HTML 展示内容"), true);
+  assert.equal(
+    candidateValues(field(initial.extraction, "scene.situation"))
+      .some(value => String(value).includes("HTML 展示内容")),
+    false,
+  );
+
+  const analysis = await harness.service.analyzeOpening({
+    gameId: "game-1",
+    selectedOpeningId: initial.openings[1].openingId,
+  });
+  const extraction = analysis.extraction;
+
+  assert.equal(
+    field(extraction, "protagonist.displayName").valueCandidates[0].value,
+    "天赐",
+  );
+  assert.deepEqual(candidateValues(field(extraction, "cast.present")), [["林晚"]]);
+  assert.deepEqual(candidateValues(field(extraction, "scene.location")), ["凤来楼"]);
+  assert.deepEqual(candidateValues(field(extraction, "scene.time")), ["晚上"]);
+  assert.match(
+    field(extraction, "scene.situation").valueCandidates[0].value,
+    /林晚/u,
+  );
+  assert.equal(analysis.selectedOpening.presetId, initial.openings[1].openingId);
+  assert.equal(analysis.selectedOpening.usableForFacts, true);
+});
+
+test("a selected cover or interview never becomes stage evidence", async () => {
+  const harness = createHarness({
+    card: rawCard({
+      scenario: "清晨，海边旅店刚刚开门。",
+      first_mes: "请选择你的身份、年龄和偏好。",
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [],
+    worldbooks: false,
+  });
+  const initial = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const analysis = await harness.service.analyzeOpening({
+    gameId: "game-1",
+    selectedOpeningId: initial.openings[0].openingId,
+  });
+  const extraction = analysis.extraction;
+
+  assert.equal(analysis.selectedOpening.usableForFacts, false);
+  assert.equal(field(extraction, "cast.present").status, "missing");
+  assert.equal(
+    field(extraction, "scene.situation").valueCandidates.some(candidate =>
+      String(candidate.value).includes("请选择")),
+    false,
+  );
+});
+
+test("selected narrative binds placeholder characters and rejects body-part pseudo-locations", async () => {
+  const placeholderName = String.fromCharCode(123, 123)
+    + ["PERSON", "7eszshls"].join("_")
+    + String.fromCharCode(125, 125);
+  const harness = createHarness({
+    card: rawCard({
+      scenario: "",
+      first_mes: "深夜，天赐靠在凤来楼的枕头上。" + placeholderName + "刚从浴桶里爬出来，走进屋里。",
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [
+      {
+        title: "User成年",
+        keys: [],
+        content: "**姓名：** 天赐\n**性别：** 男",
+      },
+      {
+        title: placeholderName,
+        keys: [placeholderName, "如烟"],
+        content: "如烟妈妈是凤来楼资历最老的窑姐儿。",
+      },
+      {
+        title: "地点·柳巷",
+        keys: [],
+        content: "柳巷位于京城南城。".repeat(40)
+          + "\n**凤来楼：**\n凤来楼是柳巷最繁华的销金窟，三层朱漆木楼。",
+      },
+    ],
+  });
+  const initial = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const analysis = await harness.service.analyzeOpening({
+    gameId: "game-1",
+    selectedOpeningId: initial.openings[0].openingId,
+  });
+  const location = field(analysis.extraction, "scene.location");
+  const cast = field(analysis.extraction, "cast.present");
+  const situation = field(analysis.extraction, "scene.situation");
+
+  assert.equal(candidateValues(location).includes("怀里"), false);
+  assert.equal(candidateValues(location).includes("房门的时候"), false);
+  assert.equal(
+    candidateValues(location).some(value => value.includes("凤来楼")),
+    true,
+  );
+  assert.deepEqual(candidateValues(cast), [[placeholderName]]);
+  assert.equal(
+    String(situation.valueCandidates[0]?.value || "").length <= 240,
+    true,
+  );
+});
+
+test("relationships use explicit player-facing roles instead of character biographies", async () => {
+  const motherName = String.fromCharCode(123, 123)
+    + ["PERSON", "mother01"].join("_")
+    + String.fromCharCode(125, 125);
+  const strangerName = String.fromCharCode(123, 123)
+    + ["PERSON", "stranger02"].join("_")
+    + String.fromCharCode(125, 125);
+  const harness = createHarness({
+    card: rawCard({
+      scenario: "",
+      first_mes: "傍晚，天赐回到凤来楼。" + motherName + "迎上来，"
+        + strangerName + "站在门边。",
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [
+      {
+        title: "User成年",
+        keys: [],
+        content: "**姓名：** 天赐\n**性别：** 男",
+      },
+      {
+        title: motherName,
+        keys: [motherName],
+        content: "天赐的亲生母亲，四十三岁，掌管天家内宅。",
+      },
+      {
+        title: strangerName,
+        keys: [strangerName],
+        content: "北方京城南郊屠户家庭出身，母亲早逝，家中三个兄弟。",
+      },
+    ],
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const relationships = field(analysis.extraction, "relationships");
+
+  assert.deepEqual(
+    relationships.valueCandidates[0]?.value || [],
+    [{ person: motherName, relation: "亲生母亲" }],
+  );
+  assert.equal(
+    JSON.stringify(relationships.valueCandidates).includes("母亲早逝"),
+    false,
+  );
+});
+
+test("long bodies provide match evidence without leaking into public excerpts", async () => {
+  const filler = "旧城街景与楼内陈设。".repeat(24);
+  const harness = createHarness({
+    card: rawCard({
+      scenario: "",
+      first_mes: "深夜，你推门回到凤来楼，楼里只剩一盏灯。你沿着走廊走向房间。",
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [{
+      title: "地点资料",
+      keys: [],
+      content: filler + "\n**凤来楼：**\n凤来楼是京城最有名的酒楼。",
+    }],
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const location = field(analysis.extraction, "scene.location");
+
+  assert.deepEqual(candidateValues(location), ["凤来楼"]);
+  assert.equal(
+    location.evidenceRefs.every(ref => (ref.excerpt || "").length <= 120),
+    true,
+  );
+  assert.equal(JSON.stringify(analysis).includes(filler), false);
 });
 
 test("complex worldbooks remain excerpted and deterministic", async () => {

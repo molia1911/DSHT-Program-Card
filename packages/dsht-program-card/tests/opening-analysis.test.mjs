@@ -125,6 +125,10 @@ test("ordinary cards are analyzed without a program-card marker", async () => {
   assert.equal(result.styleProfile.worldBases[0].id, "realistic");
   assert.equal(result.styleProfile.worldBases[0].evidence.length > 0, true);
   assert.equal(result.openings.length, 2);
+  assert.equal(result.openingCatalog.presetCount, 2);
+  assert.equal(result.openingCatalog.presets[0].sourceRef.cardId, "cards/current");
+  assert.equal(result.openingCatalog.presets[0].sourceRef.cardRevision, 3);
+  assert.equal(typeof result.openingCatalog.digest, "string");
   assert.equal(
     result.openings[0].content,
     "清晨，你把旅店的门推开，海风灌了进来。",
@@ -160,6 +164,34 @@ test("fantasy labels do not automatically enable a sandbox opening", async () =>
   );
   assert.notEqual(result.capabilityHypothesis.sandbox.status, "available");
   assert.equal(result.capabilityHypothesis.scene.status, "partial");
+});
+
+test("analysis binds the selected opening id and digest into the current analysis", async () => {
+  const harness = createHarness();
+  const initial = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const selected = initial.openingCatalog.presets[1];
+  const bound = await harness.service.analyzeOpening({
+    gameId: "game-1",
+    selectedOpeningId: selected.presetId,
+    selectedOpeningDigest: selected.contentDigest,
+  });
+
+  assert.equal(bound.selectedOpening.presetId, selected.presetId);
+  assert.equal(bound.selectedOpening.contentDigest, selected.contentDigest);
+  assert.notEqual(bound.analysisId, initial.analysisId);
+  assert.equal(
+    bound.extraction.fields.find(field =>
+      field.slotId === "opening.text").valueCandidates[0].value.openingId,
+    initial.openings[1].openingId,
+  );
+  await assert.rejects(
+    harness.service.analyzeOpening({
+      gameId: "game-1",
+      selectedOpeningId: selected.presetId,
+      selectedOpeningDigest: "sha256:" + "0".repeat(64),
+    }),
+    error => error?.code === "OPENING_ANALYSIS_OPENING_CHANGED",
+  );
 });
 
 test("the player can narrow the worldbook scope with stable source ids", async () => {

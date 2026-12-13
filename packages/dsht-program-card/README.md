@@ -13,6 +13,7 @@ src/services/
   opening-engine-handoff.mjs
   opening-extraction.mjs
   opening-package-review.mjs
+  opening-presets.mjs
   opening-review.mjs
   opening-session-client-projection.mjs
   opening-session-initialization-preparation.mjs
@@ -72,4 +73,4 @@ client.js
 npm run test:core
 ```
 
-当前 Node 测试为 618 项；两个 test-only fixture 共 51 项测试，由根目录 `npm run test:fixtures` 执行。交付用 `client.js` 由 `npm --prefix packages/dsht-program-card run build:client` 从连续开局客户端源文件生成。`build:opening-client` 生成独立命名的声明式客户端文件；`build:legacy-client` 只用于保留旧 v1 回归，不作为候选包默认产物。6C 已通过本地 Gemma4-26B 真实候选验收，6D 已验证 AI provenance 和冻结；6E 的显式适配器和无适配器失败关闭已完成。7B–7E 已实现按局 Starting Package、目标能力、沙盘 Page 3、v2 冻结和字段级交接；7F 已实现解除关联提醒和宿主删除墓碑。隔离宿主 `rc.28` 已通过 Page 5 冻结/刷新、Page 6 unavailable、解除关联、归档/删除、390px、重启和真实 Gemma 长响应取消验收；真实 Target Capability、适配器和真实目标引擎闭环仍未完成。
+当前 Node 测试为 648 项；两个 test-only fixture 共 51 项测试，由根目录 `npm run test:fixtures` 执行。交付用 `client.js` 由 `npm --prefix packages/dsht-program-card run build:client` 从连续开局客户端源文件生成。`build:opening-client` 生成独立命名的声明式客户端文件；`build:legacy-client` 只用于保留旧 v1 回归，不作为候选包默认产物。6C 已通过本地 Gemma4-26B 真实候选验收，6D 已验证 AI provenance 和冻结；6E 的显式适配器和无适配器失败关闭已完成。7B–7E 已实现按局 Starting Package、目标能力、沙盘 Page 3、v2 冻结和字段级交接；7F 已实现解除关联提醒和宿主删除墓碑。8A–8F 已实现 Opening Preset v1、最多 256 个开场的本地索引、Stage 2 预检、Stage 3 选中开场绑定、Stage 4 开场白投影和 Repository v3。`rc.38` 已在隔离宿主用 54 开场真实卡验证正式叙事自动绑定、天赐/凤来楼/前两短句情境、明确关系过滤、Stage 4–6、刷新和 390px；最终玩家视觉与交互体验仍待确认。真实 Target Capability、适配器和真实目标引擎闭环仍未完成。
