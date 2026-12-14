@@ -307,7 +307,7 @@
             "properties": {
               "path": {
                 "type": "string",
-                "pattern": "^[A-Za-z0-9_.-]{1,128}$"
+                "pattern": "^[A-Za-z_][A-Za-z\\d_.-]{0,127}$"
               },
               "type": {
                 "enum": [

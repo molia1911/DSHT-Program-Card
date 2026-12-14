@@ -20,6 +20,61 @@ const CARD_STATE_LABELS = Object.freeze({
   incompatible: "能力声明不兼容",
 });
 
+function studioDraftFromModel(model) {
+  return {
+    displayName: model?.model?.protagonist?.displayName ?? "",
+    identity: model?.model?.protagonist?.identity ?? "",
+    location: model?.model?.scene?.location ?? "",
+    time: model?.model?.scene?.time ?? "",
+    situation: model?.model?.scene?.situation ?? "",
+    cast: Array.isArray(model?.model?.cast)
+      ? model.model.cast.join("\n")
+      : "",
+    relationships: Array.isArray(model?.model?.relationships)
+      ? model.model.relationships
+          .map(item => item.person + " | " + item.relation)
+          .join("\n")
+      : "",
+  };
+}
+
+function studioLines(value) {
+  return String(value ?? "")
+    .split(/\r?\n/u)
+    .map(line => line.trim())
+    .filter(Boolean);
+}
+
+function studioBodyFromDraft(model, draft) {
+  const relationships = studioLines(draft?.relationships)
+    .map(line => {
+      const parts = line.split(/\s*[|｜]\s*/u);
+      if (parts.length < 2) return null;
+      const person = parts[0].trim();
+      const relation = parts.slice(1).join(" | ").trim();
+      return person && relation ? { person, relation } : null;
+    })
+    .filter(Boolean);
+  return {
+    protagonist: {
+      displayName: String(draft?.displayName ?? "").trim(),
+      identity: String(draft?.identity ?? "").trim(),
+    },
+    scene: {
+      location: String(draft?.location ?? "").trim(),
+      time: String(draft?.time ?? "").trim(),
+      situation: String(draft?.situation ?? "").trim(),
+    },
+    cast: studioLines(draft?.cast),
+    relationships,
+    stateVariables: model?.model?.stateVariables ?? [],
+    allowedActions: model?.model?.allowedActions ?? [],
+    minimumRules: model?.model?.minimumRules ?? [],
+    limitations: model?.model?.limitations ?? [],
+    requiredConfirmations: model?.model?.requiredConfirmations ?? [],
+  };
+}
+
 /**
  * The management panel lists usable cards and linked cards that need repair.
  * Unsupported, missing and incompatible imports are diagnostics, not product
@@ -105,6 +160,8 @@ export function registerOpeningSetupGateClient({
     error: null,
     cards: [],
     cardsError: null,
+    studioAvailable: true,
+    studioError: null,
   });
 
   function publish(next) {
@@ -252,6 +309,13 @@ export function registerOpeningSetupGateClient({
         ? settingsError({
             code: value.cardsError.code,
             message: value.cardsError.message,
+          })
+        : null,
+      studioAvailable: value.studioAvailable !== false,
+      studioError: value.studioError
+        ? settingsError({
+            code: value.studioError.code,
+            message: value.studioError.message,
           })
         : null,
     });
@@ -571,11 +635,132 @@ export function registerOpeningSetupGateClient({
   function OpeningSetupPanel() {
     const [snapshot, setSnapshot] = React.useState(state);
     const [unlinkConfirmId, setUnlinkConfirmId] = React.useState("");
+    const [studio, setStudio] = React.useState({
+      cardId: "",
+      loading: false,
+      busy: false,
+      data: null,
+      error: null,
+    });
+    const [studioDraft, setStudioDraft] = React.useState(null);
     React.useEffect(() => {
       const unsubscribe = subscribe(() => setSnapshot(state));
       void refresh();
       return unsubscribe;
     }, []);
+
+    async function openStudio(cardId) {
+      setStudio({
+        cardId,
+        loading: true,
+        busy: false,
+        data: null,
+        error: null,
+      });
+      setStudioDraft(null);
+      try {
+        const data = await tavernUi.callHost(pluginName + "/studio", {
+          op: "read",
+          cardId,
+        });
+        setStudio({
+          cardId,
+          loading: false,
+          busy: false,
+          data,
+          error: null,
+        });
+        setStudioDraft(data?.record?.model
+          ? studioDraftFromModel(data.record.model)
+          : null);
+      } catch (error) {
+        setStudio({
+          cardId,
+          loading: false,
+          busy: false,
+          data: null,
+          error: settingsError(error),
+        });
+      }
+    }
+
+    function closeStudio() {
+      setStudio({
+        cardId: "",
+        loading: false,
+        busy: false,
+        data: null,
+        error: null,
+      });
+      setStudioDraft(null);
+    }
+
+    async function runStudio(operation, payload = {}) {
+      const cardId = studio.cardId;
+      if (!cardId) return;
+      setStudio(previous => ({ ...previous, busy: true, error: null }));
+      try {
+        const response = await tavernUi.callHost(pluginName + "/studio", {
+          op: operation,
+          cardId,
+          ...payload,
+        });
+        const data = response?.studio ?? response;
+        setStudio(previous => ({
+          ...previous,
+          busy: false,
+          data,
+          error: null,
+        }));
+        setStudioDraft(data?.record?.model
+          ? studioDraftFromModel(data.record.model)
+          : null);
+      } catch (error) {
+        setStudio(previous => ({
+          ...previous,
+          busy: false,
+          error: settingsError(error),
+        }));
+      }
+    }
+
+    const studioModel = studio.data?.record?.model ?? null;
+    const studioBuild = studio.data?.record?.latestBuild ?? null;
+    const studioBinding = studio.data?.record?.binding ?? null;
+    const studioReleases = studio.data?.record?.releases ?? [];
+    const studioDiagnostics = studio.data?.diagnostics ?? [];
+    const studioCard = snapshot.cards.find(card => card.cardId === studio.cardId);
+    const draft = studioDraft ?? (studioModel ? studioDraftFromModel(studioModel) : null);
+    const studioField = (label, key, multiline = false) => h("label", {
+      style: {
+        display: "grid",
+        gap: "4px",
+        minWidth: 0,
+        fontSize: "11px",
+      },
+    },
+      h("span", { style: { opacity: .72 } }, label),
+      multiline
+        ? h("textarea", {
+            value: draft?.[key] ?? "",
+            disabled: studio.busy,
+            rows: key === "situation" ? 4 : 3,
+            onChange: event => setStudioDraft(previous => ({
+              ...(previous ?? draft ?? {}),
+              [key]: event.target.value,
+            })),
+            style: { width: "100%", boxSizing: "border-box", resize: "vertical" },
+          })
+        : h("input", {
+            value: draft?.[key] ?? "",
+            disabled: studio.busy,
+            onChange: event => setStudioDraft(previous => ({
+              ...(previous ?? draft ?? {}),
+              [key]: event.target.value,
+            })),
+            style: { width: "100%", boxSizing: "border-box" },
+          }),
+    );
 
     const checked = snapshot.openingSetupEnabled === true;
     const cardRows = openingSetupVisibleCards(snapshot.cards).map(card => {
@@ -620,21 +805,39 @@ export function registerOpeningSetupGateClient({
               },
             }, stateLabel),
           ),
-          h("button", {
-            type: "button",
-            disabled: buttonDisabled,
-            "aria-pressed": card.linked === true,
-            onClick: () => {
-              if (card.linked === true && !canRelink) {
-                setUnlinkConfirmId(card.cardId);
-                return;
-              }
-              void setCardLinked(
-                card.cardId,
-                canRelink || card.linked !== true,
-              );
+          h("div", {
+            style: {
+              display: "flex",
+              gap: "8px",
+              alignItems: "center",
+              flexWrap: "wrap",
+              justifyContent: "flex-end",
             },
-          }, buttonLabel),
+          },
+            h("button", {
+              type: "button",
+              disabled: snapshot.busy || snapshot.studioAvailable === false,
+              title: snapshot.studioAvailable === false
+                ? snapshot.studioError?.message || "当前宿主无法打开 Studio"
+                : "打开程序版本 Studio",
+              onClick: () => void openStudio(card.cardId),
+            }, "Studio"),
+            h("button", {
+              type: "button",
+              disabled: buttonDisabled,
+              "aria-pressed": card.linked === true,
+              onClick: () => {
+                if (card.linked === true && !canRelink) {
+                  setUnlinkConfirmId(card.cardId);
+                  return;
+                }
+                void setCardLinked(
+                  card.cardId,
+                  canRelink || card.linked !== true,
+                );
+              },
+            }, buttonLabel),
+          ),
         ),
         unlinkConfirmId === card.cardId
           ? h("section", {
@@ -755,6 +958,277 @@ export function registerOpeningSetupGateClient({
                   "还没有可管理的人物卡。宿主已导入且可读取的卡会出现在这里。",
                 ),
       ),
+      studio.cardId
+        ? h("div", {
+            role: "presentation",
+            style: {
+              position: "fixed",
+              inset: 0,
+              zIndex: 80,
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              padding: "18px",
+              background: "rgba(8, 12, 20, .56)",
+              backdropFilter: "blur(4px)",
+            },
+            onClick: closeStudio,
+          },
+            h("section", {
+              role: "dialog",
+              "aria-modal": "true",
+              "aria-label": "程序版本 Studio",
+              "data-program-studio": studio.cardId,
+              onClick: event => event.stopPropagation(),
+              style: {
+                width: "min(760px, 100%)",
+                maxHeight: "86vh",
+                overflow: "auto",
+                padding: "18px",
+                borderRadius: "18px",
+                background: "var(--dsw-alias-bg-elevated, #fff)",
+                color: "var(--dsw-alias-label-primary, inherit)",
+                boxShadow: "0 24px 80px rgba(0,0,0,.32)",
+                display: "grid",
+                gap: "14px",
+              },
+            },
+              h("header", {
+                style: {
+                  display: "flex",
+                  alignItems: "flex-start",
+                  justifyContent: "space-between",
+                  gap: "12px",
+                },
+              },
+                h("div", null,
+                  h("h3", { style: { margin: "0 0 4px" } }, "程序版本 · Studio"),
+                  h("p", {
+                    style: { margin: 0, opacity: .72, fontSize: "12px" },
+                  },
+                    (studioCard?.name || studioCard?.fileName || studio.cardId)
+                    + (studio.data
+                      ? " · Studio revision " + studio.data.record.revision
+                      : ""),
+                  ),
+                ),
+                h("button", {
+                  type: "button",
+                  onClick: closeStudio,
+                }, "关闭"),
+              ),
+              studio.loading
+                ? h("p", null, "正在读取这张卡的 Studio 状态…")
+                : studio.error
+                  ? h("p", {
+                      role: "alert",
+                      style: { color: "#b54a3a" },
+                    }, studio.error.message)
+                  : !studio.data
+                    ? h("p", null, "没有取得 Studio 状态。")
+                    : h("div", { style: { display: "grid", gap: "12px" } },
+                        h("div", {
+                          style: {
+                            display: "flex",
+                            gap: "10px",
+                            flexWrap: "wrap",
+                            fontSize: "11px",
+                            opacity: .72,
+                          },
+                        },
+                          h("span", null, "卡片 revision " + studio.data.cardRevision),
+                          h("span", null, "Studio revision " + studio.data.record.revision),
+                          studio.data.stale?.model
+                            ? h("strong", {
+                                style: { color: "#b54a3a" },
+                              }, "卡片已更新，模型需要复核")
+                            : null,
+                        ),
+                        studioModel
+                          ? h("div", {
+                              style: {
+                                display: "flex",
+                                gap: "10px",
+                                flexWrap: "wrap",
+                                fontSize: "11px",
+                                opacity: .72,
+                              },
+                            },
+                              h("span", null,
+                                "模型 " + studioModel.modelRevision
+                                + " · " + studioModel.modelDigest.slice(0, 23)),
+                              h("span", null,
+                                "来源 " + studioModel.sourceSetRef.sources.length + " 个"),
+                              h("span", null,
+                                "模块 " + studioModel.model.modules
+                                  .map(module => module.moduleId)
+                                  .join(" / ")),
+                            )
+                          : null,
+                        studioModel
+                          ? h("details", {
+                              style: {
+                                padding: "8px 10px",
+                                border: "1px solid color-mix(in srgb, currentColor 14%, transparent)",
+                                borderRadius: "10px",
+                              },
+                            },
+                              h("summary", {
+                                style: { cursor: "pointer", fontSize: "11.5px" },
+                              }, "模型来源与限制"),
+                              h("ul", {
+                                style: {
+                                  margin: "8px 0 0",
+                                  paddingLeft: "18px",
+                                  fontSize: "11px",
+                                  lineHeight: 1.6,
+                                },
+                              },
+                                studioModel.sourceSetRef.sources.map(source => h("li", {
+                                  key: source.sourceId,
+                                }, source.name + " · " + source.entryCount + " 条")),
+                                studioModel.model.limitations.map(text => h("li", {
+                                  key: text,
+                                }, text)),
+                              ),
+                            )
+                          : null,
+                        !studioModel
+                          ? h("div", { style: { display: "grid", gap: "8px" } },
+                              h("p", {
+                                style: { margin: 0, lineHeight: 1.6 },
+                              },
+                                "这张卡还没有 Program Model。生成会读取当前卡与受限世界书，"
+                                + "并优先选择正式叙事开场；不会复制整张卡或整本世界书。",
+                              ),
+                              h("button", {
+                                type: "button",
+                                disabled: studio.busy,
+                                onClick: () => void runStudio("generate", {
+                                  expectedRevision: studio.data.record.revision,
+                                }),
+                              }, studio.busy ? "正在生成…" : "读取卡片并生成模型"),
+                            )
+                          : h("div", { style: { display: "grid", gap: "10px" } },
+                              h("div", {
+                                style: {
+                                  display: "grid",
+                                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                                  gap: "10px",
+                                },
+                              },
+                                studioField("玩家称呼", "displayName"),
+                                studioField("身份 / 职业", "identity"),
+                                studioField("开场地点", "location"),
+                                studioField("时间 / 时点", "time"),
+                              ),
+                              studioField("开场情境", "situation", true),
+                              studioField("在场人物（每行一个）", "cast", true),
+                              studioField("初始关系（每行：人物 | 关系）", "relationships", true),
+                              h("div", {
+                                style: { display: "flex", gap: "8px", flexWrap: "wrap" },
+                              },
+                                h("button", {
+                                  type: "button",
+                                  disabled: studio.busy,
+                                  onClick: () => void runStudio("save", {
+                                    expectedRevision: studio.data.record.revision,
+                                    body: studioBodyFromDraft(studioModel, draft),
+                                  }),
+                                }, "保存模型"),
+                                h("button", {
+                                  type: "button",
+                                  disabled: studio.busy,
+                                  onClick: () => void runStudio("build", {
+                                    expectedRevision: studio.data.record.revision,
+                                  }),
+                                }, "构建"),
+                                h("button", {
+                                  type: "button",
+                                  disabled: studio.busy || studioBuild?.status !== "succeeded",
+                                  onClick: () => void runStudio("publish", {
+                                    expectedRevision: studio.data.record.revision,
+                                    buildId: studioBuild.buildId,
+                                  }),
+                                }, "发布 Release"),
+                              ),
+                            ),
+                        studioBuild
+                          ? h("section", {
+                              style: {
+                                display: "grid",
+                                gap: "6px",
+                                paddingTop: "10px",
+                                borderTop: "1px solid color-mix(in srgb, currentColor 14%, transparent)",
+                              },
+                            },
+                              h("h4", { style: { margin: 0 } }, "Build"),
+                              h("p", {
+                                style: { margin: 0, fontSize: "12px", opacity: .78 },
+                              },
+                                "状态：" + studioBuild.status
+                                + (studioBuild.buildDigest
+                                  ? " · " + studioBuild.buildDigest.slice(0, 23)
+                                  : ""),
+                              ),
+                              studioDiagnostics.length
+                                ? h("ul", {
+                                    style: {
+                                      margin: 0,
+                                      paddingLeft: "18px",
+                                      fontSize: "11.5px",
+                                      lineHeight: 1.6,
+                                    },
+                                  },
+                                    studioDiagnostics.map(item => h("li", {
+                                      key: item.code + ":" + item.message,
+                                      "data-severity": item.severity,
+                                      style: {
+                                        color: item.severity === "error"
+                                          ? "#b54a3a"
+                                          : undefined,
+                                      },
+                                    }, item.message)),
+                                  )
+                                : null,
+                            )
+                          : null,
+                        studioBinding
+                          ? h("section", { style: { display: "grid", gap: "4px" } },
+                              h("h4", { style: { margin: 0 } }, "Binding"),
+                              h("p", {
+                                style: { margin: 0, fontSize: "12px", opacity: .78 },
+                              },
+                                "状态：" + studioBinding.status
+                                + " · " + (studioBinding.releaseRef?.releaseVersion ?? "未绑定"),
+                              ),
+                            )
+                          : null,
+                        studioReleases.length
+                          ? h("section", { style: { display: "grid", gap: "4px" } },
+                              h("h4", { style: { margin: 0 } }, "Releases"),
+                              h("ul", {
+                                style: {
+                                  margin: 0,
+                                  paddingLeft: "18px",
+                                  fontSize: "11.5px",
+                                  lineHeight: 1.6,
+                                },
+                              },
+                                studioReleases.slice().reverse().map(release => h("li", {
+                                  key: release.releaseId,
+                                },
+                                  release.releaseVersion
+                                  + " · " + release.releaseDigest.slice(0, 23)
+                                  + " · " + release.lifecycleStatus,
+                                )),
+                              ),
+                            )
+                          : null,
+                      ),
+            ),
+          )
+        : null,
     );
   }
 

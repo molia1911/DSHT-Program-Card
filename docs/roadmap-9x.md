@@ -1,6 +1,6 @@
 # 9X：统一生命周期、Studio 上游与 Runtime 下游
 
-- 状态：9A 与 9A.1 已完成；9B 最小 Studio 为下一阶段；保持 `technical-preview`
+- 状态：9A、9A.1 与 9B 最小 Studio 已完成；9C 最小 Runtime 为下一阶段；保持 `technical-preview`
 - 更新日期：2026-12-14
 - 前置基线：8A–8G 已完成；Page 1–6、起始包、开场预设、审核冻结和生命周期清理已通过隔离环境技术验收
 - 现有产品状态：`technical-preview`，不是 production，不宣称已经具备持续游玩能力
@@ -347,7 +347,7 @@ C. 审核与开始
 
 9A.1 的语义闭环和 `rc.46` 基础视觉修复已通过；完整视觉密度和移动端体验延期到 9F。A2–A3 的轻量 `scanOpening`、换源差异预览和 B3 共享视图属于后续优化，不阻塞 9B。
 
-### 9B：最小 Studio 上游
+### 9B：最小 Studio 上游（已完成）
 
 #### 目标
 
@@ -370,6 +370,17 @@ C. 审核与开始
 - 未通过校验的模型不能发布 Release；
 - 普通叙事卡不能被伪装成完整程序式卡；
 - 至少一张真实卡能生成可被 Opening 引用的 Release。
+
+#### 实现结果
+
+- 卡片级 Studio 入口位于右侧“通用开局”面板；
+- 新增卡片级 `Program Model / Build / Release / Binding` 服务和插件数据存储；
+- 复用 A2–A3 卡片分析，优先选择正式叙事开场；
+- 玩家可修改玩家称呼、身份、地点、时间、情境、在场人物和初始关系；
+- Build 包含确定性校验、最小 `observe` 模拟和 `scene-only` 警告；
+- 真实卡《妓院窑姐儿v1.3》完成 `Program Model → Build → Release 0.1.0 → Binding active`；
+- 插件数据约 14 KiB，不复制 1 MiB 原卡正文；
+- 详见 [`9b-minimal-studio.md`](./acceptance/9b-minimal-studio.md) 和 [`9b-minimal-studio.md`](./architecture/9b-minimal-studio.md)。
 
 ### 9C：最小 Runtime 下游
 

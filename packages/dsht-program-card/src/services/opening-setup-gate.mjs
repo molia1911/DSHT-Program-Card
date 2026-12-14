@@ -57,6 +57,9 @@ import {
   handoffFrozenStartingPackage,
   openingHandoffStaleReason,
 } from "./opening-engine-handoff.mjs";
+import { createProgramStudioService } from "./program-studio.mjs";
+import { registerProgramStudioHostHandlers } from "./program-studio-host-handlers.mjs";
+import { createProgramStudioRepository } from "../storage/program-studio-repository.mjs";
 
 const HANDLER_NAME = /^[a-z0-9][a-z0-9._:/-]{0,95}$/;
 const SETTING_KEY = "openingSetupEnabled";
@@ -180,6 +183,8 @@ export function createOpeningSetupGate({
       let decisionRepositoryError = null;
       let analysisService = null;
       let analysisServiceError = null;
+      let studioService = null;
+      let studioServiceError = null;
       const activeAiRequests = new Map();
       let aiMemberDispose = null;
       let aiMemberRegistered = false;
@@ -204,6 +209,15 @@ export function createOpeningSetupGate({
       } catch (error) {
         analysisServiceError = error;
       }
+      try {
+        studioService = createProgramStudioService({
+          tavern,
+          analysisService,
+          repository: createProgramStudioRepository({ tavern }),
+        });
+      } catch (error) {
+        studioServiceError = error;
+      }
 
       async function snapshot() {
         let cards = [];
@@ -220,6 +234,8 @@ export function createOpeningSetupGate({
           active: featureDispose !== null,
           persisted,
           error: publicError(featureError),
+          studioAvailable: studioService !== null,
+          studioError: publicError(studioServiceError),
           cards,
           cardsError,
         };
@@ -2188,7 +2204,11 @@ export function createOpeningSetupGate({
               try {
                 disposeFeature();
               } finally {
-                disposeHandler?.();
+                try {
+                  disposeStudioHandler?.();
+                } finally {
+                  disposeHandler?.();
+                }
               }
             }
           }
@@ -2196,6 +2216,23 @@ export function createOpeningSetupGate({
       }
 
       const disposeHandler = tavern.handle(handlerName, settings);
+      let disposeStudioHandler = null;
+      if (studioService) {
+        try {
+          disposeStudioHandler = registerProgramStudioHostHandlers({
+            ctx: { tavern },
+            pluginName,
+            studioService,
+          });
+        } catch (error) {
+          studioServiceError = error;
+          studioService = null;
+          logger?.warn?.(
+            "[dsht-program-card] program Studio endpoint could not start",
+            error,
+          );
+        }
+      }
       try {
         if (typeof tavern.onGameRemoved === "function") {
           const dispose = tavern.onGameRemoved(event => {

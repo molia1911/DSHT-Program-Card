@@ -11,6 +11,7 @@ import {
 
 const PLUGIN_NAME = "dsht-program-card";
 const HANDLER = openingSetupSettingsHandlerName(PLUGIN_NAME);
+const STUDIO_HANDLER = PLUGIN_NAME + "/studio";
 const SUPPORTED_CARD = {
   cardId: "cards/program-card.json",
   name: "Program Card",
@@ -45,6 +46,8 @@ function expectedSnapshot({
     error,
     cards,
     cardsError: null,
+    studioAvailable: true,
+    studioError: null,
   };
 }
 
@@ -151,7 +154,7 @@ test("disabled opening setup keeps its settings endpoint and starts no gameplay 
   });
 
   assert.equal(typeof dispose, "function");
-  assert.deepEqual([...harness.handlers.keys()], [HANDLER]);
+  assert.deepEqual([...harness.handlers.keys()], [HANDLER, STUDIO_HANDLER]);
   assert.equal(harness.featureStarts, 0);
   assert.deepEqual(
     await harness.handlers.get(HANDLER)({ op: "get" }),

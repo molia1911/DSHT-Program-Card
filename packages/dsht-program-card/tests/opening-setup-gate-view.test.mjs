@@ -222,6 +222,29 @@ function clientHarness({
   const tavernUi = {
     async callHost(name, args) {
       calls.push({ name, args });
+      if (name === "dsht-program-card/studio") {
+        return {
+          schemaVersion: 1,
+          cardId: args.cardId,
+          cardRevision: 1,
+          record: {
+            revision: 0,
+            cardName: "Program Card",
+            model: null,
+            latestBuild: null,
+            builds: [],
+            releases: [],
+            binding: null,
+            updatedAt: 0,
+          },
+          stale: {
+            model: false,
+            build: false,
+            binding: false,
+          },
+          diagnostics: [],
+        };
+      }
       if (args.op === "linkCard") {
         linked = true;
         if (args.gameId === activeGameId
@@ -508,6 +531,38 @@ test("right-sidebar panel links and unlinks cards without toggling the master sw
       gameId: "game-001",
     },
   });
+});
+
+test("right-sidebar panel opens a card-scoped Studio dialog", async () => {
+  const harness = clientHarness();
+  const tree = await renderPanel(harness);
+  const studioButton = findElement(tree, node =>
+    node.type === "button" && node.children?.[0] === "Studio");
+  assert.ok(studioButton);
+
+  await studioButton.props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  const dialogTree = await renderPanel(harness);
+  const dialog = findElement(dialogTree, node =>
+    node.props?.["data-program-studio"] === "cards/program-card.json");
+  assert.ok(dialog);
+  assert.deepEqual(harness.calls.at(-1), {
+    name: "dsht-program-card/studio",
+    args: {
+      op: "read",
+      cardId: "cards/program-card.json",
+    },
+  });
+  assert.ok(findElement(dialog, node =>
+    node.type === "button" && node.children?.[0] === "读取卡片并生成模型"));
+
+  const close = findElement(dialog, node =>
+    node.type === "button" && node.children?.[0] === "关闭");
+  await close.props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  const closedTree = await renderPanel(harness);
+  assert.equal(findElement(closedTree, node =>
+    node.props?.["data-program-studio"]), null);
 });
 
 test("unlink reminder returns the player to native flow and retains access to saved data", async () => {

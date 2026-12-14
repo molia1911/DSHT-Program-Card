@@ -761,14 +761,25 @@ export function createOpeningAnalysisService({ tavern } = {}) {
     return entries;
   }
 
-  async function analyzeOpening({
-    gameId,
+  async function analyzeCardInternal({
+    cardId: inputCardId,
+    scopeGameId = null,
     selectedSourceIds,
     selectedOpeningId,
     selectedOpeningDigest,
   } = {}) {
-    if (typeof gameId !== "string" || !gameId.trim()) {
-      throw analysisError("INVALID_GAME_ID", "A non-empty gameId is required");
+    if (typeof inputCardId !== "string" || !inputCardId.trim()) {
+      throw analysisError(
+        "OPENING_ANALYSIS_CARD_REQUIRED",
+        "A non-empty cardId is required",
+      );
+    }
+    if (scopeGameId !== null
+      && (typeof scopeGameId !== "string" || !scopeGameId.trim())) {
+      throw analysisError(
+        "INVALID_GAME_ID",
+        "scopeGameId must be null or a non-empty gameId",
+      );
     }
     if (selectedSourceIds !== undefined
       && (!Array.isArray(selectedSourceIds)
@@ -796,14 +807,8 @@ export function createOpeningAnalysisService({ tavern } = {}) {
         "selectedOpeningDigest must be a SHA-256 digest when provided",
       );
     }
-    const id = gameId.trim();
-    const cardId = await tavern.getGameCardId({ gameId: id });
-    if (typeof cardId !== "string" || !cardId.trim()) {
-      throw analysisError(
-        "OPENING_ANALYSIS_CURRENT_CARD_REQUIRED",
-        "The current game is not bound to a readable card",
-      );
-    }
+    const id = scopeGameId === null ? null : scopeGameId.trim();
+    const cardId = inputCardId.trim();
     const revisionBefore = await tavern.cardRevision({ card: cardId });
     if (!Number.isSafeInteger(revisionBefore) || revisionBefore < 0) {
       throw analysisError(
@@ -1031,5 +1036,46 @@ export function createOpeningAnalysisService({ tavern } = {}) {
     };
   }
 
-  return Object.freeze({ analyzeOpening });
+  async function analyzeOpening({
+    gameId,
+    selectedSourceIds,
+    selectedOpeningId,
+    selectedOpeningDigest,
+  } = {}) {
+    if (typeof gameId !== "string" || !gameId.trim()) {
+      throw analysisError("INVALID_GAME_ID", "A non-empty gameId is required");
+    }
+    const id = gameId.trim();
+    const cardId = await tavern.getGameCardId({ gameId: id });
+    if (typeof cardId !== "string" || !cardId.trim()) {
+      throw analysisError(
+        "OPENING_ANALYSIS_CURRENT_CARD_REQUIRED",
+        "The current game is not bound to a readable card",
+      );
+    }
+    return analyzeCardInternal({
+      cardId,
+      scopeGameId: id,
+      selectedSourceIds,
+      selectedOpeningId,
+      selectedOpeningDigest,
+    });
+  }
+
+  async function analyzeCard({
+    cardId,
+    selectedSourceIds,
+    selectedOpeningId,
+    selectedOpeningDigest,
+  } = {}) {
+    return analyzeCardInternal({
+      cardId,
+      scopeGameId: null,
+      selectedSourceIds,
+      selectedOpeningId,
+      selectedOpeningDigest,
+    });
+  }
+
+  return Object.freeze({ analyzeOpening, analyzeCard });
 }

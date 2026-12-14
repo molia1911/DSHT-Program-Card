@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- 9B 新增卡片级 Studio：右侧“通用开局”面板的每张可见卡可读取当前卡和受限世界书，生成最小场景 Program Model，玩家修改关键事实后执行确定性 Build 和最小模拟，并发布不可变 Release。
+- 新增 `program-studio.mjs`、卡片级插件数据 Repository 和 `dsht-program-card/studio` 窄 RPC；支持 `read / generate / save / build / publish / read-release`。
+- Program Model 复用 A2–A3 卡片分析，优先选择正式叙事开场；模型包含玩家、场景、人物、关系、基础状态、允许行动、最小规则、限制和证据引用。
+- Build 对必填字段、模块、状态变量和 Digest 做确定性校验，并执行一次 `observe` 最小模拟；失败 Build 不能发布。
+- Release 记录精确卡片、模型、Build、来源、Runtime 契约和 artifact；模型变化后旧 Release 保留，Binding 进入 `needs_review`。
+- Studio 只保存有界模型和 manifest，不复制完整人物卡或世界书；真实卡《妓院窑姐儿v1.3》原卡 1,063,138 bytes，插件数据约 14 KiB。
+- 真实卡《妓院窑姐儿v1.3》完成 `Program Model → Build → Release 0.1.0 → Binding active`；多卡抽检中，缺少玩家称呼或没有正式叙事开场的卡按预期 Build 失败，不静默转换。
+- 修复 `dsht-program-model-v1` 的 `stateVariables.path` 模式，使其接受正常点分路径并更新 Schema 来源锁。
+- 新增 `scripts/acceptance-9b-real-card.mjs`，可在不复制卡正文的情况下执行真实卡上游验收。
+- 生成并安装 `dsht-program-card@0.1.0-rc.49`：Package Digest `sha256:9a6c739aa4872a92b6456d30bdfb908c1f48c1c79bf5e3d9e2527d6d19875a45`，ZIP SHA-256 `d32bea9ce125c00c1d2353dd5eb4ee31cc2da0c614ecd2812daed9ee735e54ac`。
+- 修复 Studio Build/Publish 服务端返回结构与客户端顶层读取不一致：`rc.48` 的真实页面点击 Build 会读取不存在的 `revision`；`rc.49` 改为稳定扁平返回并保留客户端兼容读取。
+- 完整检查通过：670 项 Node 核心测试、51 项 fixture 测试、262 项 Python 契约测试，以及 74 个生产源文件和 3 个入口文件边界。
 - 完成 8G 真实卡验收：13 张真实卡覆盖问询/工坊、MVU、加密开场器、多开场、超长世界书和同卡双局；所有分析链路无崩溃，缺失字段保持空白或候选。
 - 修复证据摘要在 120 字截断后留下尾空格导致的校验失败，`未婚妻的旅行` 两份资产恢复可分析。
 - 清洗 `【名称】角色档案` / `名称_角色档案` 人物标题；问句、第一人称片段和关系称谓不再成为玩家身份。

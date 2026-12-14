@@ -8,6 +8,7 @@ import {
   createV3PluginRuntime,
 } from "../src/plugin-runtime.mjs";
 import { OPENING_SESSION_HOST_METHODS } from "../src/contracts/opening-session-host-methods.mjs";
+import { programStudioHandlerName } from "../src/contracts/program-studio-host-methods.mjs";
 import { openingSetupSettingsHandlerName } from "../src/services/opening-setup-gate.mjs";
 
 const GAME_ID = "game-runtime-001";
@@ -215,6 +216,7 @@ test("plugin definition is disabled by default while keeping the settings endpoi
   assert.equal(typeof dispose, "function");
   assert.deepEqual([...fixture.handles.keys()], [
     openingSetupSettingsHandlerName(DSHT_PROGRAM_CARD_PACKAGE_NAME),
+    programStudioHandlerName(DSHT_PROGRAM_CARD_PACKAGE_NAME),
   ]);
   assert.equal(fixture.descriptor, undefined);
   assert.equal(effects.length, 1);
@@ -268,7 +270,7 @@ test("plugin definition accepts an explicit runtime config switch", async () => 
     { openingSetupEnabled: true },
   );
   assert.equal(typeof dispose, "function");
-  assert.equal(fixture.handles.size, 7);
+  assert.equal(fixture.handles.size, 8);
   assert.equal(typeof fixture.descriptor.advance, "function");
   dispose();
   assert.equal(fixture.handles.size, 0);
@@ -385,7 +387,7 @@ test("DSH plugin definition scopes cleanup through ctx.effect", async () => {
   assert.equal(typeof dispose, "function");
   assert.equal(effects.length, 1);
   assert.equal(effects[0].label, DSHT_PROGRAM_CARD_PACKAGE_NAME + ": opening setup gate");
-  assert.equal(fixture.handles.size, 7);
+  assert.equal(fixture.handles.size, 8);
   assert.equal(typeof fixture.descriptor.advance, "function");
 
   effects[0].dispose();

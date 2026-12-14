@@ -242,7 +242,7 @@ test("the package entry registers the configured ordinary-life Provider", async 
   assert.equal(descriptor.name, "ordinary-life");
   assert.equal(descriptor.title, "Ordinary Life");
   assert.equal(descriptor.version, 1);
-  assert.equal(handles.size, 5);
+  assert.equal(handles.size, 6);
   dispose();
   assert.equal(descriptor, undefined);
   assert.equal(handles.size, 0);

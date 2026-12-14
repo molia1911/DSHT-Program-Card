@@ -25,6 +25,7 @@
 - [`8c-page-2-opening-catalog.md`](./8c-page-2-opening-catalog.md)：8C 的 Stage 2 开场搜索、筛选、紧凑列表和证据详情。
 - [`8d-selected-opening-binding.md`](./8d-selected-opening-binding.md)：8D–8F 的选中开场契约、舞台事实抽取、叙事提示和 Repository v3。
 - [`9a1-opening-source-unification.md`](./9a1-opening-source-unification.md)：9A.1 的单一开场事实源、Page 4 只读绑定、恢复 Digest 和三段式初始分组。
+- [`9b-minimal-studio.md`](./9b-minimal-studio.md)：9B 的卡片级 Program Model、Build、不可变 Release、插件级存储和最小 Studio 入口。
 
 区分规则：
 

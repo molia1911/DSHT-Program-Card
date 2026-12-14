@@ -8,13 +8,13 @@
   "migrationMode": "mixed",
   "entryFiles": {
     "build-client.mjs": "dcf941d33fd980292c53658e9790a30b67a71965a83186f6055382160d8e71b9",
-    "client.js": "ed94f2ed0e7ff90b18c6ab38abc30ad1f412eac602a8ac7e9763bdaec7573d45",
+    "client.js": "c14ea2f8565fa989690e6843af2a116dc1402441526ff6d353ef49d095bdbdc5",
     "index.mjs": "ce5e038aeeafb3eacb732571309d8ad6e51f0d209b9fb8e6631732f52b65ce35"
   },
   "files": {
     "src/client/opening-session-stage1-controller.mjs": "f16df558fdb2a7ecb9b0d522fbaec52264857263c90feb86bd978f7bb51c9687",
     "src/client/opening-session-stage1-view.mjs": "9c7cc5a6314ef10fc13e6d3f4d7fd9037345a849631853dc9ecc0f5c919f0f63",
-    "src/client/opening-setup-gate-view.mjs": "3df69e6bb3c974095416345570b25b7c12214454f5c5ac3a088e751809896575",
+    "src/client/opening-setup-gate-view.mjs": "a33d3126a9e404c89f1b6de6bc4072a0271cc36389dde9090e402d9a68cde95b",
     "src/contracts/opening-session-host-methods.mjs": "a33b5c855d93346cf6ed7047788b58bdbf7e26bc996d7b339f7ac2397ac41507",
     "src/package-identity.mjs": "8dd3dcd12760c69d6f90149d94d067fca1b2521f0011ff8e5f269bcf1fdbace8",
     "src/plugin-runtime.mjs": "800e8e5a336c04d8b502299b4f6d11e506f4f7f8993871fcbde55be96743fb80",
@@ -39,9 +39,9 @@
     "src/services/opening-session-host-handlers.mjs": "faea6c010a57aa1c98d175e3bbeef9886582c1fbf9523e924cf761280ad6e762",
     "src/services/opening-session-initialization-preparation.mjs": "1ad0a955bb25c67024f1adb25a7e7fb4afb9848a66c15b73b581b71dd58c915b",
     "src/services/opening-session-lifecycle-service.mjs": "f1a3a5d0f0c3a857d3f2d5d574fcbe912b99a9d3ceb2732f624ceced3c978926",
-    "src/services/opening-analysis.mjs": "ca61dc0fbb19d3792c31f89c31665e82a84913966a4b4c70271c07f76be04896",
+    "src/services/opening-analysis.mjs": "7314b29022710c98712c04678b3b7bf7c0e3fb34ae12e038fe94b55abc3c7bc1",
     "src/services/opening-setup-card-links.mjs": "f8339d0fd5ba8878462047bda60e5003bce83d811fbd454536450cdffe288649",
-    "src/services/opening-setup-gate.mjs": "58cc6d318f0c1b3410ee31bc9267ed654e9a0df4ca381699663816d2bdd96464",
+    "src/services/opening-setup-gate.mjs": "76401de9d36b7525d92c567a858f5dbabd39facc5d3f6037fef0442915bcf20e",
     "src/services/profile-catalog-loader.mjs": "d1d78456c806e85d757e121ea3722442df3764b1249fd5f01b5df3f09f42fbf9",
     "src/services/profile-compatibility-resolver.mjs": "905520e4eb5182448a6a9faeda4ad0c98fb348ff80aa48d6d24e3dda097f9939",
     "src/services/profile-runtime-builder-registry.mjs": "d14c8adedae3dc6703d61134106b5001ed9cc3d8cccc5ac728f1ee689adef987",
@@ -83,6 +83,10 @@
     "src/services/opening-scene-draft.mjs": "328a2653e14d1982ac253141576b45fa6830835f91faff2e2bdc7020a0fc4261",
     "src/services/opening-selection.mjs": "c99da84ce6916bae0998bbf6ecc5cd4b48e57722b65069a22892b3c105fd37dc",
     "src/services/starting-package-draft.mjs": "408ae8ac8f2a58f4a2efa8cca6cc76e303c6188e432addf2e9dc6f420f615776",
-    "src/services/target-capability-registry.mjs": "604121e9c0669a2f79d958873fa809d5d254b3bf423be6a7b79ed831e7aeff6d"
+    "src/services/target-capability-registry.mjs": "604121e9c0669a2f79d958873fa809d5d254b3bf423be6a7b79ed831e7aeff6d",
+    "src/contracts/program-studio-host-methods.mjs": "d78aa109ad0b9de23fe451142ad79f87a7870e5acdc3bcfb7980954bbd90a830",
+    "src/services/program-studio-host-handlers.mjs": "976be400430c0aaa59ae12c82cd127b3990413a5c95afa9400e3b506298e15b1",
+    "src/services/program-studio.mjs": "def69b971413a461519ac9458cc0a38a193b6674f9025419971e62206e8efd3e",
+    "src/storage/program-studio-repository.mjs": "074b6fd2f055fa8b56ada73e4d3f0624d12c12d71c25f05576e1ad0b84034076"
   }
 }
