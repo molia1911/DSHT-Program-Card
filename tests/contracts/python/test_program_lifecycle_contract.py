@@ -13,6 +13,7 @@ SCHEMA_DIRECTORY = REPO_ROOT / "schemas"
 
 SCHEMA_FILENAMES = {
     "program_model": "dsht-program-model-v1.schema.json",
+    "program_model_v2": "dsht-program-model-v2.schema.json",
     "program_build": "dsht-program-build-v1.schema.json",
     "program_release": "dsht-program-release-v1.schema.json",
     "program_release_tombstone": "dsht-program-release-tombstone-v1.schema.json",
@@ -141,6 +142,72 @@ def valid_program_model() -> dict[str, Any]:
                     "relation": "Fixture relation",
                 }
             ],
+            "stateVariables": [
+                {
+                    "path": "world.rain",
+                    "type": "boolean",
+                    "required": True,
+                }
+            ],
+            "modules": [
+                {
+                    "moduleId": "opening",
+                    "moduleVersion": "1.0.0",
+                    "enabled": True,
+                }
+            ],
+            "allowedActions": ["Fixture action"],
+            "minimumRules": ["Fixture rule"],
+            "limitations": ["Fixture limitation"],
+            "requiredConfirmations": ["Fixture confirmation"],
+        },
+        "provenance": {
+            "modelOrigin": "local",
+            "evidenceRefs": [
+                {
+                    "kind": "card",
+                    "refId": "evidence:card",
+                    "digest": digest("d"),
+                }
+            ],
+        },
+        "modelDigest": digest("a"),
+        "createdAt": 1700000000,
+        "updatedAt": 1700000001,
+    }
+
+
+def valid_program_model_v2() -> dict[str, Any]:
+    return {
+        "schemaVersion": 2,
+        "modelId": "model:fixture",
+        "modelRevision": 1,
+        "cardRef": card_ref(),
+        "sourceSetRef": source_set_ref(),
+        "engineProfileRef": {
+            "profileId": "dsht.engine",
+            "profileVersion": "1.0.0",
+            "contractVersion": 1,
+        },
+        "model": {
+            "defaultTemplate": {
+                "protagonist": {
+                    "displayName": "Fixture protagonist",
+                    "identity": "Fixture identity",
+                },
+                "scene": {
+                    "location": "Fixture location",
+                    "time": "Fixture time",
+                    "situation": "Fixture situation",
+                },
+                "cast": ["Fixture cast member"],
+                "relationships": [
+                    {
+                        "person": "Fixture cast member",
+                        "relation": "Fixture relation",
+                    }
+                ],
+            },
             "stateVariables": [
                 {
                     "path": "world.rain",
@@ -398,6 +465,7 @@ def valid_opening_selection(
 
 VALID_SAMPLES: dict[str, Callable[[], dict[str, Any]]] = {
     "program_model": valid_program_model,
+    "program_model_v2": valid_program_model_v2,
     "program_build": valid_program_build,
     "program_release": valid_program_release,
     "program_release_tombstone": valid_program_release_tombstone,
@@ -425,6 +493,9 @@ def set_path(instance: dict[str, Any], path: tuple[Any, ...], value: Any) -> Non
 class ProgramLifecycleContractTests(unittest.TestCase):
     def test_valid_program_model(self) -> None:
         self.assertEqual(errors("program_model", valid_program_model()), [])
+
+    def test_valid_program_model_v2(self) -> None:
+        self.assertEqual(errors("program_model_v2", valid_program_model_v2()), [])
 
     def test_valid_program_build(self) -> None:
         self.assertEqual(errors("program_build", valid_program_build()), [])
@@ -492,6 +563,7 @@ class ProgramLifecycleContractTests(unittest.TestCase):
     def test_rejects_unknown_nested_fields(self) -> None:
         cases = (
             ("program_model", ("provenance",)),
+            ("program_model_v2", ("provenance",)),
             ("program_build", ("modelRef",)),
             ("program_release", ("payload", "artifacts", 0)),
             ("program_release_tombstone", ("cardRef",)),

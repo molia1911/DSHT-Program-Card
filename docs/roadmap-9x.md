@@ -1,6 +1,6 @@
 # 9X：统一生命周期、Studio 上游与 Runtime 下游
 
-- 状态：9A、9A.1 与 9B 最小 Studio 已完成；9C 最小 Runtime 为下一阶段；保持 `technical-preview`
+- 状态：9A、9A.1、9B 最小 Studio 与 9C 最小场景 Runtime 已完成；9D 真实卡首尾闭环为下一阶段；保持 `technical-preview`
 - 更新日期：2026-12-14
 - 前置基线：8A–8G 已完成；Page 1–6、起始包、开场预设、审核冻结和生命周期清理已通过隔离环境技术验收
 - 现有产品状态：`technical-preview`，不是 production，不宣称已经具备持续游玩能力
@@ -382,7 +382,7 @@ C. 审核与开始
 - 插件数据约 14 KiB，不复制 1 MiB 原卡正文；
 - 详见 [`9b-minimal-studio.md`](./acceptance/9b-minimal-studio.md) 和 [`9b-minimal-studio.md`](./architecture/9b-minimal-studio.md)。
 
-### 9C：最小 Runtime 下游
+### 9C：最小 Runtime 下游（已完成）
 
 #### 目标
 
@@ -411,6 +411,20 @@ C. 审核与开始
 当前公开宿主 API 不能跨插件枚举、调用和读回任意 GameMode，因此 9C 推荐由本产品提供“薄 Runtime”作为自有 Release 的默认目标，而不是尝试伪造第三方引擎启动。
 
 第三方程序式卡仍使用显式 Adapter 和读回证明；无适配器时继续 `unavailable`。如果项目所有者不批准自有 Runtime，9C 只能保留适配器契约，真实下游体验仍然阻塞。
+
+#### 实现结果
+
+- 新增 `scene-runtime.mjs`，消费 active Release 与 C1 冻结开场，建立 Program Session 和场景 sidecar；
+- 新增 `sceneRuntime.read` / `sceneRuntime.advance` 窄 Host RPC 和 D1 最小游玩页；
+- Session 锁定精确 Release；刷新和宿主重启后继续同一 Session；
+- 真实卡《猎笼计划 0.9》完成 `Release 0.1.0 → C1 冻结 → C2 读回 → D1 初始化`；
+- 本地 Gemma 完成真实一回合，`scene.turn` 从 `0` 推进到 `1`，回合历史和 Runtime Digest 同步保存；
+- 取消关联回到宿主原生流程，重新关联后恢复同一 Release、冻结开场和回合；删除对局跟随宿主生命周期清理；
+- 390px 下 D1 无页面级横向溢出；
+- `rc.52` 已通过隔离宿主安装、重启和生命周期复验；
+- 详见 [`9c-scene-runtime.md`](./acceptance/9c-scene-runtime.md) 和 [`9c-scene-runtime.md`](./architecture/9c-scene-runtime.md)。
+
+9C 只闭合自有 `scene-core` Release 的下游，不代表第三方 GameMode、完整沙盘或正式发布已经完成。
 
 ### 9D：首尾纵向切片
 

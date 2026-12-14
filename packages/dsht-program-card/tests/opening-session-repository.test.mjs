@@ -418,6 +418,86 @@ test("missing Game Data reads as an empty envelope without writing defaults", as
   assert.equal(host.saveCalls.get("game-001") ?? 0, 0);
 });
 
+test("Program Runtime sidecar coexists with opening data without rewriting it", async () => {
+  const host = createFakeTavern();
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+  const decision = {
+    schemaVersion: 1,
+    mode: "scene",
+    status: "draft",
+    cardId: "card-001",
+    cardRevision: 1,
+  };
+  await repository.setOpeningDecision({ gameId: "game-001", decision });
+
+  const sidecar = {
+    schemaVersion: 1,
+    revision: 1,
+    programSession: {
+      sessionId: "scene-session:1",
+      sessionRevision: 1,
+    },
+    sceneRuntime: {
+      revision: 1,
+      status: "active",
+    },
+  };
+  assert.deepEqual(
+    await repository.saveProgramRuntime({
+      gameId: "game-001",
+      expectedRevision: 0,
+      envelope: sidecar,
+    }),
+    sidecar,
+  );
+
+  const beforeOpeningWrite = await repository.read({ gameId: "game-001" });
+  assert.deepEqual(beforeOpeningWrite.openingDecision, decision);
+  assert.deepEqual(beforeOpeningWrite.programRuntime, sidecar);
+  const openingRevision = beforeOpeningWrite.repositoryRevision;
+
+  const updatedDecision = { ...decision, cardRevision: 2 };
+  await repository.setOpeningDecision({
+    gameId: "game-001",
+    decision: updatedDecision,
+  });
+  const afterOpeningWrite = await repository.read({ gameId: "game-001" });
+  assert.deepEqual(afterOpeningWrite.openingDecision, updatedDecision);
+  assert.deepEqual(afterOpeningWrite.programRuntime, sidecar);
+  assert.equal(afterOpeningWrite.repositoryRevision, openingRevision + 1);
+
+  const nextSidecar = {
+    ...sidecar,
+    revision: 2,
+    sceneRuntime: { revision: 2, status: "active" },
+  };
+  await repository.saveProgramRuntime({
+    gameId: "game-001",
+    expectedRevision: 1,
+    envelope: nextSidecar,
+  });
+  const afterRuntimeWrite = await repository.read({ gameId: "game-001" });
+  assert.deepEqual(afterRuntimeWrite.openingDecision, updatedDecision);
+  assert.deepEqual(afterRuntimeWrite.programRuntime, nextSidecar);
+  assert.equal(afterRuntimeWrite.repositoryRevision, openingRevision + 1);
+  await assert.rejects(
+    repository.saveProgramRuntime({
+      gameId: "game-001",
+      expectedRevision: 1,
+      envelope: { ...nextSidecar, revision: 3 },
+    }),
+    error => error?.code === "PROGRAM_RUNTIME_REVISION_CONFLICT",
+  );
+  await assert.rejects(
+    repository.saveProgramRuntime({
+      gameId: "game-001",
+      expectedRevision: 2,
+      envelope: { ...nextSidecar, revision: 4 },
+    }),
+    error => error?.code === "INVALID_PROGRAM_RUNTIME_SIDECAR",
+  );
+});
+
 test("opening decision persists per game with repository revision protection", async () => {
   const host = createFakeTavern(["game-001", "game-002"]);
   const repository = createOpeningSessionRepository({ tavern: host.tavern });

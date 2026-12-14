@@ -11,6 +11,12 @@ function settingsError(error) {
   };
 }
 
+function isPlainObject(value) {
+  return Boolean(value)
+    && typeof value === "object"
+    && !Array.isArray(value);
+}
+
 const CARD_STATE_LABELS = Object.freeze({
   ready: "已关联",
   unlinked: "可关联",
@@ -21,17 +27,26 @@ const CARD_STATE_LABELS = Object.freeze({
 });
 
 function studioDraftFromModel(model) {
+  const body = model?.model ?? {};
+  const template = isPlainObject(body.defaultTemplate)
+    ? body.defaultTemplate
+    : {
+        protagonist: body.protagonist,
+        scene: body.scene,
+        cast: body.cast,
+        relationships: body.relationships,
+      };
   return {
-    displayName: model?.model?.protagonist?.displayName ?? "",
-    identity: model?.model?.protagonist?.identity ?? "",
-    location: model?.model?.scene?.location ?? "",
-    time: model?.model?.scene?.time ?? "",
-    situation: model?.model?.scene?.situation ?? "",
-    cast: Array.isArray(model?.model?.cast)
-      ? model.model.cast.join("\n")
+    displayName: template?.protagonist?.displayName ?? "",
+    identity: template?.protagonist?.identity ?? "",
+    location: template?.scene?.location ?? "",
+    time: template?.scene?.time ?? "",
+    situation: template?.scene?.situation ?? "",
+    cast: Array.isArray(template?.cast)
+      ? template.cast.join("\n")
       : "",
-    relationships: Array.isArray(model?.model?.relationships)
-      ? model.model.relationships
+    relationships: Array.isArray(template?.relationships)
+      ? template.relationships
           .map(item => item.person + " | " + item.relation)
           .join("\n")
       : "",
@@ -55,18 +70,36 @@ function studioBodyFromDraft(model, draft) {
       return person && relation ? { person, relation } : null;
     })
     .filter(Boolean);
+  const protagonist = {
+    displayName: String(draft?.displayName ?? "").trim(),
+    identity: String(draft?.identity ?? "").trim(),
+  };
+  const scene = {
+    location: String(draft?.location ?? "").trim(),
+    time: String(draft?.time ?? "").trim(),
+    situation: String(draft?.situation ?? "").trim(),
+  };
+  const cast = studioLines(draft?.cast);
+  const hasTemplate = Boolean(
+    protagonist.displayName
+      || protagonist.identity
+      || scene.location
+      || scene.time
+      || scene.situation
+      || cast.length
+      || relationships.length,
+  );
   return {
-    protagonist: {
-      displayName: String(draft?.displayName ?? "").trim(),
-      identity: String(draft?.identity ?? "").trim(),
-    },
-    scene: {
-      location: String(draft?.location ?? "").trim(),
-      time: String(draft?.time ?? "").trim(),
-      situation: String(draft?.situation ?? "").trim(),
-    },
-    cast: studioLines(draft?.cast),
-    relationships,
+    ...(hasTemplate
+      ? {
+          defaultTemplate: {
+            protagonist,
+            scene,
+            ...(cast.length ? { cast } : {}),
+            ...(relationships.length ? { relationships } : {}),
+          },
+        }
+      : {}),
     stateVariables: model?.model?.stateVariables ?? [],
     allowedActions: model?.model?.allowedActions ?? [],
     minimumRules: model?.model?.minimumRules ?? [],
@@ -148,6 +181,7 @@ export function registerOpeningSetupGateClient({
   const listeners = new Set();
   let featureDispose = null;
   let activatedGameId = null;
+  let lastKnownGameId = null;
   let broadcastChannel = null;
   let disposed = false;
   let observedGameId = null;
@@ -274,6 +308,7 @@ export function registerOpeningSetupGateClient({
 
   function watchCurrentGameChange() {
     const gameId = currentGameIdValue();
+    if (gameId) lastKnownGameId = gameId;
     if (gameId === observedGameId) return;
     observedGameId = gameId;
     if (featureDispose && gameId !== activatedGameId) disposeGameplayView();
@@ -353,7 +388,7 @@ export function registerOpeningSetupGateClient({
   async function setCardLinked(cardId, linked) {
     if (disposed || state.busy) return null;
     publish({ busy: true, error: null });
-    const gameId = currentGameIdValue();
+    const gameId = currentGameIdValue() || lastKnownGameId;
     try {
       const value = await tavernUi.callHost(handlerName, {
         op: linked ? "linkCard" : "unlinkCard",
@@ -1099,7 +1134,7 @@ export function registerOpeningSetupGateClient({
                                 style: { margin: 0, lineHeight: 1.6 },
                               },
                                 "这张卡还没有 Program Model。生成会读取当前卡与受限世界书，"
-                                + "并优先选择正式叙事开场；不会复制整张卡或整本世界书。",
+                                + "建立卡片级程序定义；不会选中某一局的开场，也不会复制整张卡或整本世界书。",
                               ),
                               h("button", {
                                 type: "button",
@@ -1110,21 +1145,89 @@ export function registerOpeningSetupGateClient({
                               }, studio.busy ? "正在生成…" : "读取卡片并生成模型"),
                             )
                           : h("div", { style: { display: "grid", gap: "10px" } },
-                              h("div", {
+                              h("section", {
                                 style: {
                                   display: "grid",
-                                  gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
-                                  gap: "10px",
+                                  gap: "6px",
+                                  padding: "10px",
+                                  border: "1px solid color-mix(in srgb, currentColor 14%, transparent)",
+                                  borderRadius: "10px",
                                 },
                               },
-                                studioField("玩家称呼", "displayName"),
-                                studioField("身份 / 职业", "identity"),
-                                studioField("开场地点", "location"),
-                                studioField("时间 / 时点", "time"),
+                                h("h4", { style: { margin: 0 } }, "卡片级程序定义"),
+                                h("p", {
+                                  style: {
+                                    margin: 0,
+                                    fontSize: "11.5px",
+                                    lineHeight: 1.6,
+                                    opacity: .78,
+                                  },
+                                },
+                                  "Studio 管理模块、状态变量、允许行动和规则。"
+                                  + "某一局的人物、地点、时间、情境和关系只属于 B1 起始包。",
+                                ),
+                                h("ul", {
+                                  style: {
+                                    margin: 0,
+                                    paddingLeft: "18px",
+                                    fontSize: "11px",
+                                    lineHeight: 1.65,
+                                  },
+                                },
+                                  h("li", null,
+                                    "模块：" + studioModel.model.modules
+                                      .filter(module => module.enabled)
+                                      .map(module => module.moduleId)
+                                      .join(" / ")),
+                                  h("li", null,
+                                    "状态变量：" + studioModel.model.stateVariables
+                                      .map(variable => variable.path)
+                                      .join(" / ")),
+                                  h("li", null,
+                                    "允许行动：" + studioModel.model.allowedActions
+                                      .slice(0, 4)
+                                      .join(" / ")),
+                                  h("li", null,
+                                    "最小规则：" + studioModel.model.minimumRules.length + " 条"),
+                                ),
                               ),
-                              studioField("开场情境", "situation", true),
-                              studioField("在场人物（每行一个）", "cast", true),
-                              studioField("初始关系（每行：人物 | 关系）", "relationships", true),
+                              h("details", {
+                                style: {
+                                  padding: "8px 10px",
+                                  border: "1px solid color-mix(in srgb, currentColor 14%, transparent)",
+                                  borderRadius: "10px",
+                                },
+                              },
+                                h("summary", {
+                                  style: { cursor: "pointer", fontSize: "11.5px" },
+                                }, "可选：单局默认模板"),
+                                h("p", {
+                                  style: {
+                                    margin: "8px 0",
+                                    fontSize: "11px",
+                                    lineHeight: 1.6,
+                                    opacity: .78,
+                                  },
+                                },
+                                  "这里只提供 B1 空缺字段的可选预填。不会覆盖已保存的单局，"
+                                  + "也不会被 B1 反向修改。",
+                                ),
+                                h("div", {
+                                  style: {
+                                    display: "grid",
+                                    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                                    gap: "10px",
+                                  },
+                                },
+                                  studioField("默认玩家称呼", "displayName"),
+                                  studioField("默认身份 / 职业", "identity"),
+                                  studioField("默认开场地点", "location"),
+                                  studioField("默认时间 / 时点", "time"),
+                                ),
+                                studioField("默认开场情境", "situation", true),
+                                studioField("默认在场人物（每行一个）", "cast", true),
+                                studioField("默认初始关系（每行：人物 | 关系）", "relationships", true),
+                              ),
                               h("div", {
                                 style: { display: "flex", gap: "8px", flexWrap: "wrap" },
                               },
@@ -1402,6 +1505,7 @@ export function registerOpeningSetupGateClient({
   }
 
   observedGameId = currentGameIdValue();
+  lastKnownGameId = observedGameId;
   if (typeof broadcastChannelFactory === "function") {
     try {
       broadcastChannel = new broadcastChannelFactory(broadcastChannelName);

@@ -12,6 +12,7 @@ import {
 const PLUGIN_NAME = "dsht-program-card";
 const HANDLER = openingSetupSettingsHandlerName(PLUGIN_NAME);
 const STUDIO_HANDLER = PLUGIN_NAME + "/studio";
+const SCENE_RUNTIME_HANDLER = PLUGIN_NAME + "/scene-runtime";
 const SUPPORTED_CARD = {
   cardId: "cards/program-card.json",
   name: "Program Card",
@@ -48,6 +49,8 @@ function expectedSnapshot({
     cardsError: null,
     studioAvailable: true,
     studioError: null,
+    runtimeAvailable: true,
+    runtimeError: null,
   };
 }
 
@@ -100,6 +103,9 @@ function createHarness({ data = null, updatePluginData = true } = {}) {
     },
     async saveGameData({ gameId, data: next }) {
       gameData.set(gameId, structuredClone(next));
+    },
+    async runTask() {
+      return { text: "继续叙事" };
     },
     handle(name, handler) {
       handlers.set(name, handler);
@@ -154,7 +160,10 @@ test("disabled opening setup keeps its settings endpoint and starts no gameplay 
   });
 
   assert.equal(typeof dispose, "function");
-  assert.deepEqual([...harness.handlers.keys()], [HANDLER, STUDIO_HANDLER]);
+  assert.deepEqual(
+    [...harness.handlers.keys()],
+    [SCENE_RUNTIME_HANDLER, HANDLER, STUDIO_HANDLER],
+  );
   assert.equal(harness.featureStarts, 0);
   assert.deepEqual(
     await harness.handlers.get(HANDLER)({ op: "get" }),
@@ -404,6 +413,32 @@ test("linking and unlinking a supported card changes only the plugin preference"
   });
   assert.equal(unlinked.cards[0].linked, false);
   assert.deepEqual(harness.stored.openingSetupCardLinks, []);
+});
+
+test("a stale game hint cannot fail a successful card relink", async () => {
+  const harness = createHarness();
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  harness.tavern.getGameCardId = async () => {
+    throw new Error("这一局不存在或不是游玩对话");
+  };
+  const settings = harness.handlers.get(HANDLER);
+  const linked = await settings({
+    op: "linkCard",
+    cardId: SUPPORTED_CARD.cardId,
+    gameId: "stale-game",
+  });
+
+  assert.equal(linked.cards[0].linked, true);
+  assert.deepEqual(harness.stored.openingSetupCardLinks, [{
+    cardId: SUPPORTED_CARD.cardId,
+    name: SUPPORTED_CARD.name,
+    revision: 1,
+  }]);
 });
 
 test("unlinking the current card retains game data and exposes one dismissible reminder", async () => {
@@ -925,6 +960,214 @@ test("Page 3 reads a saved scene draft through the current schema", async () => 
     })).draft.schemaVersion,
     2,
   );
+});
+
+test("B1 reads active Release defaults without writing back to Studio", async () => {
+  const harness = createHarness();
+  harness.tavern.readCardRaw = async () => ({
+    raw: {
+      data: {
+        name: "Plain Story",
+        description: "海边小镇里的生活流故事。",
+        tags: ["现代", "生活流"],
+        first_mes: "清晨，旅店刚刚开门。",
+        extensions: {},
+      },
+    },
+  });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  const studio = harness.handlers.get(STUDIO_HANDLER);
+  await settings({ op: "linkCard", cardId: SUPPORTED_CARD.cardId });
+  await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "scene",
+  });
+  const analysis = await analyzeBoundOpening(settings);
+
+  let stored = await studio({
+    op: "generate",
+    cardId: SUPPORTED_CARD.cardId,
+  });
+  stored = await studio({
+    op: "save",
+    cardId: SUPPORTED_CARD.cardId,
+    expectedRevision: stored.record.revision,
+    body: {
+      defaultTemplate: {
+        protagonist: { identity: "默认旅人" },
+        scene: {
+          location: "默认旅店",
+          time: "清晨",
+          situation: "默认情境",
+        },
+      },
+      stateVariables: stored.record.model.model.stateVariables,
+      allowedActions: stored.record.model.model.allowedActions,
+      minimumRules: stored.record.model.model.minimumRules,
+      limitations: stored.record.model.model.limitations,
+      requiredConfirmations: stored.record.model.model.requiredConfirmations,
+    },
+  });
+  const built = await studio({
+    op: "build",
+    cardId: SUPPORTED_CARD.cardId,
+    expectedRevision: stored.record.revision,
+  });
+  const published = await studio({
+    op: "publish",
+    cardId: SUPPORTED_CARD.cardId,
+    expectedRevision: built.record.revision,
+    buildId: built.build.buildId,
+  });
+  const studioBefore = JSON.stringify(
+    harness.stored.programStudioV1.cards[SUPPORTED_CARD.cardId],
+  );
+
+  const context = await settings({
+    op: "readSceneDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+  });
+  assert.equal(
+    context.programDefaults.release.releaseId,
+    published.release.releaseId,
+  );
+  assert.deepEqual(
+    context.programDefaults.values.protagonist,
+    { identity: "默认旅人" },
+  );
+  assert.deepEqual(context.programDefaults.values.scene, {
+    location: "默认旅店",
+    time: "清晨",
+    situation: "默认情境",
+  });
+
+  await settings({
+    op: "saveSceneDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    expectedRevision: null,
+    values: sceneValues({
+      protagonist: { displayName: "林", identity: "这一局自己的身份" },
+    }),
+  });
+  assert.equal(
+    JSON.stringify(harness.stored.programStudioV1.cards[SUPPORTED_CARD.cardId]),
+    studioBefore,
+  );
+});
+
+test("9C scene Runtime handoff uses the active Release, preserves opening data, and resumes after restart", async () => {
+  const harness = createHarness();
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  const dispose = await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  const studio = harness.handlers.get(STUDIO_HANDLER);
+  const runtime = harness.handlers.get(SCENE_RUNTIME_HANDLER);
+  const analysis = await prepareReviewableOpening(
+    harness,
+    settings,
+    sceneValues(),
+  );
+
+  const generated = await studio({
+    op: "generate",
+    cardId: SUPPORTED_CARD.cardId,
+  });
+  const built = await studio({
+    op: "build",
+    cardId: SUPPORTED_CARD.cardId,
+    expectedRevision: generated.record.revision,
+  });
+  const published = await studio({
+    op: "publish",
+    cardId: SUPPORTED_CARD.cardId,
+    expectedRevision: built.record.revision,
+    buildId: built.build.buildId,
+  });
+  assert.equal(published.record.binding.status, "active");
+
+  await settings({
+    op: "freezeOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
+    expectedFrozenRevision: null,
+  });
+  const handoff = await settings({
+    op: "readOpeningHandoff",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
+  });
+  assert.equal(handoff.status, "ready");
+  assert.equal(handoff.adapter.adapterId, "dsht.scene-runtime");
+
+  const consumed = await settings({
+    op: "handoffOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
+  });
+  assert.equal(consumed.status, "consumed");
+  assert.equal(consumed.receipt.engine.gameMode, "scene-runtime");
+
+  const initial = await runtime({
+    op: "sceneRuntime.read",
+    gameId: "game-001",
+  });
+  assert.equal(initial.available, true);
+  assert.equal(initial.session.revision, 1);
+  assert.equal(initial.session.release.releaseId, published.release.releaseId);
+  assert.equal(initial.session.scene.scene.location, "海边旅店");
+
+  const advanced = await runtime({
+    op: "sceneRuntime.advance",
+    gameId: "game-001",
+    expectedRevision: 1,
+    action: "推门进去",
+  });
+  assert.equal(advanced.session.revision, 2);
+  assert.equal(advanced.session.variables.scene.turn, 1);
+  assert.equal(advanced.session.turns[0].narrative, "继续叙事");
+
+  const stored = harness.gameData.get("game-001");
+  assert.equal(stored.openingDecision.mode, "scene");
+  assert.ok(stored.frozenOpening);
+  assert.ok(stored.openingHandoff);
+  assert.equal(stored.programRuntime.sceneRuntime.revision, 2);
+
+  dispose();
+  const restartedGate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await restartedGate.apply({});
+  const resumed = await harness.handlers.get(SCENE_RUNTIME_HANDLER)({
+    op: "sceneRuntime.read",
+    gameId: "game-001",
+  });
+  assert.equal(resumed.available, true);
+  assert.equal(resumed.session.revision, 2);
+  assert.equal(resumed.session.variables.scene.turn, 1);
+  assert.equal(resumed.session.turns[0].narrative, "继续叙事");
 });
 
 test("sandbox v2 resolves a target capability and saves declared modules", async () => {

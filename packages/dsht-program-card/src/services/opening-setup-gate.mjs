@@ -57,9 +57,17 @@ import {
   handoffFrozenStartingPackage,
   openingHandoffStaleReason,
 } from "./opening-engine-handoff.mjs";
-import { createProgramStudioService } from "./program-studio.mjs";
+import {
+  createProgramStudioService,
+  programDefaultTemplateFromModel,
+} from "./program-studio.mjs";
 import { registerProgramStudioHostHandlers } from "./program-studio-host-handlers.mjs";
 import { createProgramStudioRepository } from "../storage/program-studio-repository.mjs";
+import {
+  createSceneRuntimeEngineAdapter,
+  createSceneRuntimeService,
+} from "./scene-runtime.mjs";
+import { registerSceneRuntimeHostHandlers } from "./scene-runtime-host-handlers.mjs";
 
 const HANDLER_NAME = /^[a-z0-9][a-z0-9._:/-]{0,95}$/;
 const SETTING_KEY = "openingSetupEnabled";
@@ -185,6 +193,8 @@ export function createOpeningSetupGate({
       let analysisServiceError = null;
       let studioService = null;
       let studioServiceError = null;
+      let sceneRuntimeService = null;
+      let sceneRuntimeError = null;
       const activeAiRequests = new Map();
       let aiMemberDispose = null;
       let aiMemberRegistered = false;
@@ -218,6 +228,88 @@ export function createOpeningSetupGate({
       } catch (error) {
         studioServiceError = error;
       }
+      let disposeSceneRuntimeHandler = null;
+      let disposeSceneRuntimeAdapter = null;
+      try {
+        if (!decisionRepository || !studioService) {
+          throw gateError(
+            "SCENE_RUNTIME_DEPENDENCY_UNAVAILABLE",
+            "Scene Runtime requires the Opening repository and Program Studio",
+          );
+        }
+        if (typeof tavern.readGameData !== "function"
+          || typeof tavern.saveGameData !== "function"
+          || typeof tavern.runTask !== "function") {
+          throw gateError(
+            "SCENE_RUNTIME_HOST_API_UNAVAILABLE",
+            "This host does not expose per-game data and model task APIs",
+          );
+        }
+        sceneRuntimeService = createSceneRuntimeService({
+          studioService,
+          openingRepository: decisionRepository,
+          narrate: input => tavern.runTask(input),
+        });
+        const adapter = createSceneRuntimeEngineAdapter({
+          runtimeService: sceneRuntimeService,
+        });
+        if (typeof importedEngineAdapterRegistry.register === "function") {
+          disposeSceneRuntimeAdapter =
+            importedEngineAdapterRegistry.register(adapter);
+        }
+        disposeSceneRuntimeHandler = registerSceneRuntimeHostHandlers({
+          ctx: { tavern },
+          pluginName,
+          runtimeService: sceneRuntimeService,
+        });
+      } catch (error) {
+        sceneRuntimeError = error;
+        try { disposeSceneRuntimeAdapter?.(); } catch {}
+        disposeSceneRuntimeAdapter = null;
+        try { disposeSceneRuntimeHandler?.(); } catch {}
+        disposeSceneRuntimeHandler = null;
+        try { sceneRuntimeService?.dispose(); } catch {}
+        sceneRuntimeService = null;
+      }
+
+      async function activeReleaseDefaults({ cardId, cardRevision }) {
+        if (!studioService) return null;
+        try {
+          const studio = await studioService.readStudio({ cardId });
+          const binding = studio.record?.binding;
+          if (!binding
+            || binding.status !== "active"
+            || !binding.releaseRef) {
+            return null;
+          }
+          const readback = await studioService.readRelease({
+            cardId,
+            releaseId: binding.releaseRef.releaseId,
+          });
+          if (readback.release.cardRef.cardId !== cardId
+            || readback.release.cardRef.cardRevision !== cardRevision) {
+            return null;
+          }
+          const modelArtifact = readback.release.payload.artifacts.find(
+            artifact => artifact.kind === "model",
+          );
+          if (!modelArtifact) return null;
+          const model = readback.artifacts[modelArtifact.storageKey];
+          const values = programDefaultTemplateFromModel(model);
+          if (!values) return null;
+          return {
+            schemaVersion: 1,
+            release: {
+              releaseId: readback.release.releaseId,
+              releaseVersion: readback.release.releaseVersion,
+              releaseDigest: readback.release.releaseDigest,
+            },
+            values,
+          };
+        } catch {
+          return null;
+        }
+      }
 
       async function snapshot() {
         let cards = [];
@@ -236,6 +328,8 @@ export function createOpeningSetupGate({
           error: publicError(featureError),
           studioAvailable: studioService !== null,
           studioError: publicError(studioServiceError),
+          runtimeAvailable: sceneRuntimeService !== null,
+          runtimeError: publicError(sceneRuntimeError),
           cards,
           cardsError,
         };
@@ -493,18 +587,20 @@ export function createOpeningSetupGate({
               && typeof gameId === "string"
               && gameId.trim()
               && typeof tavern.getGameCardId === "function") {
-              const currentCardId = await tavern.getGameCardId({
-                gameId: gameId.trim(),
-              });
-              if (currentCardId === card.cardId) {
-                await decisionRepository.clearUnlinkReminder({
+              try {
+                const currentCardId = await tavern.getGameCardId({
                   gameId: gameId.trim(),
-                }).catch(error => {
-                  logger?.warn?.(
-                    "[dsht-program-card] failed to clear the unlink reminder",
-                    error,
-                  );
                 });
+                if (currentCardId === card.cardId) {
+                  await decisionRepository.clearUnlinkReminder({
+                    gameId: gameId.trim(),
+                  });
+                }
+              } catch (error) {
+                logger?.warn?.(
+                  "[dsht-program-card] failed to clear the unlink reminder",
+                  error,
+                );
               }
             }
           } catch (error) {
@@ -649,6 +745,7 @@ export function createOpeningSetupGate({
           ? event.gameId.trim()
           : "";
         if (!gameId) return;
+        sceneRuntimeService?.handleGameRemoved({ gameId });
         const active = activeAiRequests.get(gameId);
         if (active) {
           activeAiRequests.delete(gameId);
@@ -864,7 +961,12 @@ export function createOpeningSetupGate({
         return { gameId, current, decision };
       }
 
-      async function sceneDraftContext({ gameId, analysis, draft }) {
+      async function sceneDraftContext({
+        gameId,
+        analysis,
+        draft,
+        programDefaults = null,
+      }) {
         return {
           schemaVersion: 1,
           gameId,
@@ -882,6 +984,7 @@ export function createOpeningSetupGate({
           })),
           slotCandidates: analysis.slotCandidates,
           capabilityHypothesis: analysis.capabilityHypothesis,
+          programDefaults,
         };
       }
 
@@ -911,7 +1014,15 @@ export function createOpeningSetupGate({
           );
         }
         const draft = await requireDecisionRepository().readSceneDraft({ gameId });
-        return sceneDraftContext({ gameId, analysis, draft });
+        return sceneDraftContext({
+          gameId,
+          analysis,
+          draft,
+          programDefaults: await activeReleaseDefaults({
+            cardId: current.cardId,
+            cardRevision: analysis.card.revision,
+          }),
+        });
       }
 
       async function saveSceneDraft(args) {
@@ -961,7 +1072,15 @@ export function createOpeningSetupGate({
           draft,
           expectedRevision: args.expectedRevision,
         });
-        return sceneDraftContext({ gameId, analysis, draft: saved });
+        return sceneDraftContext({
+          gameId,
+          analysis,
+          draft: saved,
+          programDefaults: await activeReleaseDefaults({
+            cardId: current.cardId,
+            cardRevision: analysis.card.revision,
+          }),
+        });
       }
 
       function targetCapabilityContext({
@@ -1001,6 +1120,7 @@ export function createOpeningSetupGate({
         analysis,
         state,
         selectedAdapterId = null,
+        programDefaults = null,
       }) {
         return {
           schemaVersion: 2,
@@ -1019,6 +1139,7 @@ export function createOpeningSetupGate({
             draft: state.draft,
             selectedAdapterId,
           }),
+          programDefaults,
         };
       }
 
@@ -1054,7 +1175,7 @@ export function createOpeningSetupGate({
       }
 
       async function readStartingPackageDraft(args) {
-        const { gameId, analysis } = await requireCurrentStartingPackageAnalysis(
+        const { gameId, current, analysis } = await requireCurrentStartingPackageAnalysis(
           args,
           "Reading a starting package draft",
         );
@@ -1066,6 +1187,10 @@ export function createOpeningSetupGate({
           analysis,
           state,
           selectedAdapterId: state.draft?.target?.adapterId ?? null,
+          programDefaults: await activeReleaseDefaults({
+            cardId: current.cardId,
+            cardRevision: analysis.card.revision,
+          }),
         });
       }
 
@@ -2207,7 +2332,19 @@ export function createOpeningSetupGate({
                 try {
                   disposeStudioHandler?.();
                 } finally {
-                  disposeHandler?.();
+                  try {
+                    disposeSceneRuntimeHandler?.();
+                  } finally {
+                    try {
+                      disposeSceneRuntimeAdapter?.();
+                    } finally {
+                      try {
+                        sceneRuntimeService?.dispose();
+                      } finally {
+                        disposeHandler?.();
+                      }
+                    }
+                  }
                 }
               }
             }

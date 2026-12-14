@@ -5,6 +5,8 @@ import {
   buildProgramModelFromAnalysis,
   createProgramBuild,
   createProgramStudioService,
+  programDefaultTemplateFromModel,
+  programModelDigest,
   validateProgramModel,
 } from "../src/services/program-studio.mjs";
 import { createOpeningAnalysisService } from "../src/services/opening-analysis.mjs";
@@ -99,28 +101,41 @@ function createHarness({
 }
 
 function editableBody(model, overrides = {}) {
-  return {
+  const baseTemplate = {
     protagonist: {
       displayName: "林舟",
       identity: "旅店新来的住客",
-      ...(overrides.protagonist ?? {}),
     },
     scene: {
-      location: model.model.scene.location || "旅店",
-      time: model.model.scene.time || "清晨",
-      situation: model.model.scene.situation || "旅店刚开门。",
-      ...(overrides.scene ?? {}),
+      location: "旅店",
+      time: "清晨",
+      situation: "旅店刚开门。",
     },
-    cast: model.model.cast.length ? model.model.cast : ["旧友"],
-    relationships: model.model.relationships.length
-      ? model.model.relationships
-      : [{ person: "旧友", relation: "多年未见的朋友" }],
+    cast: ["旧友"],
+    relationships: [{ person: "旧友", relation: "多年未见的朋友" }],
+  };
+  const template = overrides.defaultTemplate ?? {};
+  return {
+    defaultTemplate: {
+      ...baseTemplate,
+      ...template,
+      protagonist: {
+        ...baseTemplate.protagonist,
+        ...(template.protagonist ?? {}),
+      },
+      scene: {
+        ...baseTemplate.scene,
+        ...(template.scene ?? {}),
+      },
+    },
     stateVariables: model.model.stateVariables,
     allowedActions: model.model.allowedActions,
     minimumRules: model.model.minimumRules,
     limitations: model.model.limitations,
     requiredConfirmations: model.model.requiredConfirmations,
-    ...overrides,
+    ...Object.fromEntries(
+      Object.entries(overrides).filter(([key]) => key !== "defaultTemplate"),
+    ),
   };
 }
 
@@ -137,14 +152,22 @@ test("Studio generates a bounded Program Model from a card", async () => {
   const harness = createHarness();
   const studio = await harness.studio.generateModel({ cardId: CARD_ID });
   const model = studio.record.model;
-  assert.equal(model.model.scene.location, "旅店");
-  assert.equal(model.model.scene.time, "清晨");
+  assert.equal(model.schemaVersion, 2);
+  assert.equal(model.model.defaultTemplate, undefined);
+  assert.equal(model.model.scene, undefined);
   assert.match(model.modelDigest, /^sha256:[a-f\d]{64}$/);
   assert.equal(model.modelRevision, 1);
   assert.equal(studio.record.revision, 1);
+  assert.equal(studio.record.modelScope, "program");
   assert.equal(model.cardRef.cardRevision, 3);
   assert.equal(model.model.modules[0].moduleId, "scene-core");
   validateProgramModel(model);
+
+  const built = await harness.studio.buildModel({
+    cardId: CARD_ID,
+    expectedRevision: studio.record.revision,
+  });
+  assert.equal(built.build.status, "succeeded");
 });
 
 test("Studio saves player edits, builds, and publishes an immutable Release", async () => {
@@ -186,11 +209,26 @@ test("Studio saves player edits, builds, and publishes an immutable Release", as
   });
   assert.equal(readback.release.releaseDigest, published.release.releaseDigest);
   assert.ok(Object.keys(readback.artifacts).length >= 2);
+  const manifestArtifact = readback.release.payload.artifacts.find(
+    artifact => artifact.kind === "manifest",
+  );
+  const manifest = readback.artifacts[manifestArtifact.storageKey];
+  assert.equal(Object.hasOwn(manifest, "protagonist"), false);
+  assert.equal(Object.hasOwn(manifest, "scene"), false);
+  assert.deepEqual(
+    manifest.defaultTemplate.protagonist,
+    { displayName: "林舟", identity: "旅店新来的住客" },
+  );
 });
 
 test("a failed build cannot be published", async () => {
   const harness = createHarness();
-  const studio = await harness.studio.generateModel({ cardId: CARD_ID });
+  let studio = await harness.studio.generateModel({ cardId: CARD_ID });
+  studio = await harness.studio.saveModel({
+    cardId: CARD_ID,
+    expectedRevision: studio.record.revision,
+    body: editableBody(studio.record.model, { allowedActions: [] }),
+  });
   const built = await harness.studio.buildModel({
     cardId: CARD_ID,
     expectedRevision: studio.record.revision,
@@ -229,7 +267,9 @@ test("editing a model keeps the old Release immutable and marks Binding for revi
     cardId: CARD_ID,
     expectedRevision: published.record.revision,
     body: editableBody(published.record.model, {
-      protagonist: { displayName: "林舟改名", identity: "旅店老板" },
+      defaultTemplate: {
+        protagonist: { displayName: "林舟改名", identity: "旅店老板" },
+      },
     }),
   });
   assert.equal(studio.record.binding.status, "needs_review");
@@ -249,6 +289,51 @@ test("editing a model keeps the old Release immutable and marks Binding for revi
   assert.notEqual(publishedNext.release.releaseDigest, oldRelease.releaseDigest);
   assert.equal(publishedNext.record.releases.length, 2);
   assert.equal(publishedNext.record.binding.status, "active");
+});
+
+test("legacy scene-snapshot models remain readable and expose an optional default template", async () => {
+  const harness = createHarness();
+  const analysis = await harness.analysis.analyzeCard({ cardId: CARD_ID });
+  const generated = buildProgramModelFromAnalysis({ analysis, now: 1 });
+  const legacy = {
+    ...generated,
+    schemaVersion: 1,
+    model: {
+      protagonist: { displayName: "林舟", identity: "旅店住客" },
+      scene: { location: "旅店", time: "清晨", situation: "刚开门。" },
+      cast: ["旧友"],
+      relationships: [{ person: "旧友", relation: "朋友" }],
+      stateVariables: generated.model.stateVariables,
+      modules: generated.model.modules,
+      allowedActions: generated.model.allowedActions,
+      minimumRules: generated.model.minimumRules,
+      limitations: generated.model.limitations,
+      requiredConfirmations: generated.model.requiredConfirmations,
+    },
+    modelDigest: "",
+  };
+  legacy.modelDigest = programModelDigest(legacy);
+  const normalizedLegacy = validateProgramModel(legacy);
+  assert.equal(normalizedLegacy.schemaVersion, 1);
+  assert.deepEqual(
+    programDefaultTemplateFromModel(normalizedLegacy).scene,
+    { location: "旅店", time: "清晨", situation: "刚开门。" },
+  );
+});
+
+test("program defaults are extracted from both v2 and legacy model shapes", async () => {
+  const harness = createHarness();
+  let studio = await harness.studio.generateModel({ cardId: CARD_ID });
+  assert.equal(programDefaultTemplateFromModel(studio.record.model), null);
+  studio = await harness.studio.saveModel({
+    cardId: CARD_ID,
+    expectedRevision: studio.record.revision,
+    body: editableBody(studio.record.model),
+  });
+  assert.deepEqual(
+    programDefaultTemplateFromModel(studio.record.model).scene,
+    { location: "旅店", time: "清晨", situation: "旅店刚开门。" },
+  );
 });
 
 test("Studio records do not copy the full card or worldbook text", async () => {

@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 
 export const PROGRAM_STUDIO_SCHEMA_VERSION = 1;
-export const PROGRAM_MODEL_SCHEMA_VERSION = 1;
+export const PROGRAM_MODEL_SCHEMA_VERSION = 2;
+export const PROGRAM_MODEL_LEGACY_SCHEMA_VERSION = 1;
 export const PROGRAM_BUILD_SCHEMA_VERSION = 1;
 export const PROGRAM_RELEASE_SCHEMA_VERSION = 1;
 export const PROGRAM_BINDING_SCHEMA_VERSION = 1;
@@ -50,7 +51,7 @@ const MODEL_KEYS = [
   "updatedAt",
 ];
 
-const MODEL_BODY_KEYS = [
+const LEGACY_MODEL_BODY_KEYS = [
   "protagonist",
   "scene",
   "cast",
@@ -63,7 +64,7 @@ const MODEL_BODY_KEYS = [
   "requiredConfirmations",
 ];
 
-const EDITABLE_MODEL_BODY_KEYS = [
+const LEGACY_EDITABLE_MODEL_BODY_KEYS = [
   "protagonist",
   "scene",
   "cast",
@@ -73,6 +74,32 @@ const EDITABLE_MODEL_BODY_KEYS = [
   "minimumRules",
   "limitations",
   "requiredConfirmations",
+];
+
+const MODEL_BODY_KEYS = [
+  "defaultTemplate",
+  "stateVariables",
+  "modules",
+  "allowedActions",
+  "minimumRules",
+  "limitations",
+  "requiredConfirmations",
+];
+
+const EDITABLE_MODEL_BODY_KEYS = [
+  "defaultTemplate",
+  "stateVariables",
+  "allowedActions",
+  "minimumRules",
+  "limitations",
+  "requiredConfirmations",
+];
+
+const DEFAULT_TEMPLATE_KEYS = [
+  "protagonist",
+  "scene",
+  "cast",
+  "relationships",
 ];
 
 const BUILD_KEYS = [
@@ -422,10 +449,134 @@ function validateModule(value, index) {
   };
 }
 
-export function validateProgramModelBody(value, { editableOnly = false } = {}) {
+function validateRelationshipList(value, label) {
+  if (!Array.isArray(value) || value.length > 64) {
+    throw studioError(
+      "PROGRAM_STUDIO_VALUE_INVALID",
+      label + " must be an array with at most 64 items",
+    );
+  }
+  return value.map((relationship, index) => {
+    exactKeys(
+      relationship,
+      ["person", "relation"],
+      label + "[" + index + "]",
+    );
+    return {
+      person: boundedText(
+        relationship.person,
+        label + "[" + index + "].person",
+        MAX_TEXT,
+        { required: true },
+      ),
+      relation: boundedText(
+        relationship.relation,
+        label + "[" + index + "].relation",
+        MAX_TEXT,
+        { required: true },
+      ),
+    };
+  });
+}
+
+function validateDefaultTemplate(value) {
+  if (value === undefined) return undefined;
+  optionalKeys(value, DEFAULT_TEMPLATE_KEYS, "model.defaultTemplate");
+  const template = {};
+  if (Object.hasOwn(value, "protagonist")) {
+    optionalKeys(
+      value.protagonist,
+      ["displayName", "identity"],
+      "model.defaultTemplate.protagonist",
+    );
+    template.protagonist = {
+      ...(Object.hasOwn(value.protagonist, "displayName")
+        ? {
+            displayName: boundedText(
+              value.protagonist.displayName,
+              "model.defaultTemplate.protagonist.displayName",
+              MAX_TEXT,
+              { required: false },
+            ),
+          }
+        : {}),
+      ...(Object.hasOwn(value.protagonist, "identity")
+        ? {
+            identity: boundedText(
+              value.protagonist.identity,
+              "model.defaultTemplate.protagonist.identity",
+              MAX_TEXT,
+              { required: false },
+            ),
+          }
+        : {}),
+    };
+  }
+  if (Object.hasOwn(value, "scene")) {
+    optionalKeys(
+      value.scene,
+      ["location", "time", "situation"],
+      "model.defaultTemplate.scene",
+    );
+    template.scene = {
+      ...(Object.hasOwn(value.scene, "location")
+        ? {
+            location: boundedText(
+              value.scene.location,
+              "model.defaultTemplate.scene.location",
+              MAX_TEXT,
+              { required: false },
+            ),
+          }
+        : {}),
+      ...(Object.hasOwn(value.scene, "time")
+        ? {
+            time: boundedText(
+              value.scene.time,
+              "model.defaultTemplate.scene.time",
+              MAX_TEXT,
+              { required: false },
+            ),
+          }
+        : {}),
+      ...(Object.hasOwn(value.scene, "situation")
+        ? {
+            situation: boundedText(
+              value.scene.situation,
+              "model.defaultTemplate.scene.situation",
+              MAX_SITUATION,
+              { required: false },
+            ),
+          }
+        : {}),
+    };
+  }
+  if (Object.hasOwn(value, "cast")) {
+    template.cast = uniqueTextList(
+      value.cast,
+      "model.defaultTemplate.cast",
+      64,
+      MAX_TEXT,
+    );
+  }
+  if (Object.hasOwn(value, "relationships")) {
+    template.relationships = validateRelationshipList(
+      value.relationships,
+      "model.defaultTemplate.relationships",
+    );
+  }
+  return template;
+}
+
+function validateLegacyProgramModelBody(
+  value,
+  { editableOnly = false } = {},
+) {
   exactKeys(
     value,
-    editableOnly ? EDITABLE_MODEL_BODY_KEYS : MODEL_BODY_KEYS,
+    editableOnly
+      ? LEGACY_EDITABLE_MODEL_BODY_KEYS
+      : LEGACY_MODEL_BODY_KEYS,
     "programModel.model",
   );
   exactKeys(value.protagonist, ["displayName", "identity"], "model.protagonist");
@@ -443,27 +594,10 @@ export function validateProgramModelBody(value, { editableOnly = false } = {}) {
       "model.relationships must be an array with at most 64 items",
     );
   }
-  const relationships = value.relationships.map((relationship, index) => {
-    exactKeys(
-      relationship,
-      ["person", "relation"],
-      "model.relationships[" + index + "]",
-    );
-    return {
-      person: boundedText(
-        relationship.person,
-        "model.relationships[" + index + "].person",
-        MAX_TEXT,
-        { required: true },
-      ),
-      relation: boundedText(
-        relationship.relation,
-        "model.relationships[" + index + "].relation",
-        MAX_TEXT,
-        { required: true },
-      ),
-    };
-  });
+  const relationships = validateRelationshipList(
+    value.relationships,
+    "model.relationships",
+  );
   if (!Array.isArray(value.stateVariables)
     || value.stateVariables.length > MAX_STATE_VARIABLES) {
     throw studioError(
@@ -546,6 +680,169 @@ export function validateProgramModelBody(value, { editableOnly = false } = {}) {
   };
 }
 
+export function validateProgramModelBody(
+  value,
+  {
+    editableOnly = false,
+    schemaVersion = PROGRAM_MODEL_SCHEMA_VERSION,
+  } = {},
+) {
+  if (schemaVersion === PROGRAM_MODEL_LEGACY_SCHEMA_VERSION) {
+    return validateLegacyProgramModelBody(value, { editableOnly });
+  }
+  if (schemaVersion !== PROGRAM_MODEL_SCHEMA_VERSION) {
+    throw studioError(
+      "PROGRAM_STUDIO_VALUE_INVALID",
+      "programModel.model has an unsupported schemaVersion",
+    );
+  }
+  const allowedKeys = editableOnly
+    ? EDITABLE_MODEL_BODY_KEYS
+    : MODEL_BODY_KEYS;
+  optionalKeys(value, allowedKeys, "programModel.model");
+  for (const key of allowedKeys) {
+    if (key !== "defaultTemplate" && !Object.hasOwn(value, key)) {
+      throw studioError(
+        "PROGRAM_STUDIO_VALUE_INVALID",
+        "programModel.model is missing required field: " + key,
+      );
+    }
+  }
+  if (!Array.isArray(value.stateVariables)
+    || value.stateVariables.length > MAX_STATE_VARIABLES) {
+    throw studioError(
+      "PROGRAM_STUDIO_VALUE_INVALID",
+      "model.stateVariables must be an array with at most " + MAX_STATE_VARIABLES + " items",
+    );
+  }
+  const stateVariables = value.stateVariables.map(validateStateVariable);
+  const statePaths = new Set();
+  for (const variable of stateVariables) {
+    if (statePaths.has(variable.path)) {
+      throw studioError(
+        "PROGRAM_STUDIO_VALUE_INVALID",
+        "model.stateVariables must not repeat a path",
+      );
+    }
+    statePaths.add(variable.path);
+  }
+  let modules = null;
+  if (!editableOnly) {
+    if (!Array.isArray(value.modules) || value.modules.length > MAX_MODULES) {
+      throw studioError(
+        "PROGRAM_STUDIO_VALUE_INVALID",
+        "model.modules must be an array with at most " + MAX_MODULES + " items",
+      );
+    }
+    modules = value.modules.map(validateModule);
+    const moduleIds = new Set();
+    for (const module of modules) {
+      if (moduleIds.has(module.moduleId)) {
+        throw studioError(
+          "PROGRAM_STUDIO_VALUE_INVALID",
+          "model.modules must not repeat a moduleId",
+        );
+      }
+      moduleIds.add(module.moduleId);
+    }
+  }
+  const defaultTemplate = validateDefaultTemplate(value.defaultTemplate);
+  return {
+    ...(defaultTemplate === undefined ? {} : { defaultTemplate }),
+    stateVariables,
+    ...(modules === null ? {} : { modules }),
+    allowedActions: textList(value.allowedActions, "model.allowedActions"),
+    minimumRules: textList(value.minimumRules, "model.minimumRules"),
+    limitations: textList(value.limitations, "model.limitations"),
+    requiredConfirmations: textList(
+      value.requiredConfirmations,
+      "model.requiredConfirmations",
+    ),
+  };
+}
+
+function defaultTemplateFromLegacyBody(body) {
+  const template = {
+    protagonist: {
+      displayName: body.protagonist.displayName,
+      identity: body.protagonist.identity,
+    },
+    scene: {
+      location: body.scene.location,
+      time: body.scene.time,
+      situation: body.scene.situation,
+    },
+    ...(body.cast.length ? { cast: body.cast } : {}),
+    ...(body.relationships.length
+      ? { relationships: body.relationships }
+      : {}),
+  };
+  return validateDefaultTemplate(template);
+}
+
+function normalizeEditableProgramModelBody(value) {
+  if (isPlainObject(value)
+    && (Object.hasOwn(value, "protagonist")
+      || Object.hasOwn(value, "scene")
+      || Object.hasOwn(value, "cast")
+      || Object.hasOwn(value, "relationships"))) {
+    const legacy = validateLegacyProgramModelBody(value, { editableOnly: true });
+    return validateProgramModelBody({
+      defaultTemplate: defaultTemplateFromLegacyBody(legacy),
+      stateVariables: legacy.stateVariables,
+      allowedActions: legacy.allowedActions,
+      minimumRules: legacy.minimumRules,
+      limitations: legacy.limitations,
+      requiredConfirmations: legacy.requiredConfirmations,
+    }, { editableOnly: true });
+  }
+  return validateProgramModelBody(value, { editableOnly: true });
+}
+
+function nonEmptyTemplateText(value) {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
+export function programDefaultTemplateFromModel(value) {
+  const model = validateProgramModel(value);
+  const source = model.schemaVersion === PROGRAM_MODEL_LEGACY_SCHEMA_VERSION
+    ? defaultTemplateFromLegacyBody(model.model)
+    : model.model.defaultTemplate;
+  if (!source) return null;
+  const template = {};
+  if (source.protagonist) {
+    const displayName = nonEmptyTemplateText(source.protagonist.displayName);
+    const identity = nonEmptyTemplateText(source.protagonist.identity);
+    if (displayName || identity) {
+      template.protagonist = {
+        ...(displayName ? { displayName } : {}),
+        ...(identity ? { identity } : {}),
+      };
+    }
+  }
+  if (source.scene) {
+    const location = nonEmptyTemplateText(source.scene.location);
+    const time = nonEmptyTemplateText(source.scene.time);
+    const situation = nonEmptyTemplateText(source.scene.situation);
+    if (location || time || situation) {
+      template.scene = {
+        ...(location ? { location } : {}),
+        ...(time ? { time } : {}),
+        ...(situation ? { situation } : {}),
+      };
+    }
+  }
+  if (Array.isArray(source.cast) && source.cast.length) {
+    template.cast = [...source.cast];
+  }
+  if (Array.isArray(source.relationships) && source.relationships.length) {
+    template.relationships = source.relationships.map(item => ({ ...item }));
+  }
+  return Object.keys(template).length ? template : null;
+}
+
 function validateProvenance(value) {
   exactKeys(value, ["modelOrigin", "evidenceRefs"], "provenance");
   if (!["local", "ai", "player", "mixed"].includes(value.modelOrigin)) {
@@ -597,20 +894,25 @@ export function programModelDigest(value) {
 
 export function validateProgramModel(value) {
   exactKeys(value, MODEL_KEYS, "programModel");
-  if (value.schemaVersion !== PROGRAM_MODEL_SCHEMA_VERSION) {
+  if (![
+    PROGRAM_MODEL_LEGACY_SCHEMA_VERSION,
+    PROGRAM_MODEL_SCHEMA_VERSION,
+  ].includes(value.schemaVersion)) {
     throw studioError(
       "PROGRAM_STUDIO_VALUE_INVALID",
-      "programModel.schemaVersion must be 1",
+      "programModel.schemaVersion must be 1 or 2",
     );
   }
   const model = {
-    schemaVersion: PROGRAM_MODEL_SCHEMA_VERSION,
+    schemaVersion: value.schemaVersion,
     modelId: opaqueId(value.modelId, "programModel.modelId"),
     modelRevision: positiveInteger(value.modelRevision, "programModel.modelRevision"),
     cardRef: validateCardRef(value.cardRef),
     sourceSetRef: validateSourceSetRef(value.sourceSetRef),
     engineProfileRef: validateEngineProfileRef(value.engineProfileRef),
-    model: validateProgramModelBody(value.model),
+    model: validateProgramModelBody(value.model, {
+      schemaVersion: value.schemaVersion,
+    }),
     provenance: validateProvenance(value.provenance),
     modelDigest: digest(value.modelDigest, "programModel.modelDigest"),
     createdAt: timestamp(value.createdAt, "programModel.createdAt"),
@@ -1162,18 +1464,6 @@ export function validateProgramBinding(value) {
   return binding;
 }
 
-function fieldValue(analysis, slotId) {
-  const field = analysis?.extraction?.fields?.find(item => item.slotId === slotId);
-  return field?.valueCandidates?.[0]?.value ?? null;
-}
-
-function pickDefaultOpening(analysis) {
-  const presets = analysis?.openingCatalog?.presets ?? [];
-  return presets.find(preset => ["narrative", "midstory"].includes(preset.kind))
-    || presets[0]
-    || null;
-}
-
 function sourceDigestFor(source, entries) {
   const selected = entries.filter(entry => entry.sourceId === source.sourceId);
   return digestOf({
@@ -1184,7 +1474,7 @@ function sourceDigestFor(source, entries) {
   });
 }
 
-function evidenceRefsFor(analysis, selectedOpening) {
+function evidenceRefsFor(analysis) {
   const refs = [{
     kind: "card",
     refId: "card:" + digestOf({ cardId: analysis.card.cardId }).slice(7, 31),
@@ -1197,34 +1487,7 @@ function evidenceRefsFor(analysis, selectedOpening) {
       digest: entry.digest,
     });
   }
-  if (selectedOpening) {
-    refs.push({
-      kind: "opening",
-      refId: selectedOpening.presetId,
-      digest: selectedOpening.contentDigest,
-    });
-  }
   return refs.slice(0, MAX_EVIDENCE);
-}
-
-function isEntityPlaceholderName(value) {
-  return /^\{\{\s*(?:PERSON|CHAR|NPC)_[A-Za-z\d_-]+\s*\}\}$/u.test(value);
-}
-
-function resolveEntityName(value, entries) {
-  if (!isEntityPlaceholderName(value)) return value;
-  const entry = entries.find(item =>
-    item.title === value
-    || (Array.isArray(item.keys) && item.keys.includes(value)));
-  if (!entry) return value;
-  const aliases = [entry.title, ...(Array.isArray(entry.keys) ? entry.keys : [])]
-    .filter(item => typeof item === "string" && item.trim())
-    .map(item => item.trim())
-    .filter(item => !isEntityPlaceholderName(item))
-    .filter(item => !/^\{\{/u.test(item))
-    .filter(item => item.length >= 2)
-    .filter(item => !/^(?:人物|角色|登场人物|npc|character)$/iu.test(item));
-  return aliases[0] || value;
 }
 
 export function buildProgramModelFromAnalysis({
@@ -1248,11 +1511,6 @@ export function buildProgramModelFromAnalysis({
     analysis.card.revision,
     "analysis.card.revision",
   );
-  const selectedOpening = analysis.selectedOpening
-    ? (analysis.openingCatalog?.presets?.find(preset =>
-        preset.presetId === analysis.selectedOpening.presetId)
-      || analysis.selectedOpening)
-    : null;
   const sources = [{
     sourceId: "source:card:" + digestOf({ cardId }).slice(7, 31),
     kind: "card",
@@ -1278,33 +1536,7 @@ export function buildProgramModelFromAnalysis({
     sources,
     ruleVersion: PROGRAM_STUDIO_RULE_VERSION,
   };
-  const displayName = fieldValue(analysis, "protagonist.displayName");
-  const identity = fieldValue(analysis, "protagonist.identity");
-  const location = fieldValue(analysis, "scene.location");
-  const time = fieldValue(analysis, "scene.time");
-  const situation = fieldValue(analysis, "scene.situation");
-  const cast = fieldValue(analysis, "cast.present");
-  const relationships = fieldValue(analysis, "relationships");
-  const selectedEntries = analysis.sourceScope.selectedEntries;
   const body = {
-    protagonist: {
-      displayName: typeof displayName === "string" ? displayName : "",
-      identity: typeof identity === "string" ? identity : "",
-    },
-    scene: {
-      location: typeof location === "string" ? location : "",
-      time: typeof time === "string" ? time : "",
-      situation: typeof situation === "string" ? situation : "",
-    },
-    cast: Array.isArray(cast)
-      ? cast.map(name => resolveEntityName(name, selectedEntries))
-      : [],
-    relationships: Array.isArray(relationships)
-      ? relationships.map(item => ({
-          person: resolveEntityName(item.person, selectedEntries),
-          relation: item.relation,
-        }))
-      : [],
     stateVariables: [
       { path: "scene.turn", type: "integer", required: true },
       { path: "scene.lastAction", type: "string", required: false },
@@ -1325,9 +1557,9 @@ export function buildProgramModelFromAnalysis({
       "原卡声明的其他程序模块尚未接入，不会被伪装成完整程序式卡",
     ],
     requiredConfirmations: [
-      "确认玩家称呼与身份",
-      "确认开场地点、时间与情境",
-      "确认在场人物和初始关系",
+      "确认启用的模块与状态变量范围",
+      "确认允许行动和最小规则",
+      "确认已知限制与尚不支持的引擎能力",
     ],
   };
   const normalizedBody = validateProgramModelBody(body);
@@ -1355,7 +1587,7 @@ export function buildProgramModelFromAnalysis({
       modelOrigin: existingModel?.provenance?.modelOrigin === "player"
         ? "mixed"
         : "local",
-      evidenceRefs: evidenceRefsFor(analysis, selectedOpening),
+      evidenceRefs: evidenceRefsFor(analysis),
     },
     modelDigest: "",
     createdAt: existingModel?.createdAt ?? timestamp(now, "now"),
@@ -1365,25 +1597,34 @@ export function buildProgramModelFromAnalysis({
   return validateProgramModel(model);
 }
 
-function runtimePlanFor(model) {
+function programDefinitionForModel(model) {
+  const normalized = validateProgramModel(model);
+  const defaultTemplate = programDefaultTemplateFromModel(normalized);
   return {
-    schemaVersion: 1,
+    stateVariables: normalized.model.stateVariables,
+    modules: normalized.model.modules.filter(module => module.enabled),
+    allowedActions: normalized.model.allowedActions,
+    minimumRules: normalized.model.minimumRules,
+    limitations: normalized.model.limitations,
+    requiredConfirmations: normalized.model.requiredConfirmations,
+    ...(defaultTemplate === null ? {} : { defaultTemplate }),
+  };
+}
+
+function runtimePlanFor(model) {
+  const definition = programDefinitionForModel(model);
+  const normalized = validateProgramModel(model);
+  return {
+    schemaVersion: 2,
     runtimeId: SCENE_RUNTIME_CONTRACT.runtimeId,
     contractVersion: SCENE_RUNTIME_CONTRACT.contractVersion,
     modelRef: {
-      modelId: model.modelId,
-      modelRevision: model.modelRevision,
-      modelDigest: model.modelDigest,
+      modelId: normalized.modelId,
+      modelRevision: normalized.modelRevision,
+      modelDigest: normalized.modelDigest,
     },
-    protagonist: model.model.protagonist,
-    scene: model.model.scene,
-    cast: model.model.cast,
-    relationships: model.model.relationships,
-    stateVariables: model.model.stateVariables,
-    allowedActions: model.model.allowedActions,
-    minimumRules: model.model.minimumRules,
-    limitations: model.model.limitations,
-    modules: model.model.modules.filter(module => module.enabled),
+    engineProfileRef: normalized.engineProfileRef,
+    ...definition,
   };
 }
 
@@ -1414,27 +1655,6 @@ export function createProgramBuild({
     diagnostics.push({ code, severity, message });
     if (severity === "error") errors.push(code);
   };
-  if (!normalized.model.protagonist.displayName) {
-    add(
-      "PROGRAM_MODEL_PROTAGONIST_MISSING",
-      "error",
-      "玩家称呼为空；Runtime 无法确定这一局的主角。",
-    );
-  }
-  if (!normalized.model.scene.location) {
-    add(
-      "PROGRAM_MODEL_LOCATION_MISSING",
-      "error",
-      "开场地点为空；Runtime 无法建立最小场景。",
-    );
-  }
-  if (!normalized.model.scene.situation) {
-    add(
-      "PROGRAM_MODEL_SITUATION_MISSING",
-      "error",
-      "开场情境为空；Runtime 无法建立最小场景。",
-    );
-  }
   if (normalized.model.allowedActions.length === 0) {
     add(
       "PROGRAM_MODEL_ACTIONS_MISSING",
@@ -1450,41 +1670,19 @@ export function createProgramBuild({
       "缺少启用的 scene-core 模块。",
     );
   }
-  if (normalized.model.cast.length === 0) {
-    add(
-      "PROGRAM_MODEL_CAST_EMPTY",
-      "warning",
-      "没有识别到在场人物；仍可构建，但场景会以玩家独处开始。",
-    );
-  }
-  if (!normalized.model.scene.time) {
-    add(
-      "PROGRAM_MODEL_TIME_MISSING",
-      "warning",
-      "没有确认时间；Runtime 会保留为空而不是猜测。",
-    );
-  }
-  if (!normalized.model.protagonist.identity) {
-    add(
-      "PROGRAM_MODEL_IDENTITY_MISSING",
-      "warning",
-      "没有确认玩家身份；Runtime 不会自动补写职业或背景。",
-    );
-  }
-  if (normalized.model.relationships.length === 0) {
-    add(
-      "PROGRAM_MODEL_RELATIONSHIPS_EMPTY",
-      "info",
-      "没有初始关系；未定义关系不等于陌生。",
-    );
-  }
   const turn = normalized.model.stateVariables.find(variable =>
     variable.path === "scene.turn");
-  if (turn && turn.type !== "integer") {
+  if (!turn) {
+    add(
+      "PROGRAM_MODEL_TURN_VARIABLE_MISSING",
+      "warning",
+      "没有声明 scene.turn；Runtime 会使用 scene-core 内置的回合计数。",
+    );
+  } else if (turn.type !== "integer" || turn.required !== true) {
     add(
       "PROGRAM_MODEL_STATE_TYPE_INVALID",
       "error",
-      "scene.turn 必须是 integer，才能运行最小回合模拟。",
+      "scene.turn 必须是 required integer，才能运行最小回合模拟。",
     );
   }
   if (normalized.model.modules.every(module =>
@@ -1500,8 +1698,7 @@ export function createProgramBuild({
     action: "observe",
     fromTurn: 0,
     toTurn: 1,
-    location: normalized.model.scene.location,
-    present: normalized.model.cast,
+    modules: runtimePlan.modules.map(module => module.moduleId),
   };
   const outputDigest = digestOf({ runtimePlan, simulation });
   const failed = errors.length > 0;
@@ -1813,6 +2010,11 @@ function studioProjection({ cardId, record, currentCardRevision, now }) {
       revision: record.revision,
       cardName: record.cardName,
       model,
+      modelScope: model === null
+        ? null
+        : model.schemaVersion === PROGRAM_MODEL_SCHEMA_VERSION
+          ? "program"
+          : "legacy-scene-snapshot",
       latestBuild,
       builds: record.builds,
       releases: record.releases,
@@ -1915,31 +2117,10 @@ export function createProgramStudioService({
         "The Studio record changed before this model could be generated",
       );
     }
-    let analysis;
-    if (openingId !== null) {
-      analysis = await analysisService.analyzeCard({
-        cardId: id,
-        selectedSourceIds,
-        selectedOpeningId: openingId,
-        selectedOpeningDigest: openingDigest,
-      });
-    } else {
-      analysis = await analysisService.analyzeCard({
-        cardId: id,
-        selectedSourceIds,
-      });
-      if (!analysis.selectedOpening) {
-        const preset = pickDefaultOpening(analysis);
-        if (preset) {
-          analysis = await analysisService.analyzeCard({
-            cardId: id,
-            selectedSourceIds,
-            selectedOpeningId: preset.presetId,
-            selectedOpeningDigest: preset.contentDigest,
-          });
-        }
-      }
-    }
+    const analysis = await analysisService.analyzeCard({
+      cardId: id,
+      selectedSourceIds,
+    });
     const model = buildProgramModelFromAnalysis({
       analysis,
       existingModel: existing.model,
@@ -1981,9 +2162,10 @@ export function createProgramStudioService({
         "The Studio record changed before this model could be saved",
       );
     }
-    const normalizedBody = validateProgramModelBody(body, { editableOnly: true });
+    const normalizedBody = normalizeEditableProgramModelBody(body);
     const model = {
       ...existing.model,
+      schemaVersion: PROGRAM_MODEL_SCHEMA_VERSION,
       modelRevision: existing.model.modelRevision + 1,
       model: {
         ...normalizedBody,

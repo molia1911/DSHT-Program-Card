@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- 9C 新增最小场景 Runtime：消费冻结 Session，锁定精确 Release，接收行动并调用宿主模型，保存有界回合、场景状态和 Program Session sidecar。
+- 新增 D1 最小游玩页和 `scene-runtime.mjs`、`scene-runtime-host-handlers.mjs`、`scene-runtime-host-methods.mjs`；初始化、行动、读回和取消操作均经过服务端校验，浏览器不能自行声明 Runtime 成功。
+- Runtime 只接受与冻结快照、卡片 revision 和 Release 一致的 Session；stale 数据、模型异常、空响应和取消不会写入虚假回合。
+- 真实卡《猎笼计划 0.9》完成 `Program Model → Build → Release → Binding → Opening → Session → Runtime`；连接本机 Gemma 模型完成一回合，Runtime revision `1 → 2`，`scene.turn` `0 → 1`，叙事、行动和时间同步写入。
+- 刷新页面和重启宿主后恢复同一 Session、Release、冻结开场和第 1 回合历史；取消关联回到宿主原生输入区但不删除 Runtime sidecar、冻结快照和回合，重新关联后恢复。
+- 宿主删除对局时取消在途模型响应，单局数据跟随宿主生命周期清理；过期对局提醒不再阻断重新关联。
+- D1 在 390px 下 `bodyScrollWidth`、`documentScrollWidth` 和 `innerWidth` 均为 `390`，没有页面级横向溢出。
+- 生成并安装 `dsht-program-card@0.1.0-rc.52`：Package Digest `sha256:86093efc816ff3108e326ee36ae01115e2271c52656ab0336002b6db3f9e0037`，ZIP SHA-256 `c26013530d106e88ad9d1e85cb77c4220b40193d8bbd07088ba4c4f496ac1a37`，隔离 DSH `3382` 重启后正常。
+- 完整检查通过：686 项 Node 核心测试、51 项 fixture 测试、263 项 Python 契约测试、22 个生产 Schema、77 个生产源文件和 3 个入口文件。
 - 9B 新增卡片级 Studio：右侧“通用开局”面板的每张可见卡可读取当前卡和受限世界书，生成最小场景 Program Model，玩家修改关键事实后执行确定性 Build 和最小模拟，并发布不可变 Release。
 - 新增 `program-studio.mjs`、卡片级插件数据 Repository 和 `dsht-program-card/studio` 窄 RPC；支持 `read / generate / save / build / publish / read-release`。
 - Program Model 复用 A2–A3 卡片分析，优先选择正式叙事开场；模型包含玩家、场景、人物、关系、基础状态、允许行动、最小规则、限制和证据引用。

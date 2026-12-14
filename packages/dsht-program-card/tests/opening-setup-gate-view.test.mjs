@@ -254,7 +254,7 @@ function clientHarness({
       }
       if (args.op === "unlinkCard") {
         linked = false;
-        if (args.gameId === activeGameId
+        if (typeof args.gameId === "string"
           && args.cardId === currentCardFor(args.gameId).cardId) {
           reminder = {
             schemaVersion: 1,
@@ -398,7 +398,7 @@ function clientHarness({
     get decisions() { return decisions; },
     setCurrentGame(gameId, card) {
       activeGameId = gameId;
-      currentCards.set(gameId, card);
+      if (gameId && card) currentCards.set(gameId, card);
     },
     setHostState({ enabled: nextEnabled, linked: nextLinked } = {}) {
       if (typeof nextEnabled === "boolean") enabled = nextEnabled;
@@ -531,6 +531,39 @@ test("right-sidebar panel links and unlinks cards without toggling the master sw
       gameId: "game-001",
     },
   });
+});
+
+test("unlink keeps the last observed game for the native return reminder", async () => {
+  const harness = clientHarness({
+    defaultEnabled: true,
+    getEnabled: true,
+    linked: true,
+    currentCardLinked: true,
+    currentCardState: "ready",
+    currentGameWatchIntervalMs: 5,
+  });
+  let tree = await renderPanel(harness);
+  await findElement(tree, node =>
+    node.type === "button" && node.children?.[0] === "取消关联").props.onClick();
+  harness.setCurrentGame(null);
+  await new Promise(resolve => setTimeout(resolve, 20));
+
+  tree = await renderPanel(harness);
+  const confirmation = findElement(tree, node =>
+    node.props?.["data-opening-setup-unlink-confirm"]
+      === "cards/program-card.json");
+  await findElement(confirmation, node =>
+    node.type === "button" && node.children?.[0] === "取消关联").props.onClick();
+
+  assert.deepEqual(harness.calls.at(-1), {
+    name: "dsht-program-card/opening-settings",
+    args: {
+      op: "unlinkCard",
+      cardId: "cards/program-card.json",
+      gameId: "game-001",
+    },
+  });
+  assert.equal(harness.reminder.phase, "none");
 });
 
 test("right-sidebar panel opens a card-scoped Studio dialog", async () => {

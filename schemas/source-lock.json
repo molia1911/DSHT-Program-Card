@@ -23,6 +23,7 @@
     "dsht-starting-package-draft-v2.schema.json": "5c5bba0f8e00a1f51e51cd600d568eef8332b2ce6fa21fd48b40ed9943562061",
     "dsht-target-capability-v1.schema.json": "02346781e12d45b52defe471e9f4db4c1ad89b4216187c8c8da69449ba73f10a",
     "dsht-program-model-v1.schema.json": "2868b71f1af63e9b81a7f32b3e37720fef86296a72a09c36bb77989abfab97c7",
+    "dsht-program-model-v2.schema.json": "c8849ea85d0a2b05502d6dbc8a5dfea64a455ce34577bdf9770fc6d6d35de6d2",
     "dsht-program-build-v1.schema.json": "2823a234e7273b3732d73af0afb9428c7044c06a90896f5880990a389784c0c4",
     "dsht-program-release-v1.schema.json": "4491b978aa764437eb2245efd3337698c5bb63294ad6aecf3ddfbb4d711f5696",
     "dsht-program-release-tombstone-v1.schema.json": "0f625ade1bddbafe9c40dd934d5b2f2c62c2e488671522a8c62a24df5cfa428a",

@@ -562,7 +562,11 @@ function emptyDraftValues() {
   };
 }
 
-function sceneContext(values = emptyDraftValues(), revision = null) {
+function sceneContext(
+  values = emptyDraftValues(),
+  revision = null,
+  programDefaults = null,
+) {
   return {
     schemaVersion: 1,
     gameId: "game-1",
@@ -574,6 +578,7 @@ function sceneContext(values = emptyDraftValues(), revision = null) {
     slotCandidates: analysisResult().slotCandidates,
     capabilityHypothesis: analysisResult().capabilityHypothesis,
     staleReason: null,
+    ...(programDefaults === null ? {} : { programDefaults }),
     draft: revision === null
       ? null
       : {
@@ -859,10 +864,59 @@ function handoffContext(frozenOpening, status = "unavailable", receipt = null) {
   };
 }
 
+function runtimeSessionResult(overrides = {}) {
+  return {
+    schemaVersion: 1,
+    gameId: "game-1",
+    available: true,
+    revision: 1,
+    release: {
+      releaseId: "release:1",
+      releaseVersion: "0.1.0",
+      releaseDigest: "sha256:" + "1".repeat(64),
+    },
+    frozenOpening: {
+      frozenOpeningId: "frozen-opening:test",
+      frozenRevision: 1,
+      snapshotDigest: "sha256:" + "9".repeat(64),
+    },
+    scene: {
+      protagonist: {
+        displayName: "林",
+        identity: "旅人",
+      },
+      scene: {
+        location: "海边旅店",
+        time: "清晨",
+        situation: "旅店刚刚开门。",
+      },
+      cast: ["旧友"],
+      relationships: [{
+        person: "旧友",
+        relation: "久别重逢",
+      }],
+    },
+    openingText: "清晨，旅店刚刚开门。",
+    variables: {
+      scene: {
+        turn: 0,
+        lastAction: "",
+      },
+    },
+    turns: [],
+    allowedActions: ["观察环境", "与人交谈"],
+    minimumRules: ["保持已冻结的场景事实"],
+    stateDigest: "sha256:" + "2".repeat(64),
+    updatedAt: 100,
+    ...overrides,
+  };
+}
+
 function createHarness({
   decision = null,
   analysis = analysisResult(),
   sceneDraft = null,
+  programDefaults = null,
   openingDraft = null,
   openingBoundOpening,
   sandboxAvailable = false,
@@ -870,6 +924,8 @@ function createHarness({
   startingPackageCapabilityStatus = "available",
   resumeOpeningPresetRef,
   resumeOpeningPresetId,
+  runtimeSession = null,
+  sceneRuntimeHandoff = false,
 } = {}) {
   const calls = [];
   const React = fakeReact();
@@ -887,6 +943,9 @@ function createHarness({
   let currentAiCandidateSet = null;
   let currentFrozenOpening = null;
   let currentHandoffReceipt = null;
+  let currentRuntimeSession = runtimeSession === null
+    ? null
+    : structuredClone(runtimeSession);
   let decisionChanges = 0;
   let closed = 0;
   let descriptor;
@@ -928,8 +987,12 @@ function createHarness({
       }
       if (args.op === "readSceneDraft") {
         return currentSceneDraft === null
-          ? sceneContext()
-          : sceneContext(currentSceneDraft.values, currentSceneDraft.revision);
+          ? sceneContext(emptyDraftValues(), null, programDefaults)
+          : sceneContext(
+              currentSceneDraft.values,
+              currentSceneDraft.revision,
+              programDefaults,
+            );
       }
       if (args.op === "saveSceneDraft") {
         const revision = (args.expectedRevision ?? 0) + 1;
@@ -938,7 +1001,7 @@ function createHarness({
           revision,
           values: structuredClone(args.values),
         };
-        return sceneContext(currentSceneDraft.values, revision);
+        return sceneContext(currentSceneDraft.values, revision, programDefaults);
       }
       if (args.op === "readStartingPackageDraft") {
         return startingPackageContext({
@@ -1067,16 +1130,125 @@ function createHarness({
         );
       }
       if (args.op === "readOpeningHandoff") {
-        return handoffContext(
+        const context = handoffContext(
           currentFrozenOpening,
-          currentHandoffReceipt ? "consumed" : "unavailable",
+          currentHandoffReceipt
+            ? "consumed"
+            : sceneRuntimeHandoff && currentFrozenOpening
+              ? "ready"
+              : "unavailable",
           currentHandoffReceipt,
         );
+        if (sceneRuntimeHandoff) {
+          context.adapter = currentHandoffReceipt
+            ? { adapterId: "dsht.scene-runtime", version: "1.0.0" }
+            : currentFrozenOpening
+              ? { adapterId: "dsht.scene-runtime", version: "1.0.0" }
+              : null;
+          context.availableAdapters = [{
+            adapterId: "dsht.scene-runtime",
+            version: "1.0.0",
+          }];
+        }
+        return context;
       }
       if (args.op === "handoffOpeningSetup") {
+        if (sceneRuntimeHandoff) {
+          assert.ok(currentFrozenOpening);
+          currentHandoffReceipt = {
+            schemaVersion: 1,
+            receiptId: "opening-handoff:test",
+            gameId: "game-1",
+            handoffRevision: 1,
+            status: "consumed",
+            frozenOpeningId: currentFrozenOpening.frozenOpeningId,
+            frozenRevision: currentFrozenOpening.frozenRevision,
+            snapshotDigest: currentFrozenOpening.snapshotDigest,
+            analysisId: "analysis:1",
+            card: structuredClone(analysis.card),
+            adapter: {
+              adapterId: "dsht.scene-runtime",
+              version: "1.0.0",
+            },
+            engine: {
+              providerKey: "dsht-program-card:scene-runtime",
+              gameMode: "scene-runtime",
+              version: "1.0.0",
+            },
+            appliedSlotIds: [
+              "protagonist.displayName",
+              "scene.location",
+              "scene.situation",
+            ],
+            unsupportedFields: [],
+            readback: {
+              snapshotDigest: currentFrozenOpening.snapshotDigest,
+              stateDigest: "sha256:" + "3".repeat(64),
+            },
+            createdAt: 100,
+          };
+          currentRuntimeSession = runtimeSessionResult();
+          const context = handoffContext(
+            currentFrozenOpening,
+            "consumed",
+            currentHandoffReceipt,
+          );
+          context.adapter = {
+            adapterId: "dsht.scene-runtime",
+            version: "1.0.0",
+          };
+          context.availableAdapters = [{
+            adapterId: "dsht.scene-runtime",
+            version: "1.0.0",
+          }];
+          return context;
+        }
         throw Object.assign(new Error("没有显式引擎适配器"), {
           code: "OPENING_HANDOFF_UNAVAILABLE",
         });
+      }
+      if (args.op === "sceneRuntime.read") {
+        return {
+          schemaVersion: 1,
+          gameId: "game-1",
+          available: currentRuntimeSession !== null,
+          session: currentRuntimeSession === null
+            ? null
+            : structuredClone(currentRuntimeSession),
+        };
+      }
+      if (args.op === "sceneRuntime.advance") {
+        assert.ok(currentRuntimeSession);
+        assert.equal(args.expectedRevision, currentRuntimeSession.revision);
+        const turnNumber = currentRuntimeSession.variables.scene.turn + 1;
+        currentRuntimeSession = {
+          ...structuredClone(currentRuntimeSession),
+          revision: currentRuntimeSession.revision + 1,
+          variables: {
+            ...structuredClone(currentRuntimeSession.variables),
+            scene: {
+              turn: turnNumber,
+              lastAction: args.action,
+            },
+          },
+          turns: [
+            ...structuredClone(currentRuntimeSession.turns),
+            {
+              turnNumber,
+              action: args.action,
+              narrative: "模型续写：" + args.action,
+              at: 100 + turnNumber,
+            },
+          ],
+          stateDigest: "sha256:" + String(turnNumber).padStart(64, "0"),
+          updatedAt: 100 + turnNumber,
+        };
+        return {
+          schemaVersion: 1,
+          gameId: "game-1",
+          available: true,
+          session: structuredClone(currentRuntimeSession),
+        };
       }
       throw new Error("unexpected host call");
     },
@@ -1166,17 +1338,24 @@ test("continuous workspace starts on Stage 1 and progresses to Stage 2", async (
     node.type === "h1" && node.children?.[0] === "这一局，从哪里开始？"));
   const rail = allElements(tree, node =>
     node.type === "button" && node.props?.className === "dsht-flow__rail-step");
-  assert.equal(rail.length, 6);
+  assert.equal(rail.length, 7);
   assert.equal(rail[1].props.disabled, true);
+  const progress = findElement(tree, node =>
+    node.props?.role === "progressbar");
+  assert.equal(progress.props["aria-valuemin"], 1);
+  assert.equal(progress.props["aria-valuemax"], 7);
+  assert.equal(progress.props["aria-valuenow"], 1);
+  assert.equal(rail[0].props["aria-current"], "step");
   assert.equal(rail[0].children[0].children[0], "A1");
   assert.equal(rail[2].children[0].children[0], "B1");
   assert.equal(rail[4].children[0].children[0], "C1");
+  assert.equal(rail[6].children[0].children[0], "D1");
   assert.deepEqual(
     allElements(tree, node =>
       node.type === "div"
       && node.props?.className === "dsht-flow__rail-group")
       .map(node => node.children[0].children[0]),
-    ["来源", "装配", "审核"],
+    ["来源", "装配", "审核", "运行"],
   );
 
   const scene = findElement(tree, node =>
@@ -1615,6 +1794,77 @@ test("Stage 3 prefills only ready local fields and leaves ambiguous gaps editabl
   assert.ok(findElement(scene.tree, node =>
     node.props?.["data-local-slot"] === "scene.time"
     && node.props?.["data-status"] === "missing"));
+});
+
+test("Stage 3 uses Release defaults only for empty fields", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+    programDefaults: {
+      schemaVersion: 1,
+      release: {
+        releaseId: "release:1",
+        releaseVersion: "0.1.0",
+        releaseDigest: "sha256:" + "9".repeat(64),
+      },
+      values: {
+        protagonist: {
+          displayName: "默认玩家",
+          identity: "默认身份",
+        },
+        scene: {
+          location: "默认地点",
+          time: "深夜",
+          situation: "默认情境",
+        },
+        cast: ["默认人物"],
+        relationships: [{
+          person: "默认人物",
+          relation: "默认关系",
+        }],
+      },
+    },
+  });
+  let tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  const scene = await renderChildComponent(harness, tree);
+
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-name").props.value,
+    "默认玩家");
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-identity").props.value,
+    "旅店老板");
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-location").props.value,
+    "海边旅店");
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-time").props.value,
+    "深夜");
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "textarea" && node.props?.id === "flow-scene-situation").props.value,
+    "旅店刚刚开门，旧友即将到来。");
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "textarea" && node.props?.id === "flow-scene-present").props.value,
+    "旧友");
+  const timeHint = findElement(scene.tree, node =>
+    node.props?.["data-local-slot"] === "scene.time");
+  assert.ok(findElement(timeHint, node =>
+    node.type === "strong" && node.children?.[0] === "已填写，待复核"));
+  assert.ok(findElement(timeHint, node =>
+    node.type === "span" && node.children?.[0] === "保留当前值"));
+  assert.ok(findElement(scene.tree, node =>
+    node.type === "p"
+    && node.children?.[0]
+      === "开场或资料未提供的空缺字段已参考当前 Release 默认模板；请复核后保存。"));
 });
 
 test("Stage 3 never overwrites an existing scene draft with local candidates", async () => {
@@ -2611,4 +2861,113 @@ test("Stage 5 freezes and Stage 6 fails closed without a real engine adapter", a
     node.props?.["data-handoff-unavailable"] === "true"));
   assert.equal(findElement(handoff.tree, node =>
     node.props?.["data-handoff-consume"] === "true"), null);
+});
+
+test("D1 restores an active Scene Runtime directly and exits safely without handoff UI", async () => {
+  let closed = 0;
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+    runtimeSession: runtimeSessionResult(),
+  });
+  let tree = await renderWorkspace(harness, () => {
+    closed += 1;
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  tree = await renderWorkspace(harness, () => {
+    closed += 1;
+  });
+  const runtimeNode = findElement(tree, node =>
+    typeof node.type === "function"
+    && node.props?.backLabel === "返回酒馆");
+  assert.ok(runtimeNode);
+  let runtimeTree = await harness.React.render(
+    runtimeNode.type,
+    runtimeNode.props,
+  );
+  await new Promise(resolve => setImmediate(resolve));
+  runtimeTree = await harness.React.render(
+    runtimeNode.type,
+    runtimeNode.props,
+  );
+  assert.ok(findElement(runtimeTree, node =>
+    node.type === "h1" && node.children?.[0] === "这一局，正在发生。"));
+  assert.ok(findElement(runtimeTree, node =>
+    node.props?.["data-scene-runtime-status"] === "active"
+    && node.props?.["data-scene-runtime-revision"] === 1));
+  assert.ok(findElement(runtimeTree, node =>
+    node.type === "div"
+    && node.children?.[0] === "清晨，旅店刚刚开门。"));
+  const rail = allElements(tree, node =>
+    node.type === "button" && node.props?.className === "dsht-flow__rail-step");
+  assert.equal(rail.length, 7);
+  assert.equal(rail.at(-1).props["data-state"], "current");
+
+  const exit = findElement(runtimeTree, node =>
+    node.type === "button" && node.children?.[0] === "返回酒馆");
+  assert.ok(exit);
+  exit.props.onClick();
+  assert.equal(closed, 1);
+});
+
+test("D1 submits one player action and updates the visible turn without losing the frozen opening", async () => {
+  const harness = createHarness({
+    runtimeSession: runtimeSessionResult(),
+  });
+  let tree = await renderWorkspace(harness);
+  await new Promise(resolve => setImmediate(resolve));
+  tree = await renderWorkspace(harness);
+  const runtimeNode = findElement(tree, node =>
+    typeof node.type === "function"
+    && node.props?.backLabel === "返回酒馆");
+  assert.ok(runtimeNode);
+  let runtimeTree = await harness.React.render(
+    runtimeNode.type,
+    runtimeNode.props,
+  );
+  await new Promise(resolve => setImmediate(resolve));
+  runtimeTree = await harness.React.render(
+    runtimeNode.type,
+    runtimeNode.props,
+  );
+
+  const input = findElement(runtimeTree, node =>
+    node.type === "textarea" && node.props?.id === "flow-runtime-action");
+  assert.ok(input);
+  input.props.onChange({ target: { value: "推门进去" } });
+  runtimeTree = await harness.React.render(
+    runtimeNode.type,
+    runtimeNode.props,
+  );
+  const submit = findElement(runtimeTree, node =>
+    node.type === "button"
+    && node.props?.["data-scene-runtime-submit"] === "true");
+  assert.ok(submit);
+  assert.equal(submit.props.disabled, false);
+  await submit.props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  runtimeTree = await harness.React.render(
+    runtimeNode.type,
+    runtimeNode.props,
+  );
+
+  const advance = harness.calls.find(call =>
+    call.args.op === "sceneRuntime.advance");
+  assert.deepEqual(advance?.args, {
+    op: "sceneRuntime.advance",
+    gameId: "game-1",
+    expectedRevision: 1,
+    action: "推门进去",
+  });
+  assert.ok(findElement(runtimeTree, node =>
+    node.props?.["data-scene-runtime-turn"] === 1));
+  assert.ok(findElement(runtimeTree, node =>
+    node.type === "div" && node.children?.[0] === "模型续写：推门进去"));
+  assert.ok(findElement(runtimeTree, node =>
+    node.type === "span" && node.children?.[0] === "1 / 1 回合"));
 });

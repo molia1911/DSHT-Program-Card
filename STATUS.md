@@ -2,12 +2,16 @@
 
 ## 当前里程碑
 
-保留 4A–4E 技术预览与隔离宿主成果；5A 的旧入口假设已被 5X 设计修订。5B 已批准，5C 基础入口已完成，5D 已完成 A1–B2。6A 已实现本地 `openingExtraction`；6B 已接入 A2–B2；6C 已接通并实测宿主 AI 残差候选、预算、缓存、真实 cache miss 取消和人工审核；6D 已实现并实测 C1 服务端审核、冻结与 stale；6E 已实现显式适配器、读回校验、持久化 Receipt 和无适配器失败关闭。7A 已冻结 Starting Package v2 契约；7B 已实现按局 Repository、v1 只读映射和 core-only RPC；7C 已实现 Target Capability v1、按卡变量 Schema 和沙盘模块校验；7D 已实现沙盘 B1 v2、自动只读目标绑定、动态模块和失败关闭；7E 已实现沙盘 v2 审核、冻结、target 交接和字段级读回；7F 已实现解除关联确认、原生返回提醒、归档语义和宿主删除事件清理。8A–8F 已实现 Opening Preset v1、最多 256 个开场的本地索引、A2–A3 预检、B1 选中开场绑定、B2 开场白投影和 Repository v3。`rc.41` 已用 13 张真实卡和 54 开场复杂卡完成 8G 隔离验收。9A 已形成 Program Lifecycle v1 决策、八份机器 Schema 和 33 项契约测试。9A.1 已完成 A2–A3 唯一作者开场选择、B2 只读绑定开场、恢复完整 Digest 和“来源 / 装配 / 审核”三段式初始分组。9B 已实现卡片级 Program Model、确定性 Build、不可变 Release、Binding 和最小 Studio 入口。真实 `.dshcard` 初始化仍因宿主缺少跨插件 GameMode 调用/读回接口而阻塞。
+保留 4A–4E 技术预览与隔离宿主成果；5A 的旧入口假设已被 5X 设计修订。5B 已批准，5C 基础入口已完成，5D 已完成 A1–B2。6A 已实现本地 `openingExtraction`；6B 已接入 A2–B2；6C 已接通并实测宿主 AI 残差候选、预算、缓存、真实 cache miss 取消和人工审核；6D 已实现并实测 C1 服务端审核、冻结与 stale；6E 已实现显式适配器、读回校验、持久化 Receipt 和无适配器失败关闭。7A 已冻结 Starting Package v2 契约；7B 已实现按局 Repository、v1 只读映射和 core-only RPC；7C 已实现 Target Capability v1、按卡变量 Schema 和沙盘模块校验；7D 已实现沙盘 B1 v2、自动只读目标绑定、动态模块和失败关闭；7E 已实现沙盘 v2 审核、冻结、target 交接和字段级读回；7F 已实现解除关联确认、原生返回提醒、归档语义和宿主删除事件清理。8A–8F 已实现 Opening Preset v1、最多 256 个开场的本地索引、A2–A3 预检、B1 选中开场绑定、B2 开场白投影和 Repository v3。`rc.41` 已用 13 张真实卡和 54 开场复杂卡完成 8G 隔离验收。9A 已形成 Program Lifecycle v1 决策、八份机器 Schema 和 33 项契约测试。9A.1 已完成 A2–A3 唯一作者开场选择、B2 只读绑定开场、恢复完整 Digest 和“来源 / 装配 / 审核”三段式初始分组。9B 已实现卡片级 Program Model、确定性 Build、不可变 Release、Binding 和最小 Studio 入口。9C 已实现自有 `scene-core` 的最小场景 Runtime、Program Session sidecar、D1 游玩页、真实模型回合、刷新/重启恢复以及关联/删除生命周期。真实 `.dshcard` 第三方 GameMode 初始化仍因宿主缺少跨插件调用/读回接口而阻塞。
 
-9B 当前实机候选为 `0.1.0-rc.49`。右侧“通用开局”面板的每张可见卡新增 `Studio` 入口，可读取当前卡和受限世界书，优先生成正式叙事开场模型；玩家可修改称呼、身份、地点、时间、情境、人物和关系，保存后执行 Build 和发布不可变 Release。真实卡《妓院窑姐儿v1.3》在 1,063,138 bytes 原卡、25 条内嵌世界书条目下生成模型并通过 Build，发布 `0.1.0` Release，Binding 为 `active`；插件数据约 14 KiB，没有复制完整卡正文。`rc.49` 修复了 Build 返回结构与客户端顶层读取不一致的问题，真实页面已完成 Build、发布和 Binding 读回。多卡抽检中，缺少玩家称呼的卡按预期 Build 失败并等待玩家补齐；纯问询/模拟器卡没有正式叙事开场时不会被静默转换成程序式卡。包内 Node 核心测试 670 项、fixture 测试 51 项、Python 契约测试 262 项通过；生产边界为 74 个源文件和 3 个入口文件。
+9C 当前实机候选为 `0.1.0-rc.52`。9B 的 Studio 已完成真实卡《妓院窑姐儿v1.3》上游闭环；9C 在真实卡《猎笼计划 0.9》上完成 `Program Model → Build → Release → Binding → Opening → Session → Runtime`，连接本机 Gemma 模型完成一次真实回合，Runtime revision 从 `1` 推进到 `2`，`scene.turn` 从 `0` 推进到 `1`。刷新页面和重启宿主后，仍恢复同一 Session、Release、冻结开场和回合历史；取消关联会立即释放产品覆层并回到宿主原生输入区，但保留 Runtime sidecar、冻结快照和回合；重新关联后恢复 D1 和同一回合；宿主删除对局时会取消在途模型响应，单局数据跟随宿主生命周期清理。`rc.52` 同时通过 390px 窄屏检查，没有页面级横向溢出。包内 Node 核心测试 686 项、fixture 测试 51 项、Python 契约测试 263 项通过；生产边界为 77 个源文件和 3 个入口文件。
 
 ## 已完成
 
+- 9C 新增最小场景 Runtime：消费冻结 Session，锁定精确 Release，接收行动并调用宿主模型，保存有界回合和状态；真实卡《猎笼计划 0.9》完成一回合，刷新和宿主重启后可恢复。
+- 9C 新增 D1 游玩页、Runtime sidecar 和宿主生命周期处理；取消关联回到宿主原生输入区但不删除单局数据，删除事件会取消在途响应并跟随宿主清理。
+- 9C 生成并安装 `dsht-program-card@0.1.0-rc.52`：Package Digest `sha256:86093efc816ff3108e326ee36ae01115e2271c52656ab0336002b6db3f9e0037`，ZIP SHA-256 `c26013530d106e88ad9d1e85cb77c4220b40193d8bbd07088ba4c4f496ac1a37`，隔离 DSH `3382` 重启后正常。
+- 9C 完整检查通过：686 项 Node 核心测试、51 项 fixture 测试、263 项 Python 契约测试、22 个生产 Schema、77 个生产源文件和 3 个入口文件。
 - 8A 新增 `dsht-opening-preset-v1` Schema、Opening Preset v1 契约、`0009` 决策和 7 项 Python 契约测试。
 - 8B 新增 `opening-presets.mjs`：最多 256 个开场、完整正文 Digest、320 字预览、六类分类、A–D 影响等级、新局资格和稳定目录摘要。
 - 8B 支持 `<initvar>`、`<stat_data>` 和 `<opening_state>` 的有界扁平状态种子；非法 JSON 保留 `review` 和原文 Digest，不丢弃开场。
@@ -243,12 +247,11 @@
 
 ## 下一阶段
 
-9A、9A.1 和 9B 已形成云端检查点。下一阶段按 9X 下游推进：
+9A、9A.1、9B 和 9C 已完成。下一阶段按 9X 后续门禁推进：
 
-1. `9C`：薄 Runtime 下游，消费冻结 Session，接收行动，调用宿主模型，保存回合和最小状态，支持刷新与重启恢复。
-2. `9D`：真实卡首尾纵向切片，执行人物/地点/时间/关系质量矩阵和同卡双局隔离。
-3. `9E`：Release 历史、Binding 兼容、旧 Session 锁定、回滚和显式迁移。
-4. `9F/9G`：完整 Studio、沙盘扩展、正式发布和第三方适配器兼容；前端深度视觉优化延后。
+1. `9D`：真实卡首尾纵向切片，执行人物/地点/时间/关系质量矩阵和同卡双 Session 隔离。
+2. `9E`：Release 历史、Binding 兼容、旧 Session 锁定、回滚和显式迁移。
+3. `9F/9G`：完整 Studio、沙盘扩展、正式发布和第三方适配器兼容；前端深度视觉优化延后。
 
 真实 `.dshcard` 的跨插件 GameMode 调用/读回仍受宿主公开 API 阻塞；没有适配器或读回证明时继续失败关闭，不伪造 Receipt。
 

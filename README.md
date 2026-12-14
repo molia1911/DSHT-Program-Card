@@ -4,8 +4,8 @@ DSHT 程序式人物卡的独立后续仓库，用于重新建立产品边界、
 
 ## 当前状态
 
-> **阶段：8A–8G 已实现并验收；9A 生命周期契约、9A.1 Opening 单一事实源与 9B 最小 Studio 已完成；最新候选为 `dsht-program-card@0.1.0-rc.49`，真实 `.dshcard` 引擎闭环仍阻塞；判定为 `technical-preview`。**
-> A1–C2 连续工作台、本地解析、宿主 AI 残差候选、C1 审核冻结和 C2 显式适配器交接已接通。7D 新增沙盘 B1，7E 继续接通沙盘 B2、v2 模块冻结、target 交接和字段级读回，7F 增加解除关联确认、原生返回提醒和宿主删除事件清理。8A–8F 新增 Opening Preset v1、最多 256 个开场的本地索引、A2–A3 预检、B1 选中开场绑定、B2 开场白投影和 Repository v3 引用。8G 验证了问询/工坊、MVU、加密开场器、多开场、超长世界书和同卡双局：无意义问询不会生成舞台事实，加密占位不会成为情境，人物档案标题与问句身份被清洗，学校/办公楼地点可识别，同卡不同开局保存后互不串值。9A.1 已在隔离宿主确认 A2–A3 是唯一作者开场选择入口，B2 只读取本局绑定开场，恢复时带完整 `presetId + contentDigest`，顶部阶段条收口为两行“来源 / 装配 / 审核”。`rc.46` 又收口了多字符阶段编号宽度、A2–A3 标题栏比例、开场列表与详情等高、Stage 2 网格空位、B2 绑定标题截断和“完全自定义”正文隔离。9B 新增卡片级 Studio：读取当前卡和受限世界书，生成最小场景 Program Model，允许玩家修改关键事实，执行确定性 Build 和最小模拟，并发布不可变 Release。真实卡《妓院窑姐儿v1.3》已完成 `Program Model → Build → Release 0.1.0 → Binding active`，插件数据约 14 KiB，没有复制 1 MiB 原卡正文。Node 核心测试 670 项、fixture 测试 51 项、Python 契约测试 262 项全部通过；生产边界为 74 个源文件和 3 个入口文件；390px 下无页面级横向溢出。最终视觉和部分真实卡字段仍需人工补全确认。真实 Target Capability 与适配器尚未注册。
+> **阶段：8A–8G 已实现并验收；9A 生命周期契约、9A.1 Opening 单一事实源、9B 最小 Studio 与 9C 最小场景 Runtime 已完成；最新候选为 `dsht-program-card@0.1.0-rc.52`，真实 `.dshcard` 引擎闭环仍阻塞；判定为 `technical-preview`。**
+> A1–C2 连续工作台、本地解析、宿主 AI 残差候选、C1 审核冻结和 C2 显式适配器交接已接通。7D 新增沙盘 B1，7E 继续接通沙盘 B2、v2 模块冻结、target 交接和字段级读回，7F 增加解除关联确认、原生返回提醒和宿主删除事件清理。8A–8F 新增 Opening Preset v1、最多 256 个开场的本地索引、A2–A3 预检、B1 选中开场绑定、B2 开场白投影和 Repository v3 引用。8G 验证了问询/工坊、MVU、加密开场器、多开场、超长世界书和同卡双局：无意义问询不会生成舞台事实，加密占位不会成为情境，人物档案标题与问句身份被清洗，学校/办公楼地点可识别，同卡不同开局保存后互不串值。9A.1 已在隔离宿主确认 A2–A3 是唯一作者开场选择入口，B2 只读取本局绑定开场，恢复时带完整 `presetId + contentDigest`，顶部阶段条收口为两行“来源 / 装配 / 审核”。`rc.46` 又收口了多字符阶段编号宽度、A2–A3 标题栏比例、开场列表与详情等高、Stage 2 网格空位、B2 绑定标题截断和“完全自定义”正文隔离。9B 新增卡片级 Studio：读取当前卡和受限世界书，生成最小场景 Program Model，允许玩家修改关键事实，执行确定性 Build 和最小模拟，并发布不可变 Release。真实卡《妓院窑姐儿v1.3》已完成 `Program Model → Build → Release 0.1.0 → Binding active`，插件数据约 14 KiB，没有复制 1 MiB 原卡正文。9C 新增最小场景 Runtime：消费冻结 Session，锁定 Release，接收行动并调用宿主模型，保存有界回合和状态；真实卡《猎笼计划 0.9》完成一回合，刷新和宿主重启后恢复同一 Session、Release、冻结开场和回合历史。取消关联会回到宿主原生输入区但不删除单局数据，删除对局时在途模型响应会被取消，单局数据跟随宿主生命周期清理。Node 核心测试 686 项、fixture 测试 51 项、Python 契约测试 263 项全部通过；生产边界为 77 个源文件和 3 个入口文件；390px 下无页面级横向溢出。最终视觉和部分真实卡字段仍需人工补全确认。真实 Target Capability 与第三方适配器尚未注册。
 
 旧仓库 `molia1911/DSHT-Program-Card-Issue` 已转为私密，保持为历史来源，不再作为新开发的默认入口。审查与迁移基线为 `38e03270559ef3bbd0111d37c4c8f81491044b27`。
 
@@ -53,7 +53,7 @@ tests/            跨包测试与仓库级验证
 scripts/          仓库级校验脚本
 ```
 
-当前已包含 4A–4E 技术预览基线、5B–5D A1–B2 连续开局、6A–6E 本地解析与交接实现、7A Starting Package v2 契约、7B 按局 Repository 与 v1 映射、7C 目标卡能力注册与沙盘模块校验、7D 沙盘 B1 v2、7E 沙盘审核冻结与字段级交接、7F 解除关联与删除生命周期、7G `rc.28` 隔离验收、8A–8F Opening Preset v1、完整本地开场索引、A2–A3 预检、B1 选中开场绑定、B2 开场白投影和 Repository v3，8G `rc.41` 13 张真实卡与 54 开场卡技术验收，9A Program Lifecycle v1 决策与八份契约 Schema，以及 9A.1 Opening 单一事实源和三段式初始分组；同时保留二十一个生产 Schema、262 项 Python 契约测试、`ordinary-life` 与脱敏后的 `journey-minimal` test-only 资产，以及 `packages/dsht-program-card/` 下的生产候选入口。
+当前已包含 4A–4E 技术预览基线、5B–5D A1–B2 连续开局、6A–6E 本地解析与交接实现、7A Starting Package v2 契约、7B 按局 Repository 与 v1 映射、7C 目标卡能力注册与沙盘模块校验、7D 沙盘 B1 v2、7E 沙盘审核冻结与字段级交接、7F 解除关联与删除生命周期、7G `rc.28` 隔离验收、8A–8F Opening Preset v1、完整本地开场索引、A2–A3 预检、B1 选中开场绑定、B2 开场白投影和 Repository v3，8G `rc.41` 13 张真实卡与 54 开场卡技术验收，9A Program Lifecycle v1 决策与八份契约 Schema，9A.1 Opening 单一事实源和三段式初始分组，9B 最小 Studio，以及 9C 自有 `scene-core` Runtime；同时保留二十二个生产 Schema、263 项 Python 契约测试、`ordinary-life` 与脱敏后的 `journey-minimal` test-only 资产，以及 `packages/dsht-program-card/` 下的生产候选入口。
 
 ## 验证
 
@@ -64,14 +64,14 @@ npm run check
 该命令检查：
 
 - `codex-rules@v1.0.0` 快照是否与 `rules.lock.json` 完全一致；
-- 二十一个生产 Schema 的文件集合、摘要、Draft 标识、`$id` 和本地 `$ref` 是否合法；
+- 二十二个生产 Schema 的文件集合、摘要、Draft 标识、`$id` 和本地 `$ref` 是否合法；
 - test-only Schema 的文件集合和摘要是否与独立来源锁一致；
-- 生产核心源码是否与来源锁一致（74 个源文件、3 个入口文件），且没有引用 fixtures、test-plugin 或旧身份；
+- 生产核心源码是否与来源锁一致（77 个源文件、3 个入口文件），且没有引用 fixtures、test-plugin 或旧身份；
 - Markdown 相对链接是否有效；
 - 两个 fixture 的逐文件来源与摘要模式是否合法；
 - 项目文本中是否出现常见密钥模式；
 - 根规则是否保留关键边界；
-- 262 项 Python 契约测试、670 项 Node 核心测试和 51 项 fixture 测试是否全部通过。
+- 263 项 Python 契约测试、686 项 Node 核心测试和 51 项 fixture 测试是否全部通过。
 
 仅运行 Node 侧的仓库校验可执行 `npm test`；Python 测试单独执行 `npm run test:python`。
 
@@ -97,16 +97,15 @@ npm run build:candidate -- \
 
 `0.1.0-rc.41` 已由宿主 ZIP 安装器装入隔离 DSH `3382`，ZIP SHA-256 为 `5d78d6c739083cb293a156079051185b0a3d7d2ba2004114d1d9995ff769ee4e`，Package Digest 为 `sha256:d21a5060141b246113c9e4992566a968c52b5a9f1b4f3e040bb221c71cf320cb`，重启后 `.tavern-status.json` 为 `ok: true`。13 张真实卡均完成 Stage 2–3 抽检；问询/工坊、MVU、加密开场器、多开场、超长世界书和同卡双局覆盖无崩溃。54 开场卡完成 Stage 4–6：沿用卡内开场、冻结 revision 1、Page 6 无适配器 unavailable。相关证据见 8C、8D–8G 验收文档。
 
-最新 9B 实机候选为 `0.1.0-rc.49`，Package Digest 为 `sha256:9a6c739aa4872a92b6456d30bdfb908c1f48c1c79bf5e3d9e2527d6d19875a45`，ZIP SHA-256 为 `d32bea9ce125c00c1d2353dd5eb4ee31cc2da0c614ecd2812daed9ee735e54ac`。该候选已由宿主 ZIP 安装器装入隔离 DSH `3382`，重启后服务为 `ready`；右侧“通用开局”面板的每张可见卡新增 Studio 入口，真实卡《妓院窑姐儿v1.3》完成 `Program Model → Build → Release 0.1.0 → Binding active`。`rc.49` 修复了 Build 返回结构与客户端乐观读取不一致的问题，并已在真实页面完成 Build、发布和 Binding 读回确认。上一轮 9A.1 的 `rc.46` 视觉修复继续保留。
+最新 9C 实机候选为 `0.1.0-rc.52`，Package Digest 为 `sha256:86093efc816ff3108e326ee36ae01115e2271c52656ab0336002b6db3f9e0037`，ZIP SHA-256 为 `c26013530d106e88ad9d1e85cb77c4220b40193d8bbd07088ba4c4f496ac1a37`。该候选已由宿主 ZIP 安装器装入隔离 DSH `3382`，重启后服务正常；真实卡《猎笼计划 0.9》完成 `Program Model → Build → Release → Binding → Opening → Session → Runtime`，并完成一次本地模型回合。`rc.52` 验证了刷新、宿主重启、取消关联、重新关联、删除对局和 390px 窄屏；取消关联和删除均按宿主生命周期保留或清理对应单局数据。上一轮 9B 的 Studio 和 9A.1 的单一开场来源继续保留。
 
 ## 下一步
 
-9A、9A.1 与 9B 已完成。下一步进入 9X 的下游：
+9A、9A.1、9B 与 9C 已完成。下一步进入 9X 的真实卡质量与隔离门禁：
 
-1. **9C 薄 Runtime**：消费冻结 Session，接收行动，调用宿主模型，保存回合和最小状态，支持刷新与重启恢复。
-2. **9D 真实卡首尾闭环**：用真实卡完成 `Program Model → Release → Binding → Opening → Session → Runtime`，并执行真实卡质量矩阵和同卡双局隔离。
-3. **9E 版本与回滚**：Release 历史、Binding 兼容、旧 Session 锁定和显式迁移。
-4. **9F/9G**：完整 Studio、沙盘扩展、正式发布和第三方适配器兼容；前端深度视觉优化延后。
+1. **9D 真实卡首尾闭环**：执行人物、地点、时间、关系和在场人物的真实卡质量矩阵，并验证同一张卡的双 Session 完全隔离。
+2. **9E 版本与回滚**：Release 历史、Binding 兼容、旧 Session 锁定和显式迁移。
+3. **9F/9G**：完整 Studio、沙盘扩展、正式发布和第三方适配器兼容；前端深度视觉优化延后。
 
 真实 `.dshcard` 的跨插件 GameMode 调用/读回仍受宿主公开 API 阻塞；没有适配器或读回证明时继续失败关闭，不伪造 Receipt。
 

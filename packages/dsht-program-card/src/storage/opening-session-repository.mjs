@@ -704,6 +704,7 @@ export function validateOpeningSessionEnvelope(record, { gameId } = {}) {
     "draft",
     "resolvedSnapshot",
   ];
+  const optionalSidecarKeys = new Set(["programRuntime"]);
   const actualKeys = Object.keys(record).sort();
   const optionalPreSessionKeys = new Set([
     "openingDecision",
@@ -716,7 +717,8 @@ export function validateOpeningSessionEnvelope(record, { gameId } = {}) {
     "unlinkReminder",
   ]);
   const requiredKeys = expectedKeys.filter(key => !optionalPreSessionKeys.has(key));
-  if (actualKeys.some(key => !expectedKeys.includes(key))
+  if (actualKeys.some(key =>
+    !expectedKeys.includes(key) && !optionalSidecarKeys.has(key))
     || requiredKeys.some(key => !actualKeys.includes(key))) {
     throw repositoryError("INVALID_STORAGE_ENVELOPE", "Unexpected storage envelope fields");
   }
@@ -728,6 +730,14 @@ export function validateOpeningSessionEnvelope(record, { gameId } = {}) {
   }
   if (!Number.isSafeInteger(record.resolvedRevisionCounter) || record.resolvedRevisionCounter < 0) {
     throw repositoryError("INVALID_RESOLVED_REVISION_COUNTER", "Invalid Resolved Snapshot revision counter");
+  }
+  if (Object.hasOwn(record, "programRuntime")
+    && record.programRuntime !== null
+    && !isPlainObject(record.programRuntime)) {
+    throw repositoryError(
+      "INVALID_PROGRAM_RUNTIME_SIDECAR",
+      "Program Runtime sidecar must be an object or null",
+    );
   }
   if (Object.hasOwn(record, "openingDecision")) {
     validateOpeningDecision(record.openingDecision);
@@ -923,6 +933,75 @@ export function createOpeningSessionRepository({
   async function read({ gameId } = {}) {
     validateGameId(gameId);
     return runInGameQueue(gameId, async () => readStored(gameId));
+  }
+
+  async function readProgramRuntime({ gameId } = {}) {
+    validateGameId(gameId);
+    return runInGameQueue(gameId, async () => {
+      const stored = await tavern.readGameData({ gameId });
+      if (stored === null || stored === undefined
+        || !isPlainObject(stored)
+        || !Object.hasOwn(stored, "programRuntime")
+        || stored.programRuntime === null) {
+        return null;
+      }
+      const normalized = cloneJsonValue(stored.programRuntime);
+      assertJsonValue(normalized);
+      if (!isPlainObject(normalized)) {
+        throw repositoryError(
+          "INVALID_PROGRAM_RUNTIME_SIDECAR",
+          "Program Runtime sidecar must be an object",
+        );
+      }
+      return normalized;
+    });
+  }
+
+  async function saveProgramRuntime({
+    gameId,
+    expectedRevision,
+    envelope,
+  } = {}) {
+    validateGameId(gameId);
+    validateExpectedObjectRevision(expectedRevision, "program_runtime");
+    if (!isPlainObject(envelope)
+      || !Number.isSafeInteger(envelope.revision)
+      || envelope.revision < 1) {
+      throw repositoryError(
+        "INVALID_PROGRAM_RUNTIME_SIDECAR",
+        "Program Runtime sidecar requires a positive revision",
+      );
+    }
+    return runInGameQueue(gameId, async () => {
+      const current = await readStored(gameId);
+      const currentRevision = current.programRuntime === undefined
+        || current.programRuntime === null
+        ? 0
+        : current.programRuntime.revision;
+      if (!Number.isSafeInteger(currentRevision) || currentRevision < 0) {
+        throw repositoryError(
+          "INVALID_PROGRAM_RUNTIME_SIDECAR",
+          "Stored Program Runtime revision is invalid",
+        );
+      }
+      if (currentRevision !== expectedRevision) {
+        throw repositoryError(
+          "PROGRAM_RUNTIME_REVISION_CONFLICT",
+          "Expected Program Runtime revision " + expectedRevision
+            + ", found " + currentRevision,
+        );
+      }
+      if (envelope.revision !== expectedRevision + 1) {
+        throw repositoryError(
+          "INVALID_PROGRAM_RUNTIME_SIDECAR",
+          "Program Runtime sidecar revision must follow the expected revision",
+        );
+      }
+      const candidate = cloneJsonValue(current);
+      candidate.programRuntime = cloneJsonValue(envelope);
+      const observed = await persistCandidate(gameId, current, candidate);
+      return cloneJsonValue(observed.programRuntime);
+    });
   }
 
   async function persistCandidate(gameId, current, candidate) {
@@ -1653,6 +1732,8 @@ export function createOpeningSessionRepository({
 
   return Object.freeze({
     read,
+    readProgramRuntime,
+    saveProgramRuntime,
     readOpeningDecision,
     setOpeningDecision,
     readSceneDraft,
