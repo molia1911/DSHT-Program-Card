@@ -2,6 +2,7 @@
 
 > 状态：4A 基础边界已批准；产品二职责与入口准入按 `0004` 修订为玩家选择的解析与转译
 > 范围：共享开局插件、最小 Consumer、第二阶段运行期和 DSH-Tavern 宿主
+> 9X 修订：本文保留既有 Opening/Consumer 边界；新增 Studio/Runtime/Lifecycle、Release/Session 锁定和最小 Release 引用 sidecar 的现行方向，以 `0009` 之后的 [`0010`](../decisions/0010-unified-lifecycle-and-authority.md)、[`0011`](../decisions/0011-opening-information-architecture-v2.md)、[`0012`](../decisions/0012-release-storage-and-reference-safety.md) 为准。
 
 ## 1. 四个责任域
 

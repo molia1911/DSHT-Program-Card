@@ -1359,9 +1359,10 @@ const FLOW_STYLES = `
 }
 .dsht-flow__topline {
   display: grid;
-  grid-template-columns: minmax(180px, 1fr) auto minmax(180px, 1fr);
+  grid-template-columns: minmax(0, 1fr) auto;
   align-items: center;
-  gap: 14px;
+  row-gap: 8px;
+  column-gap: 14px;
   padding: 8px 12px;
   border: 1px solid var(--flow-glass-border);
   border-radius: 16px;
@@ -1422,11 +1423,43 @@ const FLOW_STYLES = `
 .dsht-flow__theme-label { white-space: nowrap; }
 .dsht-flow__rail {
   display: flex;
+  grid-column: 1 / -1;
+  grid-row: 2;
   align-items: center;
-  justify-content: center;
-  min-width: 420px;
+  justify-content: start;
+  gap: 8px;
+  min-width: 0;
+  padding-top: 7px;
+  border-top: 1px solid var(--flow-line);
+  overflow-x: auto;
   scrollbar-color: var(--flow-line-strong) transparent;
   scrollbar-width: thin;
+}
+.dsht-flow__rail::-webkit-scrollbar { height: 4px; }
+.dsht-flow__rail::-webkit-scrollbar-track { background: transparent; }
+.dsht-flow__rail::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--flow-line-strong);
+}
+.dsht-flow__rail-group {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding-left: 9px;
+  border-left: 1px solid var(--flow-line);
+}
+.dsht-flow__rail-group:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.dsht-flow__rail-phase {
+  margin-right: 3px;
+  color: var(--flow-faint);
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: .08em;
+  white-space: nowrap;
+  text-transform: uppercase;
 }
 .dsht-flow__rail-step {
   position: relative;
@@ -1451,12 +1484,13 @@ const FLOW_STYLES = `
   background: var(--flow-line);
 }
 .dsht-flow__rail-number {
-  width: 24px;
   height: 24px;
+  min-width: 24px;
   display: grid;
   place-items: center;
+  padding: 0 7px;
   border: 1px solid var(--flow-line);
-  border-radius: 50%;
+  border-radius: 999px;
   background: var(--flow-surface-muted);
   font: 650 11px/1 Inter, "Noto Sans SC", sans-serif;
 }
@@ -1636,16 +1670,22 @@ const FLOW_STYLES = `
   padding: 16px 20px;
   border-bottom: 1px solid var(--flow-line);
 }
+.dsht-flow__card-header > div { min-width: 0; }
+.dsht-flow__card-header > div:first-child { flex: 1 1 auto; }
 .dsht-flow__card-header h3 { margin: 0; font: 650 17px/1.35 Inter, "Noto Sans SC", sans-serif; }
 .dsht-flow__card-header p { margin: 4px 0 0; color: var(--flow-muted); font-size: 12px; line-height: 1.55; }
 .dsht-flow__card-meta {
   flex: none;
+  max-width: min(46%, 520px);
+  overflow: hidden;
   padding: 5px 8px;
   border: 1px solid var(--flow-line);
   border-radius: 999px;
   color: var(--flow-muted);
   background: var(--flow-surface-muted);
   font-size: 11px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .dsht-flow__section-group { display: grid; gap: 14px; min-width: 0; }
 .dsht-flow__section-group-head h2 {
@@ -1932,6 +1972,7 @@ const FLOW_STYLES = `
   font: 650 clamp(23px, 2.4vw, 30px)/1.2 Inter, "Noto Sans SC", sans-serif;
 }
 .dsht-flow__bento-card.is-wide { grid-column: span 2; }
+.dsht-flow__bento-card.is-full { grid-column: 1 / -1; }
 .dsht-flow__bento-card h4 { margin: 0; font-size: 14px; }
 .dsht-flow__bento-card p { margin: 6px 0 0; color: var(--flow-muted); font-size: 12px; line-height: 1.6; }
 .dsht-flow__bento-card.is-hero p { color: color-mix(in srgb, var(--flow-on-accent) 72%, transparent); }
@@ -2008,11 +2049,11 @@ const FLOW_STYLES = `
   display: grid;
   grid-template-columns: minmax(0, 1.08fr) minmax(290px, .92fr);
   gap: 12px;
-  align-items: start;
+  align-items: stretch;
   margin-top: 12px;
 }
 .dsht-flow__opening-list {
-  max-height: min(560px, 56vh);
+  height: min(560px, 56vh);
   overflow: auto;
   border: 1px solid var(--flow-line);
   border-radius: 14px;
@@ -2099,7 +2140,9 @@ const FLOW_STYLES = `
 .dsht-flow__opening-detail {
   position: sticky;
   top: 0;
-  min-height: 260px;
+  height: min(560px, 56vh);
+  min-height: 0;
+  overflow: auto;
   padding: 16px;
   border: 1px solid var(--flow-line);
   border-radius: 14px;
@@ -2532,6 +2575,24 @@ const FLOW_STYLES = `
 .dsht-flow__opening-editor { min-height: 300px; }
 .dsht-flow__relationships { display: grid; gap: 9px; }
 .dsht-flow__relationship { display: grid; grid-template-columns: minmax(120px, .72fr) minmax(0, 1.4fr) auto; gap: 9px; }
+.dsht-flow__relationship-gaps {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 10px 12px;
+  border: 1px solid var(--flow-line);
+  border-radius: 12px;
+  background: var(--flow-surface-muted);
+}
+.dsht-flow__relationship-gaps p {
+  flex-basis: 100%;
+  margin: 0;
+  color: var(--flow-muted);
+  font-size: 12px;
+  line-height: 1.6;
+}
 .dsht-flow__remove {
   min-width: 44px;
   min-height: 44px;
@@ -2857,6 +2918,12 @@ const FLOW_STYLES = `
   .dsht-flow__mode-card { min-height: 164px; }
   .dsht-flow__opening-tools,
   .dsht-flow__opening-workspace { grid-template-columns: 1fr; }
+  .dsht-flow__opening-workspace { align-items: start; }
+  .dsht-flow__opening-list,
+  .dsht-flow__opening-detail {
+    height: auto;
+    max-height: min(430px, 46vh);
+  }
   .dsht-flow__opening-detail { position: static; }
 }
 @media (max-width: 720px) {
@@ -2951,12 +3018,18 @@ const FLOW_STYLES = `
 `;
 
 const STAGES = Object.freeze([
-  { id: "mode", number: 1, label: "开局方式" },
-  { id: "analysis", number: 2, label: "世界检测" },
-  { id: "scene", number: 3, label: "起始包" },
-  { id: "opening", number: 4, label: "开场白" },
-  { id: "review", number: 5, label: "审核" },
-  { id: "handoff", number: 6, label: "交接" },
+  { id: "mode", number: 1, step: "A1", label: "入口与方式", phase: "source" },
+  { id: "analysis", number: 2, step: "A2–A3", label: "资料与开场", phase: "source" },
+  { id: "scene", number: 3, step: "B1", label: "起始包", phase: "assembly" },
+  { id: "opening", number: 4, step: "B2", label: "开场白", phase: "assembly" },
+  { id: "review", number: 5, step: "C1", label: "审核", phase: "review" },
+  { id: "handoff", number: 6, step: "C2", label: "开始与交接", phase: "review" },
+]);
+
+const STAGE_PHASES = Object.freeze([
+  { id: "source", label: "来源" },
+  { id: "assembly", label: "装配" },
+  { id: "review", label: "审核" },
 ]);
 
 function flowError(code, message, cause) {
@@ -3050,7 +3123,18 @@ function validateEntry(value, gameId) {
     || typeof value.entryVisible !== "boolean"
     || typeof value.entryState !== "string"
     || !Array.isArray(value.modeOptions)
-    || (value.decision !== null && !isPlainObject(value.decision))) {
+    || (value.decision !== null && !isPlainObject(value.decision))
+    || (value.resumeOpeningPresetRef !== undefined
+      && value.resumeOpeningPresetRef !== null
+      && (!isPlainObject(value.resumeOpeningPresetRef)
+        || typeof value.resumeOpeningPresetRef.presetId !== "string"
+        || !value.resumeOpeningPresetRef.presetId
+        || typeof value.resumeOpeningPresetRef.contentDigest !== "string"
+        || !value.resumeOpeningPresetRef.contentDigest))
+    || (value.resumeOpeningPresetId !== undefined
+      && value.resumeOpeningPresetId !== null
+      && (typeof value.resumeOpeningPresetId !== "string"
+        || !value.resumeOpeningPresetId))) {
     throw flowError("OPENING_FLOW_ENTRY_INVALID", "当前对局的开局状态返回了无效结果");
   }
   return value;
@@ -3405,6 +3489,26 @@ function sceneFormFromExtraction(analysis) {
   return fillEmptySceneFieldsFromExtraction(emptySceneForm(), analysis);
 }
 
+function mergeSceneExtraction(form, analysis, previousAutoValues = {}) {
+  const extraction = extractionFor(analysis);
+  let next = form;
+  const autoValues = { ...previousAutoValues };
+  const changedSlots = [];
+  for (const field of extraction?.fields || []) {
+    if (field.status !== "ready" || field.valueCandidates.length !== 1) continue;
+    const value = field.valueCandidates[0].value;
+    const previousAuto = previousAutoValues[field.slotId];
+    const followsSource = previousAuto !== undefined
+      && candidateIsApplied(next, field.slotId, previousAuto);
+    if (!sceneFieldEmpty(next, field.slotId) && !followsSource) continue;
+    autoValues[field.slotId] = value;
+    if (candidateIsApplied(next, field.slotId, value)) continue;
+    next = sceneFormWithCandidate(next, field.slotId, value);
+    changedSlots.push(field.slotId);
+  }
+  return { form: next, autoValues, changedSlots };
+}
+
 function sceneFormWithLocalCandidates(draft, analysis) {
   return draft
     ? sceneFormFromDraft(draft)
@@ -3621,7 +3725,7 @@ function categoryCards(h, analysis) {
           : h("span", { className: "dsht-flow__tag" }, "未检测到突出特征"),
       ),
     ),
-    h("article", { className: "dsht-flow__bento-card is-wide" },
+    h("article", { className: "dsht-flow__bento-card is-full" },
       h("span", { className: "dsht-flow__bento-label" }, "从哪里读出来"),
       primary.evidence?.length
         ? h("ul", { className: "dsht-flow__evidence" },
@@ -3694,6 +3798,67 @@ function selectedOpeningBindingCard(h, analysis) {
               "这个开场需要复查；当前不会被自动替换，也不会覆盖玩家已确认值。",
             )
           : null,
+    ),
+  );
+}
+
+function boundOpeningCard(h, context, onBackToAnalysis) {
+  const boundOpening = context?.boundOpening || null;
+  const compactLabel = String(boundOpening?.label || "")
+    .replace(/\s+/g, " ")
+    .trim();
+  const shortLabel = compactLabel.length > 36
+    ? compactLabel.slice(0, 35) + "…"
+    : compactLabel;
+  return h("section", {
+    className: "dsht-flow__card",
+    "data-bound-opening-card": boundOpening ? "ready" : "missing",
+    "data-bound-opening-id": boundOpening?.openingId || "",
+  },
+    h("header", { className: "dsht-flow__card-header" },
+      h("div", null,
+        h("span", { className: "dsht-flow__eyebrow" }, "BOUND OPENING"),
+        h("h3", null, "本局绑定开场"),
+        h("p", null,
+          boundOpening
+            ? "只读。作者开场在 Page 2 选定，本页不会再次选择或切换来源。"
+            : "当前没有本局绑定开场；card 和 rewrite 不会回退到其他开场。",
+        ),
+      ),
+      h("span", {
+        className: "dsht-flow__status",
+        "data-status": boundOpening ? "ready" : "missing",
+      }, boundOpening ? "已绑定" : "未绑定"),
+    ),
+    h("div", { className: "dsht-flow__card-body" },
+      boundOpening
+        ? h("div", null,
+            h("strong", {
+              title: compactLabel || "未命名开场",
+              "data-bound-opening-label": "true",
+            }, shortLabel || "未命名开场"),
+            h("dl", { className: "dsht-flow__summary-list" },
+              h("div", null,
+                h("dt", null, "Content digest"),
+                h("dd", null, boundOpening.contentDigest.slice(0, 19) + "…"),
+              ),
+              h("div", null,
+                h("dt", null, "Preset digest"),
+                h("dd", null, boundOpening.presetDigest.slice(0, 19) + "…"),
+              ),
+            ),
+          )
+        : h("p", {
+            className: "dsht-flow__save-notice dsht-flow__warning",
+            role: "status",
+            "data-bound-opening-missing": "true",
+          }, "请返回 Page 2 重新选择作者开场，再回到起始包和开场白。"),
+      h("button", {
+        type: "button",
+        className: "dsht-flow__inline-action",
+        "data-return-to-opening-source": "true",
+        onClick: onBackToAnalysis,
+      }, "返回 Page 2 更换作者开场"),
     ),
   );
 }
@@ -3926,11 +4091,12 @@ function openingCatalogCard(h, analysis, {
           + "选中的开场会随 Stage 03 请求一起提交，不会默认使用第一段。",
         ),
       ),
-      h("span", { className: "dsht-flow__card-meta" },
-        confirmed
-          ? "已选 · " + (confirmed.label || "未命名开场")
+      h("span", {
+        className: "dsht-flow__card-meta",
+        title: confirmed
+          ? confirmed.label || "未命名开场"
           : presets.length + " 个开场",
-      ),
+      }, confirmed ? "已选" : presets.length + " 个开场"),
     ),
     h("div", { className: "dsht-flow__card-body" },
       presets.length
@@ -4427,15 +4593,12 @@ function emptyStartingPackageForm() {
 }
 
 function defaultOpeningForm(context) {
-  const source = context.openings.find(opening =>
-    opening.openingId === context.selectedOpening?.presetId)
-    || context.openings[0]
-    || null;
-  return source
+  const boundOpening = context.boundOpening;
+  return boundOpening
     ? {
         mode: "card",
-        sourceOpeningId: source.openingId,
-        content: source.content,
+        sourceOpeningId: boundOpening.openingId,
+        content: boundOpening.content,
       }
     : {
         mode: "custom",
@@ -4444,8 +4607,23 @@ function defaultOpeningForm(context) {
       };
 }
 
+function openingDraftBindingConflict(draft, context) {
+  if (!draft || draft.mode === "custom") return false;
+  const boundOpening = context.boundOpening;
+  if (!boundOpening || draft.sourceOpeningId !== boundOpening.openingId) {
+    return true;
+  }
+  return (draft.mode === "card" && draft.content !== boundOpening.content)
+    || (typeof draft.sourceContentDigest === "string"
+    && draft.sourceContentDigest !== boundOpening.contentDigest)
+    || (typeof draft.sourcePresetDigest === "string"
+      && draft.sourcePresetDigest !== boundOpening.presetDigest);
+}
+
 function openingFormFromDraft(draft, context) {
-  if (!draft) return defaultOpeningForm(context);
+  if (!draft || openingDraftBindingConflict(draft, context)) {
+    return defaultOpeningForm(context);
+  }
   return {
     mode: draft.mode,
     sourceOpeningId: draft.sourceOpeningId,
@@ -4459,6 +4637,15 @@ function openingValuesFromForm(form) {
     sourceOpeningId: form.mode === "custom" ? null : form.sourceOpeningId,
     content: form.content,
   };
+}
+
+function openingSavedValues(draft) {
+  if (!draft) return null;
+  return openingValuesFromForm({
+    mode: draft.mode,
+    sourceOpeningId: draft.sourceOpeningId,
+    content: draft.content,
+  });
 }
 
 function validateOpeningDraftContext(value, gameId) {
@@ -4475,12 +4662,13 @@ function validateOpeningDraftContext(value, gameId) {
     || typeof value.sceneDraft.draftId !== "string"
     || !Number.isSafeInteger(value.sceneDraft.revision)
     || !isPlainObject(value.sceneDraft.values)
-    || !Array.isArray(value.openings)
-    || value.openings.some(opening =>
-      !isPlainObject(opening)
-      || typeof opening.openingId !== "string"
-      || typeof opening.label !== "string"
-      || typeof opening.content !== "string")
+    || !(value.boundOpening === null
+      || (isPlainObject(value.boundOpening)
+        && typeof value.boundOpening.openingId === "string"
+        && typeof value.boundOpening.label === "string"
+        && typeof value.boundOpening.content === "string"
+        && typeof value.boundOpening.contentDigest === "string"
+        && typeof value.boundOpening.presetDigest === "string"))
     || (value.draft !== null && !isPlainObject(value.draft))
     || (value.staleReason !== null && typeof value.staleReason !== "string")) {
     throw flowError(
@@ -4632,6 +4820,8 @@ function registerOpeningFlowOverlay({
       context: null,
       form: emptySceneForm(),
       savedValues: emptySceneForm(),
+      analysisId: null,
+      autoValues: {},
       error: null,
       notice: "",
     });
@@ -4668,25 +4858,38 @@ function registerOpeningFlowOverlay({
           }),
           targetGameId,
         );
-        const form = sceneFormWithLocalCandidates(
-          context.draft,
-          analysis,
-        );
-        const prefilled = context.draft === null
-          && !sceneValuesEqual(
-            sceneValuesFromForm(form),
-            sceneValuesFromForm(emptySceneForm()),
+        const draftForm = context.draft
+          ? sceneFormFromDraft(context.draft)
+          : null;
+        setSceneState((previous) => {
+          const baseForm = previous.context !== null
+            ? previous.form
+            : draftForm || emptySceneForm();
+          const merged = mergeSceneExtraction(
+            baseForm,
+            analysis,
+            previous.autoValues,
           );
-        setSceneState({
-          loading: false,
-          busy: false,
-          context,
-          form,
-          savedValues: sceneValuesFromForm(form),
-          error: null,
-          notice: prefilled
-            ? "已用本地解析填入可确认字段；保存后才会成为这一局的草稿。"
-            : "",
+          const prefilled = context.draft === null
+            && !sceneValuesEqual(
+              sceneValuesFromForm(merged.form),
+              sceneValuesFromForm(emptySceneForm()),
+            );
+          return {
+            loading: false,
+            busy: false,
+            context,
+            form: merged.form,
+            savedValues: sceneValuesFromForm(merged.form),
+            analysisId: analysis.analysisId,
+            autoValues: merged.autoValues,
+            error: null,
+            notice: merged.changedSlots.length > 0
+              ? "开场或资料已更新，已同步未手动修改的字段；请复核后保存。"
+              : prefilled
+                ? "已用本地解析填入可确认字段；保存后才会成为这一局的草稿。"
+                : "",
+          };
         });
         void loadAiCandidates();
       } catch (error) {
@@ -4728,13 +4931,21 @@ function registerOpeningFlowOverlay({
         sceneState.context.draft,
         analysis,
       );
-      setSceneState(previous => ({
-        ...previous,
-        form,
-        savedValues: sceneValuesFromForm(form),
-        error: null,
-        notice: "已放弃未保存的修改。",
-      }));
+      setSceneState(previous => {
+        const merged = mergeSceneExtraction(
+          form,
+          analysis,
+          previous.autoValues,
+        );
+        return {
+          ...previous,
+          form: merged.form,
+          savedValues: sceneValuesFromForm(merged.form),
+          autoValues: merged.autoValues,
+          error: null,
+          notice: "已放弃未保存的修改。",
+        };
+      });
     }, [discardToken]);
 
     function updateField(field, value) {
@@ -4767,14 +4978,14 @@ function registerOpeningFlowOverlay({
       }));
     }
 
-    function addRelationship() {
+    function addRelationship(person = "") {
       setSceneState(previous => ({
         ...previous,
         form: {
           ...previous.form,
           relationships: previous.form.relationships.length >= 12
             ? previous.form.relationships
-            : [...previous.form.relationships, { person: "", relation: "" }],
+            : [...previous.form.relationships, { person, relation: "" }],
         },
       }));
     }
@@ -4792,11 +5003,19 @@ function registerOpeningFlowOverlay({
     }
 
     function fillEmptyLocalCandidates() {
-      setSceneState(previous => ({
-        ...previous,
-        form: fillEmptySceneFieldsFromExtraction(previous.form, analysis),
-        notice: "已填入空缺字段的本地候选；保存后才会生效。",
-      }));
+      setSceneState(previous => {
+        const merged = mergeSceneExtraction(
+          previous.form,
+          analysis,
+          previous.autoValues,
+        );
+        return {
+          ...previous,
+          form: merged.form,
+          autoValues: merged.autoValues,
+          notice: "已填入空缺字段的本地候选；保存后才会生效。",
+        };
+      });
     }
 
     async function saveDraft() {
@@ -5036,6 +5255,10 @@ function registerOpeningFlowOverlay({
       setSceneState(previous => ({
         ...previous,
         form: sceneFormWithCandidate(previous.form, slotId, value),
+        autoValues: {
+          ...previous.autoValues,
+          [slotId]: value,
+        },
         notice: "本地候选已填入；保存后才会成为这一局的草稿。",
       }));
     }
@@ -5211,6 +5434,19 @@ function registerOpeningFlowOverlay({
         );
       }
       if (sectionId === "cast") {
+        const presentNames = [...new Set(
+          sceneState.form.presentText
+            .split(/\r?\n/)
+            .map(person => person.trim())
+            .filter(Boolean),
+        )];
+        const relationshipPeople = new Set(
+          sceneState.form.relationships
+            .map(relationship => relationship.person.trim())
+            .filter(Boolean),
+        );
+        const relationshipGaps = presentNames.filter(person =>
+          !relationshipPeople.has(person));
         return h("div", { className: "dsht-flow__form-grid" },
           h("div", { className: "dsht-flow__field is-wide" },
             h("div", { className: "dsht-flow__field-head" },
@@ -5267,8 +5503,25 @@ function registerOpeningFlowOverlay({
             h("button", {
               type: "button",
               className: "dsht-flow__inline-action",
-              onClick: addRelationship,
+              onClick: () => addRelationship(),
             }, "+ 添加一条关系"),
+            relationshipGaps.length
+              ? h("div", {
+                  className: "dsht-flow__relationship-gaps",
+                  "data-relationship-gaps": relationshipGaps.join("|"),
+                },
+                  h("p", null,
+                    "以下人物在场，但没有与玩家的初始关系。未定义不等于陌生，"
+                      + "可以先留空，也可以按这一局需要补充。",
+                  ),
+                  relationshipGaps.map(person => h("button", {
+                    key: person,
+                    type: "button",
+                    className: "dsht-flow__inline-action",
+                    onClick: () => addRelationship(person),
+                  }, "补充 " + person + " 的关系")),
+                )
+              : null,
             hint("relationships"),
           ),
         );
@@ -6910,6 +7163,7 @@ function registerOpeningFlowOverlay({
     analysis,
     visible,
     onBack,
+    onBackToAnalysis,
     onContinue,
     onDirtyChange,
     discardToken,
@@ -6950,15 +7204,23 @@ function registerOpeningFlowOverlay({
           }),
           targetGameId,
         );
+        const bindingConflict = openingDraftBindingConflict(
+          context.draft,
+          context,
+        );
         const form = openingFormFromDraft(context.draft, context);
         setOpeningState({
           loading: false,
           busy: false,
           context,
           form,
-          savedValues: openingValuesFromForm(form),
+          savedValues: openingSavedValues(context.draft)
+            || openingValuesFromForm(form),
           error: null,
-          notice: "",
+          notice: bindingConflict
+            ? "已保存草稿引用了另一作者开场，未自动套用到当前绑定。"
+              + "请核对后重新保存，或返回 Page 2 更换开场。"
+            : "",
         });
       } catch (error) {
         setOpeningState(previous => ({
@@ -6984,6 +7246,10 @@ function registerOpeningFlowOverlay({
 
     React.useEffect(() => {
       if (!discardToken || !openingState.context) return;
+      const bindingConflict = openingDraftBindingConflict(
+        openingState.context.draft,
+        openingState.context,
+      );
       const form = openingFormFromDraft(
         openingState.context.draft,
         openingState.context,
@@ -6991,9 +7257,13 @@ function registerOpeningFlowOverlay({
       setOpeningState(previous => ({
         ...previous,
         form,
-        savedValues: openingValuesFromForm(form),
+        savedValues: openingSavedValues(openingState.context.draft)
+          || openingValuesFromForm(form),
         error: null,
-        notice: "已放弃未保存的开场白修改。",
+        notice: bindingConflict
+          ? "已放弃未保存的修改；已保存草稿仍来自另一作者开场，"
+            + "请重新保存或返回 Page 2 更换开场。"
+          : "已放弃未保存的开场白修改。",
       }));
     }, [discardToken]);
 
@@ -7008,40 +7278,31 @@ function registerOpeningFlowOverlay({
     function selectMode(mode) {
       const context = openingState.context;
       if (!context) return;
-      const source = context.openings.find(opening =>
-        opening.openingId === openingState.form.sourceOpeningId)
-        || context.openings.find(opening =>
-          opening.openingId === context.selectedOpening?.presetId)
-        || context.openings[0]
-        || null;
       if (mode === "custom") {
-        updateForm("mode", "custom");
-        updateForm("sourceOpeningId", null);
+        setOpeningState(previous => ({
+          ...previous,
+          form: {
+            ...previous.form,
+            mode: "custom",
+            sourceOpeningId: null,
+            content: previous.form.mode === "custom"
+              ? previous.form.content
+              : "",
+          },
+          notice: "",
+        }));
         return;
       }
-      if (!source) return;
+      const boundOpening = context.boundOpening;
+      if (!boundOpening) return;
       setOpeningState(previous => ({
         ...previous,
         form: {
           mode,
-          sourceOpeningId: source.openingId,
-          content: mode === "card"
-            ? source.content
-            : previous.form.mode === "custom"
-              ? source.content
-              : previous.form.content || source.content,
-        },
-        notice: "",
-      }));
-    }
-
-    function selectSource(source) {
-      setOpeningState(previous => ({
-        ...previous,
-        form: {
-          ...previous.form,
-          sourceOpeningId: source.openingId,
-          content: source.content,
+          sourceOpeningId: boundOpening.openingId,
+          content: previous.form.mode === mode
+            ? previous.form.content
+            : boundOpening.content,
         },
         notice: "",
       }));
@@ -7068,19 +7329,27 @@ function registerOpeningFlowOverlay({
           }),
           targetGameId,
         );
+        const bindingConflict = openingDraftBindingConflict(
+          context.draft,
+          context,
+        );
         const form = openingFormFromDraft(context.draft, context);
         setOpeningState({
           loading: false,
           busy: false,
           context,
           form,
-          savedValues: openingValuesFromForm(form),
+          savedValues: openingSavedValues(context.draft)
+            || openingValuesFromForm(form),
           error: null,
-          notice: context.draft
-            ? "开场白已保存 · revision " + context.draft.revision
-            : "",
+          notice: bindingConflict
+            ? "服务端仍返回了另一作者开场的草稿，本次结果未视为已对齐；"
+              + "请返回 Page 2 检查来源。"
+            : context.draft
+              ? "开场白已保存 · revision " + context.draft.revision
+              : "",
         });
-        return true;
+        return !bindingConflict;
       } catch (error) {
         setOpeningState(previous => ({
           ...previous,
@@ -7119,30 +7388,23 @@ function registerOpeningFlowOverlay({
     const context = openingState.context;
     const extraction = extractionFor(analysis);
     const openingExtraction = extractionField(analysis, "opening.text");
-    const localOpeningCandidates = new Map(
-      (openingExtraction?.valueCandidates || [])
-        .filter(candidate => isPlainObject(candidate.value)
-          && typeof candidate.value.openingId === "string")
-        .map(candidate => [candidate.value.openingId, candidate]),
-    );
-    const source = context?.openings.find(opening =>
-      opening.openingId === openingState.form.sourceOpeningId) || null;
+    const boundOpening = context?.boundOpening || null;
     const sceneValues = context?.sceneDraft.values;
     const modeOptions = [
       {
         mode: "card",
-        title: "沿用卡内原开场",
-        description: "从人物卡已有开场中选择一个，不改写正文。",
+        title: "沿用绑定原开场",
+        description: "直接使用 Page 2 绑定的作者开场正文，不改写。",
       },
       {
         mode: "rewrite",
-        title: "基于原开场改写",
-        description: "保留原开场的落点与语气，由玩家手动调整。",
+        title: "基于绑定开场改写",
+        description: "从绑定正文起稿，只在本页手动调整最终叙事。",
       },
       {
         mode: "custom",
         title: "完全自定义",
-        description: "自行编写正文，不受原开场结构限制。",
+        description: "不使用作者开场正文，完全自行编写。",
       },
     ];
     const modeLabel = modeOptions.find(item =>
@@ -7165,8 +7427,10 @@ function registerOpeningFlowOverlay({
         ),
         h("div", { className: "dsht-flow__hero-note" },
           h("span", null, "起始包 revision " + (context?.sceneDraft.revision ?? "—")),
-          h("span", null, (context?.openings.length ?? 0) + " 个卡内开场候选"),
-          h("span", null, "只保存最终选中的一个"),
+          h("span", null, boundOpening
+            ? "1 个本局绑定开场"
+            : "尚未绑定作者开场"),
+          h("span", null, "Page 2 是唯一开场选择入口"),
         ),
       ),
       h("div", { className: "dsht-flow__stage-layout" },
@@ -7187,7 +7451,7 @@ function registerOpeningFlowOverlay({
               sceneValues?.scene.situation || "起始包还没有明确情境。",
             ),
           ),
-          selectedOpeningBindingCard(h, analysis),
+          boundOpeningCard(h, context, onBackToAnalysis),
           h("section", { className: "dsht-flow__card" },
             h("header", { className: "dsht-flow__card-header" },
               h("div", null,
@@ -7207,7 +7471,7 @@ function registerOpeningFlowOverlay({
                     "data-selected": openingState.form.mode === option.mode
                       ? "true"
                       : "false",
-                    disabled: option.mode !== "custom" && context?.openings.length === 0,
+                    disabled: option.mode !== "custom" && !boundOpening,
                     onClick: () => selectMode(option.mode),
                   },
                     h("strong", null, option.title),
@@ -7222,65 +7486,25 @@ function registerOpeningFlowOverlay({
               h("div", null,
                 h("span", { className: "dsht-flow__eyebrow" }, "OPENING TEXT"),
                 h("h3", null, openingState.form.mode === "card"
-                  ? "读一遍即将使用的原开场"
+                  ? "读一遍即将使用的绑定原开场"
                   : openingState.form.mode === "rewrite"
-                    ? "在原开场基础上改写"
+                    ? "在绑定开场基础上改写"
                     : "写一个完全自定义的开场"),
                 h("p", null, openingState.form.mode === "card"
-                  ? "正文来自人物卡；保存时会再次由服务端读取和校验。"
-                  : "正文可以手动修改，不会调用模型，也不会改变起始包状态。",
+                  ? "正文只来自本局绑定开场；保存时会再次由服务端读取和校验。"
+                  : openingState.form.mode === "rewrite"
+                    ? "从绑定开场正文起稿；本页修改不会改变 Page 3 的起始包事实。"
+                    : "自定义不需要作者开场；不会调用模型，也不会改变起始包状态。",
                 ),
               ),
             ),
             h("div", { className: "dsht-flow__card-body" },
-              openingState.form.mode !== "custom"
-                ? h("div", { className: "dsht-flow__opening-sources" },
-                    context?.openings.length
-                      ? context.openings.map((opening, index) => {
-                          const localCandidate = localOpeningCandidates.get(
-                            opening.openingId,
-                          );
-                          return h("label", {
-                            key: opening.openingId,
-                            className: "dsht-flow__opening-source",
-                            "data-selected": source?.openingId === opening.openingId
-                              ? "true"
-                              : "false",
-                          },
-                            h("input", {
-                              type: "radio",
-                              name: "opening-source",
-                              checked: source?.openingId === opening.openingId,
-                              onChange: () => selectSource(opening),
-                            }),
-                            h("span", null,
-                              h("strong", null, opening.label),
-                              h("small", null, opening.preview || "开场正文为空"),
-                              localCandidate
-                                ? h("small", {
-                                    className: "dsht-flow__opening-local",
-                                    "data-local-opening": opening.openingId,
-                                  },
-                                    "本地解析 · "
-                                    + (EXTRACTION_ORIGIN_LABELS[localCandidate.origin]
-                                      || localCandidate.origin)
-                                    + " · " + percent(localCandidate.confidence),
-                                  )
-                                : null,
-                            ),
-                            h("em", null, "0" + (index + 1)),
-                          );
-                        })
-                      : h("p", { className: "dsht-flow__hint" },
-                          "当前卡没有可用的原开场；请使用完全自定义。",
-                        ),
-                  )
-                : null,
               openingState.form.mode === "card"
                 ? h("div", {
                     className: "dsht-flow__opening-preview",
                     "data-opening-preview": "true",
-                  }, source?.content || "请选择一个卡内开场。")
+                    "data-opening-preview-source": boundOpening?.openingId || "",
+                  }, openingState.form.content || "绑定开场正文为空。")
                 : h("div", { className: "dsht-flow__field" },
                     h("div", { className: "dsht-flow__field-head" },
                       h("label", { htmlFor: "flow-opening-content" }, "开场白正文"),
@@ -7297,7 +7521,9 @@ function registerOpeningFlowOverlay({
                       onChange: event => updateForm("content", event.target.value),
                     }),
                     h("p", { className: "dsht-flow__hint" },
-                      "只保存这一段被选中的开场，不保留三个候选的运行期副本。",
+                      openingState.form.mode === "rewrite"
+                        ? "这里只保存最终叙事正文，不创建第二个作者开场。"
+                        : "只保存这一段最终正文，不保留作者开场列表。",
                     ),
                   ),
             ),
@@ -8246,7 +8472,22 @@ function registerOpeningFlowOverlay({
           && entry.entryVisible === true) {
           setMaxStage(2);
           setStage("analysis");
-          void loadAnalysis(undefined, entry.resumeOpeningPresetId);
+          const resumeRef = entry.resumeOpeningPresetRef;
+          const resumeOpeningId = isPlainObject(resumeRef)
+            ? resumeRef.presetId
+            : resumeRef === undefined
+              && typeof entry.resumeOpeningPresetId === "string"
+              ? entry.resumeOpeningPresetId
+              : null;
+          const resumeOpeningDigest = isPlainObject(resumeRef)
+            ? resumeRef.contentDigest
+            : undefined;
+          void loadAnalysis(
+            undefined,
+            resumeOpeningId,
+            resumeOpeningDigest,
+            true,
+          );
         } else {
           setStage("mode");
         }
@@ -8264,7 +8505,7 @@ function registerOpeningFlowOverlay({
       selectedSourceIds,
       selectedOpeningId,
       selectedOpeningDigest,
-      allowDefaultBind = true,
+      allowDefaultBind = false,
     ) {
       setAnalysisState(previous => ({
         ...previous,
@@ -8386,7 +8627,7 @@ function registerOpeningFlowOverlay({
         }
         setMaxStage(2);
         setStage("analysis");
-        await loadAnalysis();
+        await loadAnalysis(undefined, undefined, undefined, true);
       } catch (error) {
         setModeError(publicError(error, "OPENING_FLOW_MODE_FAILED"));
       } finally {
@@ -8583,27 +8824,34 @@ function registerOpeningFlowOverlay({
             ),
           ),
           h("nav", { className: "dsht-flow__rail", "aria-label": "开局阶段" },
-            STAGES.map(item => h("button", {
-              key: item.id,
-              type: "button",
-              className: "dsht-flow__rail-step",
-              "data-stage": item.id,
-              "data-state": item.number === currentNumber
-                ? "current"
-                : item.number < currentNumber
-                  ? "done"
-                  : "upcoming",
-              "aria-label": item.label,
-              disabled: item.number > maxStage
-                || (item.id === "scene" && !sceneMounted)
-                || (item.id === "opening" && !openingMounted)
-                || (item.id === "review" && !reviewMounted)
-                || (item.id === "handoff" && !handoffMounted),
-              onClick: () => requestLeave("stage", item.id),
-              title: item.number > maxStage ? "尚未到达此阶段" : item.label,
+            STAGE_PHASES.map(phase => h("div", {
+              key: phase.id,
+              className: "dsht-flow__rail-group",
+              "data-phase": phase.id,
             },
-              h("span", { className: "dsht-flow__rail-number" }, String(item.number)),
-              h("span", null, item.label),
+              h("span", { className: "dsht-flow__rail-phase" }, phase.label),
+              STAGES.filter(item => item.phase === phase.id).map(item => h("button", {
+                key: item.id,
+                type: "button",
+                className: "dsht-flow__rail-step",
+                "data-stage": item.id,
+                "data-state": item.number === currentNumber
+                  ? "current"
+                  : item.number < currentNumber
+                    ? "done"
+                    : "upcoming",
+                "aria-label": item.label,
+                disabled: item.number > maxStage
+                  || (item.id === "scene" && !sceneMounted)
+                  || (item.id === "opening" && !openingMounted)
+                  || (item.id === "review" && !reviewMounted)
+                  || (item.id === "handoff" && !handoffMounted),
+                onClick: () => requestLeave("stage", item.id),
+                title: item.number > maxStage ? "尚未到达此阶段" : item.label,
+              },
+                h("span", { className: "dsht-flow__rail-number" }, item.step),
+                h("span", null, item.label),
+              )),
             )),
           ),
           h("div", { className: "dsht-flow__top-actions" },
@@ -8990,6 +9238,7 @@ function registerOpeningFlowOverlay({
                 analysis,
                 visible: stage === "opening",
                 onBack: () => requestLeave("stage", "scene"),
+                onBackToAnalysis: () => requestLeave("stage", "analysis"),
                 onContinue: enterReviewStage,
                 onDirtyChange: setOpeningDirty,
                 discardToken: openingDiscardToken,

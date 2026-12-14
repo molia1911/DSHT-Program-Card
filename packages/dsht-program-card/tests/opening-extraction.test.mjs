@@ -275,6 +275,37 @@ test("selected narrative opening supplies stage facts and never leaks the HTML c
   assert.equal(analysis.selectedOpening.usableForFacts, true);
 });
 
+test("composes relative day and daypart while extracting an explicit player role", async () => {
+  const harness = createHarness({
+    card: rawCard({
+      description: "你叫天赐。天家独苗苗，老爹是京城最大的药商。",
+      first_mes: "今天，晚上，天赐回到凤来楼。",
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [{
+      title: "User成年",
+      keys: [],
+      content: "**姓名：** 天赐\n**性别：** 男",
+    }],
+  });
+  const initial = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const analysis = await harness.service.analyzeOpening({
+    gameId: "game-1",
+    selectedOpeningId: initial.openings[0].openingId,
+  });
+  const extraction = analysis.extraction;
+
+  assert.equal(
+    field(extraction, "protagonist.identity").valueCandidates[0].value,
+    "天家独苗",
+  );
+  assert.deepEqual(candidateValues(field(extraction, "scene.time")).slice(0, 2), [
+    "今晚",
+    "晚上",
+  ]);
+});
+
 test("a selected cover or interview never becomes stage evidence", async () => {
   const harness = createHarness({
     card: rawCard({

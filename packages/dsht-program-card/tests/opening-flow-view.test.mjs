@@ -103,6 +103,8 @@ function entryResult({
   decision = null,
   stale = false,
   sandboxAvailable = false,
+  resumeOpeningPresetRef,
+  resumeOpeningPresetId,
 } = {}) {
   return {
     gameId: "game-1",
@@ -114,6 +116,12 @@ function entryResult({
     decisionStale: stale,
     entryVisible: decision?.status !== "native-opt-out",
     entryState: decision === null ? "choose" : "resume",
+    ...(resumeOpeningPresetRef === undefined
+      ? {}
+      : { resumeOpeningPresetRef }),
+    ...(resumeOpeningPresetId === undefined
+      ? {}
+      : { resumeOpeningPresetId }),
     modeOptions: [
       { mode: "native", label: "使用宿主原生开局", available: true, reason: null },
       { mode: "scene", label: "使用场景开局", available: true, reason: null },
@@ -534,6 +542,17 @@ function analysisResult() {
   };
 }
 
+function boundOpeningFromAnalysis(analysis = analysisResult()) {
+  const selected = analysis.selectedOpening;
+  return {
+    openingId: selected.presetId,
+    label: selected.label,
+    content: selected.content || selected.preview,
+    contentDigest: selected.contentDigest,
+    presetDigest: selected.presetDigest,
+  };
+}
+
 function emptyDraftValues() {
   return {
     protagonist: { displayName: "", identity: "" },
@@ -691,7 +710,11 @@ function startingPackageContext({
   };
 }
 
-function openingContext(sceneDraft, draft = null) {
+function openingContext(
+  sceneDraft,
+  draft = null,
+  boundOpening = boundOpeningFromAnalysis(),
+) {
   return {
     schemaVersion: 1,
     gameId: "game-1",
@@ -700,7 +723,7 @@ function openingContext(sceneDraft, draft = null) {
     card: analysisResult().card,
     selectedOpening: analysisResult().selectedOpening,
     sceneDraft,
-    openings: analysisResult().openings,
+    boundOpening,
     draft,
     staleReason: null,
   };
@@ -841,9 +864,12 @@ function createHarness({
   analysis = analysisResult(),
   sceneDraft = null,
   openingDraft = null,
+  openingBoundOpening,
   sandboxAvailable = false,
   startingPackage = null,
   startingPackageCapabilityStatus = "available",
+  resumeOpeningPresetRef,
+  resumeOpeningPresetId,
 } = {}) {
   const calls = [];
   const React = fakeReact();
@@ -871,6 +897,8 @@ function createHarness({
         return entryResult({
           decision: currentDecision,
           sandboxAvailable,
+          resumeOpeningPresetRef,
+          resumeOpeningPresetId,
         });
       }
       if (args.op === "selectOpeningMode") {
@@ -953,7 +981,15 @@ function createHarness({
               values: currentStartingPackage.core,
             }
           : null);
-        return openingContext(openingBase, currentOpeningDraft);
+        return openingContext(
+          openingBase,
+          currentOpeningDraft,
+          openingBoundOpening === undefined
+            ? boundOpeningFromAnalysis(currentAnalysis)
+            : openingBoundOpening === null
+              ? null
+              : structuredClone(openingBoundOpening),
+        );
       }
       if (args.op === "saveOpeningDraft") {
         const openingBase = currentSceneDraft || (currentStartingPackage
@@ -974,7 +1010,15 @@ function createHarness({
             revision: openingBase.revision,
           },
         };
-        return openingContext(openingBase, currentOpeningDraft);
+        return openingContext(
+          openingBase,
+          currentOpeningDraft,
+          openingBoundOpening === undefined
+            ? boundOpeningFromAnalysis(currentAnalysis)
+            : openingBoundOpening === null
+              ? null
+              : structuredClone(openingBoundOpening),
+        );
       }
       if (args.op === "readResidualCandidates") {
         return aiContext(currentAiCandidateSet);
@@ -1084,6 +1128,37 @@ async function renderChildComponent(harness, tree, { visible = true } = {}) {
   };
 }
 
+function completeSceneDraft() {
+  return {
+    draftId: "scene-draft:1",
+    revision: 1,
+    values: {
+      protagonist: { displayName: "林", identity: "旅店老板" },
+      scene: {
+        location: "海边旅店",
+        time: "清晨",
+        situation: "旅店刚刚开门。",
+      },
+      cast: { present: ["旧友"] },
+      relationships: [{ person: "旧友", relation: "久别重逢" }],
+    },
+  };
+}
+
+async function renderStageFour(harness) {
+  let tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  const scene = await renderChildComponent(harness, tree);
+  findElement(scene.tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续到开场白 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  return renderChildComponent(harness, tree);
+}
+
 test("continuous workspace starts on Stage 1 and progresses to Stage 2", async () => {
   const harness = createHarness();
   let tree = await renderWorkspace(harness);
@@ -1093,6 +1168,16 @@ test("continuous workspace starts on Stage 1 and progresses to Stage 2", async (
     node.type === "button" && node.props?.className === "dsht-flow__rail-step");
   assert.equal(rail.length, 6);
   assert.equal(rail[1].props.disabled, true);
+  assert.equal(rail[0].children[0].children[0], "A1");
+  assert.equal(rail[2].children[0].children[0], "B1");
+  assert.equal(rail[4].children[0].children[0], "C1");
+  assert.deepEqual(
+    allElements(tree, node =>
+      node.type === "div"
+      && node.props?.className === "dsht-flow__rail-group")
+      .map(node => node.children[0].children[0]),
+    ["来源", "装配", "审核"],
+  );
 
   const scene = findElement(tree, node =>
     node.type === "button" && node.props?.["data-opening-mode"] === "scene");
@@ -1257,6 +1342,58 @@ test("Stage 2 passes the selected opening into Stage 3 instead of using the firs
   assert.equal(
     readCall.args.selectedOpeningDigest,
     "sha256:" + "b".repeat(64),
+  );
+});
+
+test("openingEntry restores the bound opening with its content digest", async () => {
+  const digest = "sha256:" + "4".repeat(64);
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+    resumeOpeningPresetRef: {
+      presetId: "preset-midstory",
+      contentDigest: digest,
+      presetDigest: "sha256:" + "5".repeat(64),
+    },
+  });
+
+  await renderWorkspace(harness);
+  const analyzeCall = harness.calls.find(call =>
+    call.args.op === "analyzeOpening");
+  assert.ok(analyzeCall);
+  assert.equal(analyzeCall.args.selectedOpeningId, "preset-midstory");
+  assert.equal(analyzeCall.args.selectedOpeningDigest, digest);
+  assert.equal(
+    harness.calls.filter(call => call.args.op === "analyzeOpening").length,
+    1,
+  );
+});
+
+test("openingEntry keeps compatibility with a legacy resume preset id", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+    resumeOpeningPresetId: "preset-interview",
+  });
+
+  await renderWorkspace(harness);
+  const analyzeCall = harness.calls.find(call =>
+    call.args.op === "analyzeOpening");
+  assert.ok(analyzeCall);
+  assert.equal(analyzeCall.args.selectedOpeningId, "preset-interview");
+  assert.equal(
+    Object.hasOwn(analyzeCall.args, "selectedOpeningDigest"),
+    false,
   );
 });
 
@@ -1912,11 +2049,20 @@ test("Stage 4 opens after a saved scene draft and persists one selected opening"
     1,
   );
   assert.ok(findElement(opening.tree, node =>
-    node.props?.["data-opening-preview"] === "true"
-    && node.children?.[0] === "清晨，旅店刚刚开门。"));
+    node.props?.["data-bound-opening-card"] === "ready"
+    && node.props?.["data-bound-opening-id"] === "preset-narrative"));
+  const boundLabel = findElement(opening.tree, node =>
+    node.props?.["data-bound-opening-label"] === "true");
+  assert.ok(boundLabel);
+  assert.ok(String(boundLabel.children?.[0] || "").length <= 36);
+  assert.equal(allElements(opening.tree, node =>
+    node.type === "input" && node.props?.type === "radio").length, 0);
   assert.ok(findElement(opening.tree, node =>
-    node.props?.["data-local-opening"] === "opening-1"
-    && node.children?.[0]?.includes("本地解析 · 卡内资料")));
+    node.props?.["data-opening-preview"] === "true"
+    && node.props?.["data-opening-preview-source"] === "preset-narrative"
+    && node.children?.[0] === "雨夜，你走进旧巷尽头的旅店。"));
+  assert.equal(allElements(opening.tree, node =>
+    node.props?.["data-local-opening"] !== undefined).length, 0);
 
   findElement(opening.tree, node =>
     node.type === "button" && node.props?.["data-opening-text-mode"] === "rewrite")
@@ -1927,7 +2073,7 @@ test("Stage 4 opens after a saved scene draft and persists one selected opening"
   );
   const editor = findElement(opening.tree, node =>
     node.type === "textarea" && node.props?.id === "flow-opening-content");
-  assert.equal(editor.props.value, "清晨，旅店刚刚开门。");
+  assert.equal(editor.props.value, "雨夜，你走进旧巷尽头的旅店。");
   editor.props.onChange({ target: { value: "清晨，你推开门，旧友已经站在门外。" } });
   opening.tree = await harness.React.render(
     opening.element.type,
@@ -1945,11 +2091,108 @@ test("Stage 4 opens after a saved scene draft and persists one selected opening"
   assert.ok(saveCall);
   assert.equal(saveCall.args.expectedRevision, null);
   assert.equal(saveCall.args.values.mode, "rewrite");
-  assert.equal(saveCall.args.values.sourceOpeningId, "opening-1");
+  assert.equal(saveCall.args.values.sourceOpeningId, "preset-narrative");
   assert.equal(saveCall.args.values.content, "清晨，你推开门，旧友已经站在门外。");
   assert.ok(findElement(opening.tree, node =>
     node.type === "p"
     && node.children?.[0] === "开场白已保存 · revision 1"));
+});
+
+test("Stage 4 without a bound opening prompts a Page 2 reselection", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+    sceneDraft: completeSceneDraft(),
+    openingBoundOpening: null,
+  });
+
+  const opening = await renderStageFour(harness);
+  assert.ok(findElement(opening.tree, node =>
+    node.props?.["data-bound-opening-card"] === "missing"));
+  assert.ok(findElement(opening.tree, node =>
+    node.props?.["data-bound-opening-missing"] === "true"
+    && node.children?.[0]?.includes("返回 Page 2 重新选择作者开场")));
+  assert.equal(findElement(opening.tree, node =>
+    node.type === "button"
+    && node.props?.["data-opening-text-mode"] === "card").props.disabled, true);
+  assert.equal(findElement(opening.tree, node =>
+    node.type === "button"
+    && node.props?.["data-opening-text-mode"] === "rewrite").props.disabled, true);
+  assert.equal(findElement(opening.tree, node =>
+    node.type === "button"
+    && node.props?.["data-opening-text-mode"] === "custom").props.disabled, false);
+  assert.equal(allElements(opening.tree, node =>
+    node.type === "input" && node.props?.type === "radio").length, 0);
+});
+
+test("Stage 4 custom mode starts blank and never inherits the bound opening", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+    sceneDraft: completeSceneDraft(),
+  });
+
+  const opening = await renderStageFour(harness);
+  findElement(opening.tree, node =>
+    node.type === "button"
+    && node.props?.["data-opening-text-mode"] === "custom").props.onClick();
+  opening.tree = await harness.React.render(
+    opening.element.type,
+    opening.element.props,
+  );
+
+  const editor = findElement(opening.tree, node =>
+    node.type === "textarea" && node.props?.id === "flow-opening-content");
+  assert.equal(editor.props.value, "");
+  assert.equal(findElement(opening.tree, node =>
+    node.props?.["data-opening-preview"] === "true"), null);
+});
+
+test("Stage 4 does not silently apply a draft from another opening source", async () => {
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+    sceneDraft: completeSceneDraft(),
+    openingDraft: {
+      revision: 3,
+      mode: "rewrite",
+      sourceOpeningId: "preset-midstory",
+      content: "多年后，你再次回到旧巷。",
+      sceneDraftRef: {
+        draftId: "scene-draft:1",
+        revision: 1,
+      },
+    },
+  });
+
+  const opening = await renderStageFour(harness);
+  assert.ok(findElement(opening.tree, node =>
+    node.props?.["data-opening-preview"] === "true"
+    && node.props?.["data-opening-preview-source"] === "preset-narrative"
+    && node.children?.[0] === "雨夜，你走进旧巷尽头的旅店。"));
+  assert.ok(findElement(opening.tree, node =>
+    typeof node.children?.[0] === "string"
+    && node.children[0].includes("已保存草稿引用了另一作者开场")));
+  assert.ok(findElement(opening.tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "保存并继续到审核 →"));
+  assert.equal(allElements(opening.tree, node =>
+    node.type === "input" && node.props?.type === "radio").length, 0);
 });
 
 test("Stage 4 reloads its context after revisiting a changed scene draft", async () => {

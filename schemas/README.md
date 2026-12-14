@@ -1,6 +1,6 @@
 # Schema 目录
 
-本目录是机器可验证协议的单一来源。当前包含六个从旧仓库精确迁移的 v1 Schema、四个 4A 新定义的通用开局第一阶段 Schema、一个 7A Starting Package v2 Schema、一个 7C Target Capability v1 Schema，以及一个 8A Opening Preset v1 Schema。来源、生成方式与摘要记录在 [`source-lock.json`](./source-lock.json)。
+本目录是机器可验证协议的单一来源。当前包含六个从旧仓库精确迁移的 v1 Schema、四个 4A 新定义的通用开局第一阶段 Schema、一个 7A Starting Package v2 Schema、一个 7C Target Capability v1 Schema、一个 8A Opening Preset v1 Schema，以及八个 9A Program Lifecycle v1 Schema。来源、生成方式与摘要记录在 [`source-lock.json`](./source-lock.json)。
 
 | Schema | 用途 |
 |---|---|
@@ -17,6 +17,14 @@
 | `dsht-starting-package-draft-v2.schema.json` | Page 3 按对局保存的 Starting Package v2/v3；v3 增加 `openingPresetRef`，保留 v2 读取兼容 |
 | `dsht-target-capability-v1.schema.json` | 目标卡变量 Schema、可写模块、字段类型和读回字段的适配器能力描述 |
 | `dsht-opening-preset-v1.schema.json` | 作者开场的分类、隐含绑定、状态种子、世界书依赖和新局资格 |
+| `dsht-program-model-v1.schema.json` | 9A 卡级 Program Model；引用宿主来源，不复制完整卡或世界书 |
+| `dsht-program-build-v1.schema.json` | 9A 一次性 Build；校验、编译和诊断，不进入 Binding/Session |
+| `dsht-program-release-v1.schema.json` | 9A 不可变 Release；版本、摘要、Runtime contract 和制品引用 |
+| `dsht-program-binding-v1.schema.json` | 9A 卡级 Binding；只决定下一局默认 Release，不修改旧 Session |
+| `dsht-program-session-v1.schema.json` | 9A 单局 Session；锁定 Release、Opening 选择与 Runtime 链接 |
+| `dsht-release-usage-ref-v1.schema.json` | 按 Release 分片的删除安全引用 sidecar，不提供对局浏览或恢复 |
+| `dsht-opening-selection-v1.schema.json` | 单一作者/自定义开场选择；Page 3 与 Page 4 共享同一引用 |
+| `dsht-program-release-tombstone-v1.schema.json` | Release 物理删除后的最小 tombstone；不保留 payload |
 
 旧 v1 初始化和运行适配协议继续作为迁移基线与第二阶段研究材料保留，不再定义第一阶段的新实现边界。第一阶段以 `dsht-opening-*` 契约为准。
 

@@ -110,18 +110,6 @@ export function narrativeChecks({ sceneDraft, openingDraft, analysis }) {
       "scene",
     ));
   }
-  if (selectedOpening
-    && openingDraft?.mode === "card"
-    && openingDraft.sourceOpeningId
-    && openingDraft.sourceOpeningId !== selectedOpening.presetId) {
-    checks.push(check(
-      "OPENING_NARRATIVE_TEXT_SOURCE_DIFFERS",
-      "最终开场白来自另一段作者开场",
-      "Stage 03 绑定的是「" + selectedOpening.label
-        + "」，Stage 04 使用了另一段卡内开场。若这是有意选择，可以继续。",
-      "opening",
-    ));
-  }
   const sceneBucket = timeBucket(sceneTime);
   const openingBucket = timeBucket(openingText);
   if (sceneBucket && openingBucket && sceneBucket !== openingBucket) {
@@ -288,6 +276,30 @@ export function buildOpeningReview({
         "请重新读取开场白并再次保存。",
         "opening",
       ));
+    }
+    if (openingDraft.mode !== "custom") {
+      const selected = analysis.selectedOpening;
+      if (!selected
+        || openingDraft.sourceOpeningId !== selected.presetId
+        || openingDraft.sourceOpeningDigest !== selected.contentDigest) {
+        technical.push(check(
+          "OPENING_REVIEW_TEXT_SOURCE_MISMATCH",
+          "最终开场白不是本局绑定的作者开场",
+          "Page 2 绑定的开场与 Page 4 使用的来源不一致。请返回 Page 2 重选，"
+            + "或在 Page 4 明确改为完全自定义。",
+          "opening",
+        ));
+      }
+      if (openingDraft.mode === "card"
+        && selected
+        && openingDraft.contentDigest !== selected.contentDigest) {
+        technical.push(check(
+          "OPENING_REVIEW_TEXT_CONTENT_MISMATCH",
+          "原开场正文与绑定内容不一致",
+          "沿用原开场时必须使用 Page 2 绑定的正文；如已改写，请切换为改写或自定义。",
+          "opening",
+        ));
+      }
     }
   }
 

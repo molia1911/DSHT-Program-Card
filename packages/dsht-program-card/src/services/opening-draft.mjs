@@ -146,6 +146,21 @@ export function buildOpeningDraftRecord({
       "The selected card opening is no longer available",
     );
   }
+  if (normalized.mode !== OPENING_TEXT_MODES.CUSTOM) {
+    const bound = analysis.selectedOpening;
+    if (!bound || normalized.sourceOpeningId !== bound.presetId) {
+      throw openingDraftError(
+        "OPENING_DRAFT_SOURCE_NOT_BOUND",
+        "Card and rewrite openings must use the opening bound in Stage 3",
+      );
+    }
+    if (!source || source.digest !== bound.contentDigest) {
+      throw openingDraftError(
+        "OPENING_DRAFT_SOURCE_CHANGED",
+        "The bound opening content changed; return to Stage 2 and reselect it",
+      );
+    }
+  }
   const content = normalized.mode === OPENING_TEXT_MODES.CARD
     ? normalizedText(source.content, "card opening content", MAX_OPENING_CONTENT, {
         required: true,

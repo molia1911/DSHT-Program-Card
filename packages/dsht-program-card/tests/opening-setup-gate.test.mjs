@@ -766,11 +766,7 @@ test("Page 3 v2 starting package saves the common core through narrow RPC", asyn
     gameId: "game-001",
     mode: "scene",
   });
-  const analysis = await settings({
-    op: "analyzeOpening",
-    gameId: "game-001",
-    selectedSourceIds: [],
-  });
+  const analysis = await analyzeBoundOpening(settings);
 
   const empty = await settings({
     op: "readStartingPackageDraft",
@@ -897,11 +893,7 @@ test("Page 3 reads a saved scene draft through the current schema", async () => 
     gameId: "game-001",
     mode: "scene",
   });
-  const analysis = await settings({
-    op: "analyzeOpening",
-    gameId: "game-001",
-    selectedSourceIds: [],
-  });
+  const analysis = await analyzeBoundOpening(settings);
   await settings({
     op: "saveSceneDraft",
     gameId: "game-001",
@@ -1173,6 +1165,7 @@ test("7E freezes a sandbox starting package and reads back target modules", asyn
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
   });
   assert.equal(review.openingMode, "sandbox");
   assert.equal(review.openingReview.schemaVersion, 2);
@@ -1184,6 +1177,7 @@ test("7E freezes a sandbox starting package and reads back target modules", asyn
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
     expectedFrozenRevision: null,
   });
   assert.equal(frozen.frozenOpening.schemaVersion, 2);
@@ -1396,12 +1390,42 @@ function targetDescriptor({
 }
 
 function openingValues(analysis, overrides = {}) {
-  const source = analysis.openings[0];
+  const source = analysis.openings.find(opening =>
+    opening.openingId === analysis.selectedOpening?.presetId)
+    || analysis.openings[0];
   return {
     mode: "card",
     sourceOpeningId: source.openingId,
     content: source.content,
     ...overrides,
+  };
+}
+
+async function analyzeBoundOpening(settings, selectedSourceIds = []) {
+  const catalog = await settings({
+    op: "analyzeOpening",
+    gameId: "game-001",
+    selectedSourceIds,
+  });
+  const selected = catalog.openings.find(opening =>
+    opening.kind === "narrative"
+    && opening.newGameEligibility === "eligible")
+    || catalog.openings.find(opening => opening.kind === "narrative")
+    || catalog.openings[0];
+  assert.ok(selected, "fixture must expose an opening to bind");
+  return settings({
+    op: "analyzeOpening",
+    gameId: "game-001",
+    selectedSourceIds,
+    selectedOpeningId: selected.openingId,
+    selectedOpeningDigest: selected.contentDigest,
+  });
+}
+
+function openingSelectionArgs(analysis) {
+  return {
+    selectedOpeningId: analysis.selectedOpening.presetId,
+    selectedOpeningDigest: analysis.selectedOpening.contentDigest,
   };
 }
 
@@ -1431,11 +1455,7 @@ test("Page 3 saves and reopens a server-validated scene draft", async () => {
     gameId: "game-001",
     mode: "scene",
   });
-  const analysis = await settings({
-    op: "analyzeOpening",
-    gameId: "game-001",
-    selectedSourceIds: [],
-  });
+  const analysis = await analyzeBoundOpening(settings);
 
   const empty = await settings({
     op: "readSceneDraft",
@@ -1598,16 +1618,13 @@ test("Stage 4 saves one validated opening after a complete scene draft", async (
     gameId: "game-001",
     mode: "scene",
   });
-  const analysis = await settings({
-    op: "analyzeOpening",
-    gameId: "game-001",
-    selectedSourceIds: [],
-  });
+  const analysis = await analyzeBoundOpening(settings);
   await settings({
     op: "saveSceneDraft",
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
     expectedRevision: null,
     values: sceneValues(),
   });
@@ -1617,17 +1634,32 @@ test("Stage 4 saves one validated opening after a complete scene draft", async (
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
   });
   assert.equal(empty.draft, null);
   assert.equal(empty.sceneDraft.revision, 1);
-  assert.equal(empty.openings.length, 2);
-  assert.equal(empty.openings[0].content, "清晨，旅店刚刚开门。");
+  assert.equal(Object.hasOwn(empty, "openings"), false);
+  assert.equal(empty.boundOpening.openingId, analysis.selectedOpening.presetId);
+  assert.equal(empty.boundOpening.content, "清晨，旅店刚刚开门。");
+  assert.deepEqual(
+    {
+      presetId: empty.boundOpening.openingId,
+      contentDigest: empty.boundOpening.contentDigest,
+      presetDigest: empty.boundOpening.presetDigest,
+    },
+    {
+      presetId: analysis.selectedOpening.presetId,
+      contentDigest: analysis.selectedOpening.contentDigest,
+      presetDigest: analysis.selectedOpening.digest,
+    },
+  );
 
   const first = await settings({
     op: "saveOpeningDraft",
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
     expectedRevision: null,
     values: openingValues(analysis),
   });
@@ -1636,11 +1668,29 @@ test("Stage 4 saves one validated opening after a complete scene draft", async (
   assert.equal(first.draft.content, "清晨，旅店刚刚开门。");
   assert.equal(first.draft.sceneDraftRef.revision, 1);
 
+  const resumed = await settings({
+    op: "openingEntry",
+    gameId: "game-001",
+  });
+  assert.deepEqual(
+    {
+      presetId: resumed.resumeOpeningPresetRef.presetId,
+      contentDigest: resumed.resumeOpeningPresetRef.contentDigest,
+      presetDigest: resumed.resumeOpeningPresetRef.presetDigest,
+    },
+    {
+      presetId: analysis.selectedOpening.presetId,
+      contentDigest: analysis.selectedOpening.contentDigest,
+      presetDigest: analysis.selectedOpening.digest,
+    },
+  );
+
   const rewritten = await settings({
     op: "saveOpeningDraft",
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
     expectedRevision: 1,
     values: openingValues(analysis, {
       mode: "rewrite",
@@ -1649,13 +1699,17 @@ test("Stage 4 saves one validated opening after a complete scene draft", async (
   });
   assert.equal(rewritten.draft.revision, 2);
   assert.equal(rewritten.draft.mode, "rewrite");
-  assert.equal(rewritten.draft.sourceOpeningId, analysis.openings[0].openingId);
+  assert.equal(
+    rewritten.draft.sourceOpeningId,
+    analysis.selectedOpening.presetId,
+  );
 
   const custom = await settings({
     op: "saveOpeningDraft",
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
     expectedRevision: 2,
     values: {
       mode: "custom",
@@ -1667,12 +1721,32 @@ test("Stage 4 saves one validated opening after a complete scene draft", async (
   assert.equal(custom.draft.mode, "custom");
   assert.equal(custom.draft.sourceOpeningId, null);
 
+  const other = analysis.openings.find(opening =>
+    opening.openingId !== analysis.selectedOpening.presetId);
   await assert.rejects(
     settings({
       op: "saveOpeningDraft",
       gameId: "game-001",
       analysisId: analysis.analysisId,
       selectedSourceIds: [],
+      ...openingSelectionArgs(analysis),
+      expectedRevision: 3,
+      values: {
+        mode: "rewrite",
+        sourceOpeningId: other.openingId,
+        content: "另一段开场不能被静默拼接。",
+      },
+    }),
+    error => error?.code === "OPENING_DRAFT_SOURCE_NOT_BOUND",
+  );
+
+  await assert.rejects(
+    settings({
+      op: "saveOpeningDraft",
+      gameId: "game-001",
+      analysisId: analysis.analysisId,
+      selectedSourceIds: [],
+      ...openingSelectionArgs(analysis),
       expectedRevision: 2,
       values: openingValues(analysis),
     }),
@@ -1704,11 +1778,7 @@ test("Stage 4 requires a complete scene draft and fails closed on stale analysis
     gameId: "game-001",
     mode: "scene",
   });
-  const analysis = await settings({
-    op: "analyzeOpening",
-    gameId: "game-001",
-    selectedSourceIds: [],
-  });
+  const analysis = await analyzeBoundOpening(settings);
 
   await assert.rejects(
     settings({
@@ -1854,16 +1924,13 @@ async function prepareReviewableOpening(
     gameId: "game-001",
     mode: "scene",
   });
-  const analysis = await settings({
-    op: "analyzeOpening",
-    gameId: "game-001",
-    selectedSourceIds: [],
-  });
+  const analysis = await analyzeBoundOpening(settings);
   await settings({
     op: "saveSceneDraft",
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
     expectedRevision: null,
     values: draftValues,
   });
@@ -1872,6 +1939,7 @@ async function prepareReviewableOpening(
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
     expectedRevision: null,
     values: openingValues(analysis),
   });
@@ -1925,6 +1993,7 @@ test("6C residual AI uses the host task, binds evidence, and preserves accepted 
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
   });
   assert.equal(empty.candidateSet, null);
   assert.equal(empty.limits.inputChars, 6000);
@@ -1934,6 +2003,7 @@ test("6C residual AI uses the host task, binds evidence, and preserves accepted 
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
   });
   assert.equal(generated.candidateSet.candidates.length, 1);
   assert.equal(generated.candidateSet.sceneDraftRevision, 1);
@@ -1945,6 +2015,7 @@ test("6C residual AI uses the host task, binds evidence, and preserves accepted 
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
     candidateId: candidate.candidateId,
     status: "accepted",
   });
@@ -1955,6 +2026,7 @@ test("6C residual AI uses the host task, binds evidence, and preserves accepted 
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
     expectedRevision: 1,
     values: sceneValues({
       scene: {
@@ -1969,6 +2041,7 @@ test("6C residual AI uses the host task, binds evidence, and preserves accepted 
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
     expectedRevision: 1,
     values: openingValues(analysis),
   });
@@ -1977,6 +2050,7 @@ test("6C residual AI uses the host task, binds evidence, and preserves accepted 
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
     expectedFrozenRevision: null,
   });
   assert.equal(frozen.openingReview.canFreeze, true);
@@ -2022,6 +2096,7 @@ test("6C cancellation prevents a late AI result from being stored", async () => 
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
   });
   await new Promise(resolve => setImmediate(resolve));
   const cancelled = await settings({
@@ -2042,6 +2117,7 @@ test("6C cancellation prevents a late AI result from being stored", async () => 
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
   })).candidateSet, null);
 });
 
@@ -2077,6 +2153,7 @@ test("host game removal cancels AI work and tombstones all later repository acce
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
   });
   const pendingResult = pending.then(
     () => null,
@@ -2114,6 +2191,7 @@ test("6D review freezes one snapshot and 6E fails closed without an adapter", as
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
   });
   assert.equal(review.openingReview.canFreeze, true);
   assert.ok(review.openingReview.narrative.some(item =>
@@ -2125,6 +2203,7 @@ test("6D review freezes one snapshot and 6E fails closed without an adapter", as
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
     expectedFrozenRevision: null,
   });
   assert.equal(frozen.frozenOpening.frozenRevision, 1);
@@ -2136,6 +2215,7 @@ test("6D review freezes one snapshot and 6E fails closed without an adapter", as
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
     expectedFrozenRevision: 1,
   });
   assert.equal(repeat.frozenOpening.frozenRevision, 1);
@@ -2146,6 +2226,7 @@ test("6D review freezes one snapshot and 6E fails closed without an adapter", as
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
   });
   assert.equal(handoff.status, "unavailable");
   assert.equal(handoff.receipt, null);
@@ -2156,6 +2237,7 @@ test("6D review freezes one snapshot and 6E fails closed without an adapter", as
       gameId: "game-001",
       analysisId: analysis.analysisId,
       selectedSourceIds: [],
+      ...openingSelectionArgs(analysis),
     }),
     error => error?.code === "OPENING_HANDOFF_UNAVAILABLE",
   );
@@ -2211,6 +2293,7 @@ test("6E persists a receipt only after an explicit adapter readback", async () =
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
     expectedFrozenRevision: null,
   });
   const ready = await settings({
@@ -2218,6 +2301,7 @@ test("6E persists a receipt only after an explicit adapter readback", async () =
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
   });
   assert.equal(ready.status, "ready");
   assert.equal(ready.adapter.adapterId, "fake-engine");
@@ -2227,6 +2311,7 @@ test("6E persists a receipt only after an explicit adapter readback", async () =
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
   });
   assert.equal(consumed.status, "consumed");
   assert.equal(consumed.receipt.adapter.adapterId, "fake-engine");
@@ -2238,6 +2323,7 @@ test("6E persists a receipt only after an explicit adapter readback", async () =
     gameId: "game-001",
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
   });
   assert.equal(
     repeated.receipt.receiptId,

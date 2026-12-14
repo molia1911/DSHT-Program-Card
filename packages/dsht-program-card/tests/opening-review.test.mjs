@@ -27,6 +27,23 @@ function analysis(overrides = {}) {
       preview: "清晨，旅店刚刚开门。",
       digest: "sha256:" + "b".repeat(64),
     }],
+    selectedOpening: {
+      presetId: "opening:1",
+      contentDigest: "sha256:" + "b".repeat(64),
+      digest: "sha256:" + "d".repeat(64),
+      label: "卡内主开场",
+      kind: "narrative",
+      initialBindings: {
+        protagonist: {},
+        scene: {
+          location: "海边旅店",
+          time: "清晨",
+        },
+        cast: [],
+        relationships: [],
+        confidence: 0.8,
+      },
+    },
     sourceScope: {
       selectedSources: [{
         sourceId: "source:card",

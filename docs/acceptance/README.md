@@ -27,5 +27,6 @@
 - `8b-opening-index.md`：8B 完整开场索引、分类、`initvar`、禁用世界书依赖和确定性门禁。
 - `8c-page-2-opening-catalog.md`：8C Stage 2 开场搜索、筛选、详情切换和零 Host RPC 门禁。
 - `8d-8g-selected-opening.md`：8D–8G 选中开场事实源、Page 3 绑定、Page 4/5 叙事提示、Repository v3 和隔离宿主验收记录。
+- `9a-9a1-lifecycle-opening.md`：9A 生命周期契约、9A.1 单一开场事实源、`rc.46` 页面细节和完整校验记录。
 
 验收矩阵描述必须覆盖的场景；是否通过以对应执行记录和仓库校验结果为准。

@@ -24,6 +24,7 @@
 - [`8b-opening-preset-index.md`](./8b-opening-preset-index.md)：8B 的完整开场索引、分类、状态种子、世界书依赖和确定性摘要。
 - [`8c-page-2-opening-catalog.md`](./8c-page-2-opening-catalog.md)：8C 的 Stage 2 开场搜索、筛选、紧凑列表和证据详情。
 - [`8d-selected-opening-binding.md`](./8d-selected-opening-binding.md)：8D–8F 的选中开场契约、舞台事实抽取、叙事提示和 Repository v3。
+- [`9a1-opening-source-unification.md`](./9a1-opening-source-unification.md)：9A.1 的单一开场事实源、Page 4 只读绑定、恢复 Digest 和三段式初始分组。
 
 区分规则：
 

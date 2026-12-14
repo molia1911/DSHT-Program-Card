@@ -117,7 +117,49 @@ const SLOT_BY_ID = new Map(
   OPENING_EXTRACTION_SLOT_CATALOG.map(spec => [spec.slotId, spec]),
 );
 
-const TIME_PATTERN = /(凌晨|黎明|清晨|早晨|上午|中午|正午|下午|午后|傍晚|黄昏|晚上|夜晚|深夜|午夜|天亮|翌日|次日|今天|昨日|春天|春季|夏天|夏季|秋天|秋季|冬天|冬季|数日后|一周后|几天后|monday|tuesday|wednesday|thursday|friday|saturday|sunday|dawn|morning|noon|afternoon|dusk|evening|night|midnight|spring|summer|autumn|winter)/giu;
+const TIME_PATTERN = /(凌晨|黎明|清晨|早晨|上午|中午|正午|下午|午后|傍晚|黄昏|晚上|夜晚|夜里|深夜|午夜|今晚|今夜|当晚|天亮|翌日|次日|今天|今日|当天|昨日|春天|春季|夏天|夏季|秋天|秋季|冬天|冬季|数日后|一周后|几天后|monday|tuesday|wednesday|thursday|friday|saturday|sunday|dawn|morning|noon|afternoon|dusk|evening|night|midnight|spring|summer|autumn|winter)/giu;
+const TIME_RELATIVE_VALUES = new Set([
+  "今天",
+  "今日",
+  "当天",
+  "昨日",
+  "翌日",
+  "次日",
+]);
+const TIME_DAYPART_VALUES = new Set([
+  "凌晨",
+  "黎明",
+  "清晨",
+  "早晨",
+  "上午",
+  "中午",
+  "正午",
+  "下午",
+  "午后",
+  "傍晚",
+  "黄昏",
+  "晚上",
+  "夜晚",
+  "夜里",
+  "深夜",
+  "午夜",
+  "今晚",
+  "今夜",
+  "当晚",
+  "天亮",
+]);
+
+function composedTimeLabel(relative, daypart) {
+  if (["今天", "今日", "当天"].includes(relative)
+    && ["晚上", "夜晚", "夜里", "当晚"].includes(daypart)) {
+    return "今晚";
+  }
+  if (["今天", "今日", "当天"].includes(relative)
+    && ["深夜", "午夜"].includes(daypart)) {
+    return "今夜";
+  }
+  return relative + daypart;
+}
 
 const RELATION_TERMS = Object.freeze([
   "伴侣", "亲生母亲", "亲生父亲", "贴身丫鬟", "贴身侍女",
@@ -658,6 +700,9 @@ function identityCandidates(card, entries, selected) {
     /(?:(?<![与和跟同])你是|你是一位|你是一名|你将扮演(?:一位|一名)?|玩家(?:是|扮演)(?:一位|一名)?|你的身份(?:是|为)?)\s*([^\n，,。！？!?；;]{2,100})/giu,
     /(?:^|[\n。.!?])\s*you are (?:a |an |the )?([^\n,.!?;]{2,100})/giu,
   ];
+  const rolePatterns = [
+    /(?:你(?:叫|是|作为|身为)[^。！？\n]{0,30}[。！？\n]\s*)([\p{Script=Han}]{1,12}(?:独苗|独子|独女|少爷|小姐|公子|千金|少主|继承人))/gu,
+  ];
   for (const source of cardFields(card)) {
     if (!["description", "scenario", "personality"].includes(source.field)) continue;
     candidates.push(...candidateMatches(
@@ -669,6 +714,17 @@ function identityCandidates(card, entries, selected) {
       cardEvidence(source.field, source.label, source.value),
       patterns,
     ).filter(candidate => isPlausibleIdentityValue(candidate.value)));
+    if (source.field === "description") {
+      candidates.push(...candidateMatches(
+        "protagonist.identity",
+        source.value,
+        "card",
+        "card.player-role-phrase",
+        0.68,
+        cardEvidence(source.field, source.label, source.value),
+        rolePatterns,
+      ).filter(candidate => isPlausibleIdentityValue(candidate.value)));
+    }
   }
   for (const entry of entries) {
     if (!["character", "culture"].includes(entry.entryType)) continue;
@@ -1010,7 +1066,9 @@ function locationCandidates(card, entries, selected) {
         [openingEvidence(selected.opening)],
       ));
     }
-    return candidates.filter(Boolean);
+    return candidates.filter((candidate, index, list) =>
+      candidate
+      && list.findIndex(item => item?.value === candidate.value) === index);
   }
   for (const entry of entries.filter(item => item.entryType === "location")) {
     const value = entryLocationName(entry);
@@ -1039,7 +1097,9 @@ function locationCandidates(card, entries, selected) {
     }
   }
   if (candidates.length) return candidates.filter(Boolean);
-  return candidates.filter(Boolean);
+  return candidates.filter((candidate, index, list) =>
+    candidate
+    && list.findIndex(item => item?.value === candidate.value) === index);
 }
 
 function timeCandidates(card, selected) {
@@ -1048,17 +1108,37 @@ function timeCandidates(card, selected) {
     return candidates;
   }
   if (selected.text) {
-    for (const match of selected.text.matchAll(TIME_PATTERN)) {
+    const values = [...new Set(
+      [...selected.text.matchAll(TIME_PATTERN)]
+        .map(match => normalizeOpeningExtractionText(match[1], 160))
+        .filter(Boolean),
+    )];
+    const relative = values.find(value => TIME_RELATIVE_VALUES.has(value));
+    const daypart = values.find(value => TIME_DAYPART_VALUES.has(value));
+    if (relative && daypart) {
       candidates.push(createCandidate(
         "scene.time",
-        match[1],
+        composedTimeLabel(relative, daypart),
+        "derived",
+        "opening.composed-time",
+        0.9,
+        [openingEvidence(selected.opening)],
+      ));
+    }
+    for (const value of values) {
+      if (relative && daypart && value === relative) continue;
+      candidates.push(createCandidate(
+        "scene.time",
+        value,
         "derived",
         "opening.time-keyword",
         0.82,
         [openingEvidence(selected.opening)],
       ));
     }
-    return candidates.filter(Boolean);
+    return candidates.filter((candidate, index, list) =>
+      candidate
+      && list.findIndex(item => item?.value === candidate.value) === index);
   }
   const sources = [
     { field: "scenario", label: "卡内场景", value: cardScalar(card, "scenario"), origin: "card", confidence: 0.72 },
@@ -1078,7 +1158,9 @@ function timeCandidates(card, selected) {
       ));
     }
   }
-  return candidates.filter(Boolean);
+  return candidates.filter((candidate, index, list) =>
+    candidate
+    && list.findIndex(item => item?.value === candidate.value) === index);
 }
 
 function characterName(entry) {

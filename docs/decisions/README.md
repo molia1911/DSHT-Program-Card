@@ -11,3 +11,6 @@
 - [`0007-page-3-starting-package.md`](./0007-page-3-starting-package.md)：Page 3 采用共同核心、目标引擎模块、目标绑定和字段 provenance；已批准，7A–7C 已落地，7D 已接通沙盘 Page 3。
 - [`0008-sandbox-is-persistent-state.md`](./0008-sandbox-is-persistent-state.md)：沙盘按目标引擎持续读取和修改的持久状态判定，不按开放世界、题材或资料规模判定；已批准，作为 `0007` 的细化。
 - [`0009-opening-presets-and-state-seeds.md`](./0009-opening-presets-and-state-seeds.md)：作者开场是复合预设，包含隐含绑定、状态种子、世界书依赖和新局风险；已批准并作为 8X 契约基础。
+- [`0010-unified-lifecycle-and-authority.md`](./0010-unified-lifecycle-and-authority.md)：9A 建议稿；用 Studio/Opening/Runtime/Lifecycle 统一产品边界，定义 Program Model、Build、Release、Binding、Session 的数据权威、版本锁定和旧数据兼容。
+- [`0011-opening-information-architecture-v2.md`](./0011-opening-information-architecture-v2.md)：Opening 收口为来源、本局装配、审核与开始三段式；Page 2 唯一选择作者开场，Page 3/4 共享同一来源，Page 4 仅做叙事投影。
+- [`0012-release-storage-and-reference-safety.md`](./0012-release-storage-and-reference-safety.md)：9A 建议稿；允许按 Release 分片的最小引用 sidecar，首版只开放 revoke/archive，物理删除需通过对账和容量门禁。

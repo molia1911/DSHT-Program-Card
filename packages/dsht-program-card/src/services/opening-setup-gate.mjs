@@ -1260,6 +1260,20 @@ export function createOpeningSetupGate({
         openingMode = "scene",
         startingPackageDraft = null,
       }) {
+        const selected = analysis.selectedOpening;
+        const selectedRecord = selected
+          ? analysis.openings.find(opening =>
+              opening.openingId === selected.presetId) || null
+          : null;
+        const boundOpening = selected && selectedRecord
+          ? {
+              openingId: selected.presetId,
+              label: selectedRecord.label || selected.label,
+              content: selectedRecord.content,
+              contentDigest: selected.contentDigest,
+              presetDigest: selected.digest,
+            }
+          : null;
         return {
           schemaVersion: 1,
           gameId,
@@ -1274,8 +1288,7 @@ export function createOpeningSetupGate({
           },
           openingMode,
           startingPackageDraft,
-          openings: analysis.openings,
-          selectedOpening: analysis.selectedOpening,
+          boundOpening,
           draft,
           staleReason: draft
             ? openingDraftStaleReason(draft, analysis, sceneDraft)
@@ -2028,27 +2041,28 @@ export function createOpeningSetupGate({
         const eligible = current.linked === true
           && current.openingSetupState === OPENING_SETUP_CARD_STATES.READY
           && !nativeOptedOut;
-        let resumeOpeningPresetId = null;
+        let resumeOpeningPresetRef = null;
         if (decision?.status === "draft") {
           const repository = requireDecisionRepository();
           if (decision.mode === OPENING_DECISION_MODES.SCENE) {
             const sceneDraft = await repository.readSceneDraft({
               gameId: current.gameId,
             });
-            resumeOpeningPresetId = sceneDraft?.openingPresetRef?.presetId ?? null;
+            resumeOpeningPresetRef = sceneDraft?.openingPresetRef ?? null;
           } else {
             const state = await repository.readStartingPackageDraft({
               gameId: current.gameId,
             });
-            resumeOpeningPresetId =
-              state?.draft?.openingPresetRef?.presetId ?? null;
+            resumeOpeningPresetRef =
+              state?.draft?.openingPresetRef ?? null;
           }
         }
         return {
           ...current,
           decision,
           decisionStale,
-          resumeOpeningPresetId,
+          resumeOpeningPresetId: resumeOpeningPresetRef?.presetId ?? null,
+          resumeOpeningPresetRef,
           analysisAvailable: analysisService !== null,
           entryVisible: eligible,
           entryState: nativeOptedOut

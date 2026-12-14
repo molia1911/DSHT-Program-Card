@@ -9,6 +9,7 @@
 - [`starting-package-v2.md`](./starting-package-v2.md)：Page 3 按对局保存的 Starting Package v2、目标绑定、模块和字段来源。
 - [`target-capability-v1.md`](./target-capability-v1.md)：目标卡变量 Schema、可写模块、字段类型、读回字段和多适配器失败关闭。
 - [`opening-preset-v1.md`](./opening-preset-v1.md)：作者开场预设的分类、影响等级、隐含绑定、状态种子、世界书依赖和新局资格。
+- [`program-lifecycle-v1.md`](./program-lifecycle-v1.md)：9A 的 Program Model、Build、Release、Binding、Session、ReleaseUsageLedger 和 OpeningSelectionRef 逻辑契约。
 
 机器可验证协议放入根目录 `schemas/`，本目录负责解释数据归属、兼容规则、错误边界和版本迁移。协议说明与 JSON Schema 必须同步更新。
 
