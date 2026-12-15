@@ -419,6 +419,101 @@ export function normalizeTargetCapabilityDescriptor(descriptor) {
   };
 }
 
+export function normalizeTargetCapabilitySnapshot(value) {
+  exactKeys(value, [
+    "schemaVersion",
+    "adapterId",
+    "adapterVersion",
+    "contractVersion",
+    "engineFamily",
+    "engineVersion",
+    "gameMode",
+    "variableSchemaId",
+    "variableSchemaVersion",
+    "capabilityDigest",
+    "cardRef",
+    "modules",
+  ], "target capability snapshot");
+  if (value.schemaVersion !== TARGET_CAPABILITY_SCHEMA_VERSION
+    || value.contractVersion !== TARGET_CAPABILITY_CONTRACT_VERSION) {
+    throw capabilityError(
+      "UNSUPPORTED_TARGET_CAPABILITY_SCHEMA",
+      "Target capability snapshot version is unsupported",
+    );
+  }
+  if (typeof value.adapterId !== "string" || !IDENTIFIER.test(value.adapterId)) {
+    throw capabilityError("TARGET_CAPABILITY_INVALID", "adapterId is invalid");
+  }
+  if (typeof value.adapterVersion !== "string" || !SEMVER.test(value.adapterVersion)) {
+    throw capabilityError("TARGET_CAPABILITY_INVALID", "adapterVersion is invalid");
+  }
+  if (typeof value.engineFamily !== "string"
+    || !ENGINE_FAMILY.test(value.engineFamily)) {
+    throw capabilityError("TARGET_CAPABILITY_INVALID", "engineFamily is invalid");
+  }
+  if (typeof value.engineVersion !== "string" || !SEMVER.test(value.engineVersion)) {
+    throw capabilityError("TARGET_CAPABILITY_INVALID", "engineVersion is invalid");
+  }
+  if (typeof value.gameMode !== "string" || !IDENTIFIER.test(value.gameMode)) {
+    throw capabilityError("TARGET_CAPABILITY_INVALID", "gameMode is invalid");
+  }
+  if (typeof value.variableSchemaId !== "string"
+    || !IDENTIFIER.test(value.variableSchemaId)) {
+    throw capabilityError("TARGET_CAPABILITY_INVALID", "variableSchemaId is invalid");
+  }
+  if (typeof value.variableSchemaVersion !== "string"
+    || !SEMVER.test(value.variableSchemaVersion)) {
+    throw capabilityError("TARGET_CAPABILITY_INVALID", "variableSchemaVersion is invalid");
+  }
+  if (typeof value.capabilityDigest !== "string"
+    || !/^sha256:[a-f\d]{64}$/.test(value.capabilityDigest)) {
+    throw capabilityError("TARGET_CAPABILITY_INVALID", "capabilityDigest is invalid");
+  }
+  exactKeys(value.cardRef, ["cardId", "cardRevision"], "target capability snapshot.cardRef");
+  const cardId = boundedString(
+    value.cardRef.cardId,
+    "target capability snapshot.cardRef.cardId",
+    512,
+  );
+  const cardRevision = value.cardRef.cardRevision;
+  if (!(Number.isSafeInteger(cardRevision) && cardRevision >= 0)
+    && !(typeof cardRevision === "string" && cardRevision.trim())) {
+    throw capabilityError(
+      "TARGET_CAPABILITY_INVALID",
+      "target capability snapshot.cardRef.cardRevision is invalid",
+    );
+  }
+  if (!Array.isArray(value.modules)
+    || value.modules.length < 1
+    || value.modules.length > 32) {
+    throw capabilityError("TARGET_CAPABILITY_INVALID", "modules is invalid");
+  }
+  const modules = value.modules.map((module, index) =>
+    normalizeModule(module, "target capability snapshot.modules[" + index + "]"));
+  if (new Set(modules.map(module => module.moduleId)).size !== modules.length) {
+    throw capabilityError("TARGET_CAPABILITY_INVALID", "modules contains duplicates");
+  }
+  return {
+    schemaVersion: TARGET_CAPABILITY_SCHEMA_VERSION,
+    adapterId: value.adapterId,
+    adapterVersion: value.adapterVersion,
+    contractVersion: TARGET_CAPABILITY_CONTRACT_VERSION,
+    engineFamily: value.engineFamily,
+    engineVersion: value.engineVersion,
+    gameMode: value.gameMode,
+    variableSchemaId: value.variableSchemaId,
+    variableSchemaVersion: value.variableSchemaVersion,
+    capabilityDigest: value.capabilityDigest,
+    cardRef: {
+      cardId,
+      cardRevision: typeof cardRevision === "string"
+        ? cardRevision.trim()
+        : cardRevision,
+    },
+    modules,
+  };
+}
+
 export function validateTargetCapabilityDescriptor(descriptor) {
   normalizeTargetCapabilityDescriptor(descriptor);
   return true;

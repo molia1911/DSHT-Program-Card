@@ -40,6 +40,8 @@ function createHarness({
   rows,
   revisions,
   worldbooks = true,
+  playerName,
+  defaultPlayerName,
 } = {}) {
   const calls = [];
   let revisionIndex = 0;
@@ -89,6 +91,18 @@ function createHarness({
       return structuredClone(card);
     },
   };
+  if (playerName !== undefined) {
+    tavern.getPlayerName = async ({ gameId }) => {
+      calls.push(["getPlayerName", gameId]);
+      return playerName;
+    };
+  }
+  if (defaultPlayerName !== undefined) {
+    tavern.getDefaultPlayerName = async () => {
+      calls.push(["getDefaultPlayerName"]);
+      return defaultPlayerName;
+    };
+  }
   if (worldbooks) {
     tavern.listWorldbooks = async () => {
       calls.push(["listWorldbooks"]);
@@ -144,6 +158,101 @@ test("ordinary cards are analyzed without a program-card marker", async () => {
   assert.equal(result.readPolicy.persisted, false);
   assert.equal(JSON.stringify(result).includes("常驻世界设定正文 13"), false);
   assert.equal(JSON.stringify(result).includes("常驻世界设定正文 10"), false);
+});
+
+test("opening identity macros resolve from the game player and card name", async () => {
+  const original = rawCard({
+    first_mes: "{{user}}推开{{char}}的门，<user>回头，{{ USER }}看见"
+      + "{user}与{/user}。",
+    alternate_greetings: ["{{Char}}说：欢迎回来，{{user}}。"],
+    extensions: {
+      dshcard: {
+        openingPresets: [{
+          label: "宏预设",
+          content: "{{user}}在{{char}}前停留。",
+        }],
+      },
+    },
+  });
+  const harness = createHarness({
+    card: original,
+    playerName: "阿澈",
+    defaultPlayerName: "默认旅人",
+  });
+  const result = await harness.service.analyzeOpening({ gameId: "game-1" });
+
+  assert.equal(
+    result.openings[0].content,
+    "阿澈推开海边的旅店的门，阿澈回头，阿澈看见{user}与{/user}。",
+  );
+  assert.equal(
+    result.openings[1].content,
+    "海边的旅店说：欢迎回来，阿澈。",
+  );
+  assert.equal(
+    result.openings[2].content,
+    "阿澈在海边的旅店前停留。",
+  );
+  const serialized = JSON.stringify({
+    openings: result.openings,
+    presets: result.openingCatalog.presets,
+  });
+  assert.equal(serialized.includes("{{user}}"), false);
+  assert.equal(serialized.includes("{{char}}"), false);
+  assert.equal(serialized.includes("{user}与{/user}"), true);
+  assert.deepEqual(
+    harness.calls.filter(call => call[0] === "getPlayerName"),
+    [["getPlayerName", "game-1"]],
+  );
+  assert.equal(
+    original.raw.data.first_mes.includes("{{user}}"),
+    true,
+  );
+});
+
+test("card-scoped opening analysis uses the default player name and fallback", async () => {
+  const card = rawCard({
+    first_mes: "{{user}}走进{{char}}。",
+    alternate_greetings: [],
+  });
+  const withDefault = createHarness({
+    card,
+    defaultPlayerName: "默认旅人",
+  });
+  const result = await withDefault.service.analyzeCard({
+    cardId: "cards/current",
+  });
+  assert.equal(result.openings[0].content, "默认旅人走进海边的旅店。");
+  assert.equal(
+    withDefault.calls.some(call => call[0] === "getPlayerName"),
+    false,
+  );
+
+  const fallback = createHarness({ card });
+  const fallbackResult = await fallback.service.analyzeCard({
+    cardId: "cards/current",
+  });
+  assert.equal(fallbackResult.openings[0].content, "你走进海边的旅店。");
+});
+
+test("opening analysis does not lookup player names without identity macros", async () => {
+  const harness = createHarness({
+    playerName: "阿澈",
+    defaultPlayerName: "默认旅人",
+  });
+  const result = await harness.service.analyzeOpening({ gameId: "game-1" });
+  assert.equal(
+    result.openings[0].content,
+    "清晨，你把旅店的门推开，海风灌了进来。",
+  );
+  assert.equal(
+    harness.calls.some(call => call[0] === "getPlayerName"),
+    false,
+  );
+  assert.equal(
+    harness.calls.some(call => call[0] === "getDefaultPlayerName"),
+    false,
+  );
 });
 
 test("fantasy labels do not automatically enable a sandbox opening", async () => {

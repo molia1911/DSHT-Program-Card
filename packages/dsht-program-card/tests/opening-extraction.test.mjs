@@ -518,6 +518,27 @@ test("long bodies provide match evidence without leaking into public excerpts", 
   assert.equal(JSON.stringify(analysis).includes(filler), false);
 });
 
+test("title-only worldbook entries keep normalized, non-empty evidence", async () => {
+  const harness = createHarness({
+    entries: [{
+      title: "  人物·旧友  ",
+      keys: ["旧友"],
+      content: "   ",
+    }],
+  });
+  const initial = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const analysis = await harness.service.analyzeOpening({
+    gameId: "game-1",
+    selectedOpeningId: initial.openings[1].openingId,
+  });
+  const cast = field(analysis.extraction, "cast.present");
+  assert.equal(cast.status, "ready");
+  assert.ok(cast.evidenceRefs.some(ref =>
+    ref.kind === "worldbook-entry"
+    && ref.title === "人物·旧友"
+    && ref.excerpt === "人物·旧友"));
+});
+
 test("complex worldbooks remain excerpted and deterministic", async () => {
   const entries = [
     {
@@ -732,5 +753,194 @@ test("validation rejects unknown slots, forged origins, and overlong values", as
       allowedOpeningIds,
     }),
     error => error?.code === "OPENING_EXTRACTION_VALUE_INVALID",
+  );
+});
+
+test("structured state overrides narrative scene and player entries never leak identity macros", async () => {
+  const placeholder = String.fromCharCode(123, 123)
+    + ["PERSON", "bqptml3k"].join("_")
+    + String.fromCharCode(125, 125);
+  const harness = createHarness({
+    card: rawCard({
+      description: "",
+      scenario: "",
+      first_mes: [
+        "午后的光落在教学楼的玻璃上，走廊被晒得发亮。"
+          + "{{user}}把最后一本书塞进书包，拉上拉链。",
+        "",
+        "<UpdateVariable>",
+        "<JSONPatch>",
+        "世界:",
+        "  当前场景: 别墅客厅",
+        "  当前时间: \"07:30\"",
+        "  时段: 上午",
+        "  季节: 夏",
+        "</JSONPatch>",
+        "</UpdateVariable>",
+        "<options>喊一声|换鞋|走进客厅</options>",
+      ].join("\n"),
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [
+      {
+        title: "{{user}}",
+        keys: [],
+        content: "### 基本信息\n- **姓名**：{{user}}\n- **身份**：大学生 / "
+          + placeholder + "的亲生儿子 / 财阀外孙",
+      },
+      {
+        title: "地点·别墅客厅",
+        keys: ["别墅客厅"],
+        content: "别墅客厅位于别墅一层，落地窗外是花园。",
+      },
+    ],
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const extraction = analysis.extraction;
+
+  assert.equal(field(extraction, "protagonist.displayName").status, "missing");
+  assert.equal(
+    JSON.stringify(field(extraction, "protagonist.displayName"))
+      .includes("{{user}}"),
+    false,
+  );
+  assert.equal(
+    field(extraction, "protagonist.identity").valueCandidates[0].value,
+    "大学生",
+  );
+  assert.deepEqual(candidateValues(field(extraction, "scene.location")), [
+    "别墅客厅",
+  ]);
+  assert.deepEqual(candidateValues(field(extraction, "scene.time")), [
+    "上午 07:30",
+  ]);
+  const situation = field(extraction, "scene.situation")
+    .valueCandidates[0].value;
+  assert.match(situation, /别墅客厅/u);
+  assert.match(situation, /上午 07:30/u);
+  assert.equal(situation.includes("今天下午"), false);
+  assert.equal(situation.includes("教学楼"), false);
+  assert.equal(
+    JSON.stringify(candidateValues(field(extraction, "scene.situation")))
+      .includes("午后的光"),
+    false,
+  );
+});
+
+test("relative and daypart times only compose inside the same narrative sentence", async () => {
+  const harness = createHarness({
+    card: rawCard({
+      scenario: "",
+      first_mes: [
+        "今天，天气有些阴沉。",
+        "同桌问：“今天下午回来吗？”他没有回答。",
+        "到了傍晚，他独自站在走廊尽头。",
+      ].join("\n"),
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [],
+    worldbooks: false,
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const time = field(analysis.extraction, "scene.time");
+
+  assert.deepEqual(candidateValues(time), ["傍晚"]);
+  assert.equal(JSON.stringify(candidateValues(time)).includes("今天下午"), false);
+  assert.equal(JSON.stringify(candidateValues(time)).includes("今天傍晚"), false);
+});
+
+test("long truncated openings still surface bounded tail state hints", async () => {
+  const body = "走廊里的灯一盏盏亮起。" + "这是一段很长的叙事。".repeat(1301)
+    + "\n<UpdateVariable>\n<JSONPatch>\n世界:\n  当前场景: 阁楼书房\n"
+    + "  当前时间: 23:40\n  时段: 深夜\n</JSONPatch>\n</UpdateVariable>";
+  const harness = createHarness({
+    card: rawCard({
+      scenario: "",
+      first_mes: body,
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [],
+    worldbooks: false,
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const opening = analysis.openings[0];
+  const extraction = analysis.extraction;
+
+  assert.equal(opening.contentLength > opening.content.length, true);
+  assert.deepEqual(opening.stateHints, {
+    location: "阁楼书房",
+    time: "23:40",
+    daypart: "深夜",
+  });
+  assert.deepEqual(candidateValues(field(extraction, "scene.location")), [
+    "阁楼书房",
+  ]);
+  assert.deepEqual(candidateValues(field(extraction, "scene.time")), [
+    "深夜 23:40",
+  ]);
+  assert.equal(
+    analysis.extraction.sourceDigest.startsWith("sha256:"),
+    true,
+  );
+});
+
+test("persona reservation keeps referenced characters and locations in crowded worldbooks", async () => {
+  const entries = [
+    {
+      title: "{{user}}",
+      keys: [],
+      content: "- **姓名**：{{user}}\n- **身份**：学生",
+    },
+    {
+      title: "{{user}}的房间",
+      keys: [],
+      content: "房间朝向花园。",
+    },
+    ...Array.from({ length: 85 }, (_, index) => ({
+      title: "常驻资料 " + index,
+      keys: ["常驻"],
+      content: "常驻世界设定正文 " + index,
+    })),
+    {
+      title: "人物·母亲",
+      keys: ["母亲"],
+      content: "母亲与玩家同住，经常照顾玩家的日常起居。",
+    },
+    {
+      title: "地点·别墅客厅",
+      keys: ["别墅客厅"],
+      content: "别墅客厅位于一层，窗外是花园。",
+    },
+  ];
+  const harness = createHarness({
+    card: rawCard({
+      scenario: "",
+      first_mes: "上午，母亲在别墅客厅等你。",
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries,
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const titles = analysis.sourceScope.selectedEntries.map(entry => entry.title);
+
+  assert.equal(titles[0], "{{user}}");
+  assert.equal(titles.includes("人物·母亲"), true);
+  assert.equal(titles.includes("地点·别墅客厅"), true);
+  assert.deepEqual(
+    candidateValues(field(analysis.extraction, "scene.location")),
+    ["别墅客厅"],
+  );
+  assert.deepEqual(
+    candidateValues(field(analysis.extraction, "cast.present")),
+    [["母亲"]],
+  );
+  assert.equal(
+    field(analysis.extraction, "protagonist.identity")
+      .valueCandidates[0].value,
+    "学生",
   );
 });

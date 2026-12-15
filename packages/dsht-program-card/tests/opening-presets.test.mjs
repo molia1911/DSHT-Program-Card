@@ -180,6 +180,23 @@ test("keeps malformed state blocks as review evidence instead of dropping the op
   );
 });
 
+test("long openings still expose a bounded tail state seed without storing the full body", () => {
+  const body = "清晨，你沿着旧港的栈桥慢慢往前走。"
+    + "海雾一层层掠过仓库的铁皮屋顶。".repeat(900)
+    + "\n<initvar>\n{\"time\":{\"hour\":7,\"daypart\":\"清晨\"}}\n</initvar>";
+  const result = catalogFor(card({ first_mes: body }));
+  const preset = result.presets[0];
+  assert.equal(preset.contentDigest.length, 71);
+  assert.equal(preset.stateSeed.kind, "initvar");
+  assert.equal(preset.stateSeed.status, "explicit");
+  assert.equal(preset.stateSeed.values["time.hour"], 7);
+  assert.equal(preset.stateSeed.values["time.daypart"], "清晨");
+  assert.equal(
+    JSON.stringify(preset).includes("海雾一层层掠过仓库的铁皮屋顶".repeat(4)),
+    false,
+  );
+});
+
 test("marks disabled worldbook dependencies as a reviewable switch", () => {
   const result = catalogFor(card({
     alternate_greetings: [

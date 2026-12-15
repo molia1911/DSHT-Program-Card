@@ -113,7 +113,22 @@ v1 Scene Draft 和 v2 Starting Package Draft 继续可读；新保存使用当�
 - 冻结快照的 `sourceDigest` 包含选中开场引用；
 - Page 6 仍只承认显式适配器和读回证明，不因开场绑定更新而伪造 Receipt。
 
-## 8. 明确边界
+## 8. 身份宏投影
+
+卡内开场使用宿主约定的身份宏：`{{user}}`、`{{char}}` 以及旧式 `<user>`、
+`<char>`。开场分析在读取原始卡并校验 revision 后，构造只用于投影的卡副本：
+
+- 游戏内分析通过宿主 `getPlayerName({ gameId })` 读取当前玩家称呼；
+- 卡级分析使用默认玩家称呼；无可用名称时回退 `你`；
+- `{{char}}` 解析为当前卡名；双花括号允许空白与大小写，单次替换不再递归；
+- 单花括号 `{user}`、`{user}…{/user}` 自定义包裹标签和其他未知宏保持原样；
+- 原始卡、卡片 revision、`sourceRef` 与来源锁定不被修改。
+
+解析发生在 `openingsFromCard` 与 `buildOpeningCatalog` 之前，因此开场预览、
+选中开场 Digest、Stage 4 默认草稿、冻结快照和后续 Runtime 使用同一份解析后
+正文。已有冻结快照不原地改写；需要修正的旧局应重新冻结或新建 Session。
+
+## 9. 明确边界
 
 - 不复制完整卡片或世界书；
 - 不把 54 个开场全文发送给模型；

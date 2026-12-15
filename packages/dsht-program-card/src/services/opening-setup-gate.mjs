@@ -58,12 +58,17 @@ import {
   openingHandoffStaleReason,
 } from "./opening-engine-handoff.mjs";
 import {
+  TAVERN_GAME_MODE_HANDOFF_ADAPTER_ID,
+  createTavernGameModeHandoffAdapter,
+} from "./tavern-game-mode-handoff-adapter.mjs";
+import {
   createProgramStudioService,
   programDefaultTemplateFromModel,
 } from "./program-studio.mjs";
 import { registerProgramStudioHostHandlers } from "./program-studio-host-handlers.mjs";
 import { createProgramStudioRepository } from "../storage/program-studio-repository.mjs";
 import {
+  SCENE_RUNTIME_ADAPTER_ID,
   createSceneRuntimeEngineAdapter,
   createSceneRuntimeService,
 } from "./scene-runtime.mjs";
@@ -117,6 +122,7 @@ export function createOpeningSetupGate({
   engineAdapterRegistry = null,
   engineAdapters = [],
   targetCapabilityRegistry = null,
+  terminalProjector = null,
   startFeature,
   logger = console,
 } = {}) {
@@ -145,6 +151,11 @@ export function createOpeningSetupGate({
   }
   if (!Array.isArray(engineAdapters)) {
     throw new TypeError("Opening setup gate engineAdapters must be an array");
+  }
+  if (terminalProjector !== null && typeof terminalProjector !== "function") {
+    throw new TypeError(
+      "Opening setup gate terminalProjector must be a function or null",
+    );
   }
   const importedEngineAdapterRegistry = engineAdapterRegistry
     ?? createOpeningEngineAdapterRegistry({ adapters: engineAdapters });
@@ -199,7 +210,24 @@ export function createOpeningSetupGate({
       let aiMemberDispose = null;
       let aiMemberRegistered = false;
       let disposeGameRemoved = () => {};
+      let disposeTimelineChanged = () => {};
       let serial = Promise.resolve();
+      const gameModeAutoStartHolds = new Map();
+      const hostGameModeHandoffAvailable = Boolean(
+        tavern.capabilities?.gameModeHandoff === 1
+        && tavern.gameModeHandoff
+        && typeof tavern.gameModeHandoff.resolve === "function"
+        && typeof tavern.gameModeHandoff.initialize === "function"
+        && typeof tavern.gameModeHandoff.readback === "function",
+      );
+      const hostAssetResolver = {
+        getCardImage: typeof tavern.getCardImage === "function"
+          ? input => tavern.getCardImage(input)
+          : null,
+        getCastAssets: typeof tavern.getCastAssets === "function"
+          ? input => tavern.getCastAssets(input)
+          : null,
+      };
 
       try {
         cardReader = createOpeningSetupCardReader({
@@ -224,9 +252,33 @@ export function createOpeningSetupGate({
           tavern,
           analysisService,
           repository: createProgramStudioRepository({ tavern }),
+          targetCapabilityRegistry: importedTargetCapabilityRegistry,
+          sandboxModeAvailable,
+          assetResolver: hostAssetResolver,
         });
       } catch (error) {
         studioServiceError = error;
+      }
+      let hostHandoffAdapter = null;
+      let disposeHostHandoffAdapter = null;
+      if (typeof importedEngineAdapterRegistry.register === "function"
+        && hostGameModeHandoffAvailable) {
+        try {
+          hostHandoffAdapter = createTavernGameModeHandoffAdapter({
+            tavern,
+            ownGameModeKey: pluginName + ":opening",
+            ownPluginId: pluginName,
+          });
+          if (hostHandoffAdapter) {
+            disposeHostHandoffAdapter =
+              importedEngineAdapterRegistry.register(hostHandoffAdapter);
+          }
+        } catch (error) {
+          logger?.warn?.(
+            "[dsht-program-card] host GameMode handoff adapter could not be registered",
+            error,
+          );
+        }
       }
       let disposeSceneRuntimeHandler = null;
       let disposeSceneRuntimeAdapter = null;
@@ -249,6 +301,8 @@ export function createOpeningSetupGate({
           studioService,
           openingRepository: decisionRepository,
           narrate: input => tavern.runTask(input),
+          assetResolver: hostAssetResolver,
+          terminalProjector,
         });
         const adapter = createSceneRuntimeEngineAdapter({
           runtimeService: sceneRuntimeService,
@@ -336,6 +390,7 @@ export function createOpeningSetupGate({
       }
 
       function disposeFeature() {
+        releaseAllGameModeAutoStarts();
         if (!featureDispose) return;
         const dispose = featureDispose;
         featureDispose = null;
@@ -377,6 +432,161 @@ export function createOpeningSetupGate({
       function isCardLinked(cardId) {
         return typeof cardId === "string"
           && linkedCards.some(link => link.cardId === cardId);
+      }
+
+      function reserveGameModeAutoStart(gameId) {
+        if (gameModeAutoStartHolds.has(gameId)
+          || !hostGameModeHandoffAvailable
+          || typeof tavern.gameModeHandoff?.reserve !== "function") {
+          return false;
+        }
+        try {
+          const release = tavern.gameModeHandoff.reserve({ gameId });
+          if (typeof release !== "function") {
+            throw gateError(
+              "OPENING_HANDOFF_RESERVE_DISPOSE_MISSING",
+              "Host GameMode handoff reserve did not return a release function",
+            );
+          }
+          gameModeAutoStartHolds.set(gameId, release);
+          return true;
+        } catch (error) {
+          logger?.warn?.(
+            "[dsht-program-card] failed to reserve target GameMode auto-start",
+            error,
+          );
+          return false;
+        }
+      }
+
+      function releaseGameModeAutoStart(gameId) {
+        if (typeof gameId !== "string" || !gameId) return;
+        const release = gameModeAutoStartHolds.get(gameId);
+        if (!release) return;
+        gameModeAutoStartHolds.delete(gameId);
+        try {
+          release();
+        } catch (error) {
+          logger?.warn?.(
+            "[dsht-program-card] failed to release target GameMode auto-start reservation",
+            error,
+          );
+        }
+      }
+
+      function releaseAllGameModeAutoStarts() {
+        for (const gameId of [...gameModeAutoStartHolds.keys()]) {
+          releaseGameModeAutoStart(gameId);
+        }
+      }
+
+      async function verifyCompletedHandoff({
+        gameId,
+        receipt,
+        frozenOpening,
+      }) {
+        if (!isPlainObject(receipt)) {
+          return {
+            active: false,
+            reason: "当前没有可恢复的引擎交接记录。",
+          };
+        }
+        const staleReason = openingHandoffStaleReason(receipt, {
+          frozenOpening,
+        });
+        if (staleReason) {
+          return { active: false, reason: staleReason };
+        }
+        if (!isPlainObject(receipt.readback)
+          || receipt.readback.snapshotDigest !== frozenOpening.snapshotDigest
+          || typeof receipt.readback.stateDigest !== "string") {
+          return {
+            active: false,
+            reason: "历史 Receipt 缺少与冻结快照一致的读回证明。",
+          };
+        }
+        const adapterId = receipt.adapter?.adapterId;
+        if (adapterId === TAVERN_GAME_MODE_HANDOFF_ADAPTER_ID) {
+          if (!hostHandoffAdapter) {
+            return {
+              active: false,
+              reason: "当前宿主没有可用的 GameMode handoff 接口，"
+                + "无法确认已接管的宿主对局仍然存在。",
+            };
+          }
+          try {
+            const readback = await hostHandoffAdapter.readback({
+              gameId,
+              frozenOpening,
+              engine: receipt.engine,
+            });
+            const applied = Array.isArray(receipt.appliedSlotIds)
+              ? [...receipt.appliedSlotIds].sort()
+              : null;
+            const slots = Array.isArray(readback?.slotIds)
+              ? [...readback.slotIds].sort()
+              : null;
+            if (readback?.snapshotDigest !== receipt.readback.snapshotDigest
+              || readback?.stateDigest !== receipt.readback.stateDigest
+              || applied === null
+              || slots === null
+              || JSON.stringify(applied) !== JSON.stringify(slots)) {
+              return {
+                active: false,
+                reason: "目标 GameMode 当前读回结果与历史 Receipt 不一致，"
+                  + "不能继续当作已接管的游玩对局。",
+              };
+            }
+            return { active: true, reason: null };
+          } catch (error) {
+            return {
+              active: false,
+              reason: "历史 Receipt 仍保留，但目标 GameMode 当前无法读回："
+                + String(publicError(error)?.message || error),
+            };
+          }
+        }
+        if (adapterId === SCENE_RUNTIME_ADAPTER_ID
+          || receipt.engine?.gameMode === "scene-runtime") {
+          if (!sceneRuntimeService) {
+            return {
+              active: false,
+              reason: "自有场景 Runtime 当前不可用，无法恢复已冻结的 Session。",
+            };
+          }
+          try {
+            const envelope = await sceneRuntimeService.read({ gameId });
+            if (!envelope?.available
+              || !envelope.session
+              || envelope.session.frozenOpening?.snapshotDigest
+                !== receipt.snapshotDigest) {
+              return {
+                active: false,
+                reason: "自有场景 Runtime 当前没有与历史 Receipt 一致的 Session。",
+              };
+            }
+            return { active: true, reason: null };
+          } catch (error) {
+            return {
+              active: false,
+              reason: "自有场景 Runtime 当前无法恢复："
+                + String(publicError(error)?.message || error),
+            };
+          }
+        }
+        return { active: true, reason: null };
+      }
+
+      function handoffUnavailableReason(selected) {
+        if (typeof selected?.reason === "string" && selected.reason.trim()) {
+          return selected.reason.trim();
+        }
+        if (hostGameModeHandoffAvailable) {
+          return "宿主已提供 gameModeHandoff，但当前卡没有声明 handoff 的目标 GameMode，"
+            + "也没有注册显式 Engine Adapter。冻结快照已保留，但不会伪造 Receipt。";
+        }
+        return "当前宿主没有可用的 GameMode handoff 接口，也没有为目标卡注册显式 Engine Adapter。"
+          + "冻结快照已保留，但不会伪造 Receipt。";
       }
 
       async function readPreference() {
@@ -682,6 +892,9 @@ export function createOpeningSetupGate({
             await writeLinks(nextLinks);
             linkedCards = nextLinks;
             persisted = true;
+            if (typeof gameId === "string" && gameId.trim()) {
+              releaseGameModeAutoStart(gameId.trim());
+            }
             try {
               await rememberUnlinkForCurrentGame(
                 normalizedCardId,
@@ -745,7 +958,15 @@ export function createOpeningSetupGate({
           ? event.gameId.trim()
           : "";
         if (!gameId) return;
-        sceneRuntimeService?.handleGameRemoved({ gameId });
+        try {
+          await sceneRuntimeService?.handleGameRemoved?.({ gameId });
+        } catch (error) {
+          logger?.warn?.(
+            "[dsht-program-card] failed to mark removed game Release usage",
+            error,
+          );
+        }
+        releaseGameModeAutoStart(gameId);
         const active = activeAiRequests.get(gameId);
         if (active) {
           activeAiRequests.delete(gameId);
@@ -1944,6 +2165,7 @@ export function createOpeningSetupGate({
           );
         }
         if (context.frozenOpening && context.frozenStaleReason === null) {
+          await lockFrozenSceneSession(context);
           return openingReviewContext(context);
         }
         if (args.expectedFrozenRevision !== null
@@ -1993,13 +2215,36 @@ export function createOpeningSetupGate({
           expectedFrozenRevision,
         });
         context.frozenStaleReason = null;
+        await lockFrozenSceneSession(context);
         return openingReviewContext(context);
+      }
+
+      async function lockFrozenSceneSession(context) {
+        if (!sceneRuntimeService
+          || typeof sceneRuntimeService.lockFrozenSession !== "function"
+          || !context?.frozenOpening) {
+          return null;
+        }
+        try {
+          return await sceneRuntimeService.lockFrozenSession({
+            gameId: context.gameId,
+            frozenOpening: context.frozenOpening,
+          });
+        } catch (error) {
+          throw gateError(
+            error?.code || "OPENING_FREEZE_RELEASE_LOCK_FAILED",
+            error?.message || "Unable to lock the Program Release for this frozen opening",
+            error,
+          );
+        }
       }
 
       function openingHandoffContext(context, {
         status,
         reason = null,
         adapter = null,
+        receipt = context.openingHandoff,
+        receiptStaleReason = context.openingHandoffStaleReason,
       }) {
         return {
           schemaVersion: 1,
@@ -2007,11 +2252,12 @@ export function createOpeningSetupGate({
           analysisId: context.analysis.analysisId,
           frozenOpening: context.frozenOpening,
           frozenStaleReason: context.frozenStaleReason,
-          receipt: context.openingHandoff,
-          receiptStaleReason: context.openingHandoffStaleReason,
+          receipt,
+          receiptStaleReason,
           status,
           reason,
           adapter,
+          hostHandoffAvailable: hostGameModeHandoffAvailable,
           availableAdapters: importedEngineAdapterRegistry.list
             ? importedEngineAdapterRegistry.list()
             : [],
@@ -2034,6 +2280,20 @@ export function createOpeningSetupGate({
         }
         if (context.openingHandoff
           && context.openingHandoffStaleReason === null) {
+          const live = await verifyCompletedHandoff({
+            gameId: context.gameId,
+            receipt: context.openingHandoff,
+            frozenOpening: context.frozenOpening,
+          });
+          if (!live.active) {
+            return openingHandoffContext(context, {
+              status: "unavailable",
+              reason: live.reason,
+              adapter: null,
+              receipt: null,
+              receiptStaleReason: live.reason,
+            });
+          }
           return openingHandoffContext(context, {
             status: "consumed",
             adapter: context.openingHandoff.adapter,
@@ -2043,12 +2303,10 @@ export function createOpeningSetupGate({
           analysis: context.analysis,
           frozenOpening: context.frozenOpening,
         });
-        if (!selected) {
+        if (!selected || selected.blocked === true) {
           return openingHandoffContext(context, {
             status: "unavailable",
-            reason: "当前宿主没有公开跨插件 GameMode 调用/读回接口，"
-              + "也没有为目标卡注册显式引擎适配器。冻结快照已保留，"
-              + "但不会伪造接收成功的 Receipt。",
+            reason: handoffUnavailableReason(selected),
           });
         }
         return openingHandoffContext(context, {
@@ -2076,6 +2334,17 @@ export function createOpeningSetupGate({
         }
         if (context.openingHandoff
           && context.openingHandoffStaleReason === null) {
+          const live = await verifyCompletedHandoff({
+            gameId: context.gameId,
+            receipt: context.openingHandoff,
+            frozenOpening: context.frozenOpening,
+          });
+          if (!live.active) {
+            throw gateError(
+              "OPENING_HANDOFF_UNAVAILABLE",
+              live.reason,
+            );
+          }
           return openingHandoffContext(context, {
             status: "consumed",
             adapter: context.openingHandoff.adapter,
@@ -2085,12 +2354,10 @@ export function createOpeningSetupGate({
           analysis: context.analysis,
           frozenOpening: context.frozenOpening,
         });
-        if (!selected) {
+        if (!selected || selected.blocked === true) {
           throw gateError(
             "OPENING_HANDOFF_UNAVAILABLE",
-            "当前宿主没有公开跨插件 GameMode 调用/读回接口，"
-              + "也没有为目标卡注册显式引擎适配器。冻结快照已保留，"
-              + "但不会伪造接收成功的 Receipt。",
+            handoffUnavailableReason(selected),
           );
         }
         const handoffRevision =
@@ -2114,6 +2381,7 @@ export function createOpeningSetupGate({
           gameId: context.gameId,
           receipt,
         });
+        releaseGameModeAutoStart(context.gameId);
         context.openingHandoffStaleReason = openingHandoffStaleReason(
           context.openingHandoff,
           {
@@ -2183,8 +2451,30 @@ export function createOpeningSetupGate({
           && current.openingSetupState === OPENING_SETUP_CARD_STATES.READY
           && !nativeOptedOut;
         let resumeOpeningPresetRef = null;
+        let completedHandoff = null;
+        let completedHandoffActive = false;
         if (decision?.status === "draft") {
           const repository = requireDecisionRepository();
+          completedHandoff = await repository.readOpeningHandoff({
+            gameId: current.gameId,
+          });
+          if (completedHandoff) {
+            const frozenOpening = await repository.readFrozenOpening({
+              gameId: current.gameId,
+            });
+            const staleReason = openingHandoffStaleReason(
+              completedHandoff,
+              { frozenOpening },
+            );
+            if (staleReason === null) {
+              const live = await verifyCompletedHandoff({
+                gameId: current.gameId,
+                receipt: completedHandoff,
+                frozenOpening,
+              });
+              completedHandoffActive = live.active;
+            }
+          }
           if (decision.mode === OPENING_DECISION_MODES.SCENE) {
             const sceneDraft = await repository.readSceneDraft({
               gameId: current.gameId,
@@ -2198,12 +2488,30 @@ export function createOpeningSetupGate({
               state?.draft?.openingPresetRef ?? null;
           }
         }
+        if (eligible
+          && decision?.status === "draft"
+          && !completedHandoffActive) {
+          reserveGameModeAutoStart(current.gameId);
+        } else if (nativeOptedOut
+          || !eligible
+          || decision === null
+          || completedHandoffActive) {
+          releaseGameModeAutoStart(current.gameId);
+        }
         return {
           ...current,
           decision,
           decisionStale,
           resumeOpeningPresetId: resumeOpeningPresetRef?.presetId ?? null,
           resumeOpeningPresetRef,
+          runtimeState: completedHandoffActive
+            ? (completedHandoff.engine?.gameMode === "scene-runtime"
+              ? "own-runtime"
+              : "host-game-mode")
+            : "none",
+          handoffAdapter: completedHandoffActive
+            ? completedHandoff.adapter
+            : null,
           analysisAvailable: analysisService !== null,
           entryVisible: eligible,
           entryState: nativeOptedOut
@@ -2251,18 +2559,29 @@ export function createOpeningSetupGate({
             "The current card revision is unavailable",
           );
         }
-        await requireDecisionRepository().setOpeningDecision({
-          gameId,
-          decision: {
-            schemaVersion: OPENING_DECISION_SCHEMA_VERSION,
-            mode,
-            status: mode === OPENING_DECISION_MODES.NATIVE
-              ? "native-opt-out"
-              : "draft",
-            cardId: current.cardId,
-            cardRevision: card.revision,
-          },
-        });
+        const createdReservation = mode === OPENING_DECISION_MODES.NATIVE
+          ? false
+          : reserveGameModeAutoStart(gameId);
+        try {
+          await requireDecisionRepository().setOpeningDecision({
+            gameId,
+            decision: {
+              schemaVersion: OPENING_DECISION_SCHEMA_VERSION,
+              mode,
+              status: mode === OPENING_DECISION_MODES.NATIVE
+                ? "native-opt-out"
+                : "draft",
+              cardId: current.cardId,
+              cardRevision: card.revision,
+            },
+          });
+        } catch (error) {
+          if (createdReservation) releaseGameModeAutoStart(gameId);
+          throw error;
+        }
+        if (mode === OPENING_DECISION_MODES.NATIVE) {
+          releaseGameModeAutoStart(gameId);
+        }
         return openingEntry({ gameId });
       }
 
@@ -2276,7 +2595,9 @@ export function createOpeningSetupGate({
         const operation = args.op ?? "get";
         if (operation === "get") return snapshot();
         if (operation === "currentCard") return currentCard(args);
-        if (operation === "openingEntry") return openingEntry(args);
+        if (operation === "openingEntry") {
+          return serialized(() => openingEntry(args));
+        }
         if (operation === "analyzeOpening") return analyzeOpening(args);
         if (operation === "readSceneDraft") return readSceneDraft(args);
         if (operation === "saveSceneDraft") return saveSceneDraft(args);
@@ -2310,6 +2631,7 @@ export function createOpeningSetupGate({
       function dispose() {
         if (disposed) return;
         disposed = true;
+        releaseAllGameModeAutoStarts();
         try {
           for (const active of activeAiRequests.values()) {
             active.controller.abort(
@@ -2327,21 +2649,29 @@ export function createOpeningSetupGate({
               disposeGameRemoved();
             } finally {
               try {
-                disposeFeature();
+                disposeTimelineChanged();
               } finally {
                 try {
-                  disposeStudioHandler?.();
+                  disposeFeature();
                 } finally {
                   try {
-                    disposeSceneRuntimeHandler?.();
+                    disposeStudioHandler?.();
                   } finally {
                     try {
-                      disposeSceneRuntimeAdapter?.();
+                      disposeSceneRuntimeHandler?.();
                     } finally {
                       try {
-                        sceneRuntimeService?.dispose();
+                        disposeHostHandoffAdapter?.();
                       } finally {
-                        disposeHandler?.();
+                        try {
+                          disposeSceneRuntimeAdapter?.();
+                        } finally {
+                          try {
+                            sceneRuntimeService?.dispose();
+                          } finally {
+                            disposeHandler?.();
+                          }
+                        }
                       }
                     }
                   }
@@ -2381,6 +2711,31 @@ export function createOpeningSetupGate({
             });
           });
           if (typeof dispose === "function") disposeGameRemoved = dispose;
+        }
+        if (typeof tavern.onTimelineChanged === "function") {
+          const dispose = tavern.onTimelineChanged(event => {
+            if (event?.kind !== "fork"
+              || typeof event.gameId !== "string"
+              || !event.gameId.trim()
+              || !decisionRepository
+              || typeof decisionRepository.resetForkedGame !== "function") {
+              return;
+            }
+            const targetGameId = event.gameId.trim();
+            void decisionRepository.resetForkedGame({
+              gameId: targetGameId,
+              fromGameId: typeof event.fromGameId === "string"
+                ? event.fromGameId
+                : null,
+            })
+              .catch(error => {
+                logger?.warn?.(
+                  "[dsht-program-card] failed to reset inherited per-game data on fork",
+                  error,
+                );
+              });
+          });
+          if (typeof dispose === "function") disposeTimelineChanged = dispose;
         }
         const preference = await readPreference();
         desiredEnabled = preference.enabled;

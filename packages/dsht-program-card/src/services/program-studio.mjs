@@ -1,4 +1,13 @@
 import { createHash } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
+
+import {
+  resolveRuntimePresentation,
+  validateRuntimePresentation,
+} from "./runtime-presentation.mjs";
+import {
+  normalizeTargetCapabilitySnapshot,
+} from "./target-capability-registry.mjs";
 
 export const PROGRAM_STUDIO_SCHEMA_VERSION = 1;
 export const PROGRAM_MODEL_SCHEMA_VERSION = 2;
@@ -7,6 +16,9 @@ export const PROGRAM_BUILD_SCHEMA_VERSION = 1;
 export const PROGRAM_RELEASE_SCHEMA_VERSION = 1;
 export const PROGRAM_BINDING_SCHEMA_VERSION = 1;
 export const PROGRAM_STUDIO_RULE_VERSION = "program-studio-rules-v1";
+export const PROGRAM_CONFIG_FORMAT = "dsht-program-config";
+export const PROGRAM_CONFIG_SCHEMA_VERSION = 1;
+export const PROGRAM_CONFIG_MAX_BYTES = 256 * 1024;
 export const PROGRAM_STUDIO_COMPILER = Object.freeze({
   compilerId: "scene-program-compiler",
   compilerVersion: "1.0.0",
@@ -23,7 +35,7 @@ export const SCENE_CORE_MODULE = Object.freeze({
 
 const MAX_MODEL_BYTES = 256 * 1024;
 const MAX_BUILDS = 10;
-const MAX_RELEASES = 10;
+const MAX_RELEASE_USAGE_REFS = 4096;
 const MAX_TEXT = 240;
 const MAX_SITUATION = 1200;
 const MAX_LIST = 64;
@@ -36,6 +48,33 @@ const SEMVER = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[A-Za-z\d.-]+
 const STATE_PATH = /^[A-Za-z_][A-Za-z\d_.-]{0,127}$/;
 const ERROR_CODE = /^[A-Z][A-Z\d_]{0,95}$/;
 const MEDIA_TYPE = /^[a-z\d.+-/]{1,128}$/;
+
+const USAGE_LEDGER_KEYS = [
+  "schemaVersion",
+  "releaseId",
+  "releaseDigest",
+  "usageProtocolVersion",
+  "coverage",
+  "refsRevision",
+  "refs",
+  "lastReconciledAt",
+];
+
+const USAGE_COVERAGE_KEYS = [
+  "state",
+  "trackedFromPublishedAt",
+  "coverageStartedAt",
+  "legacySessionsMayExist",
+];
+
+const USAGE_REF_KEYS = [
+  "usageRefId",
+  "sessionId",
+  "gameId",
+  "state",
+  "reservedAt",
+  "updatedAt",
+];
 
 const MODEL_KEYS = [
   "schemaVersion",
@@ -78,6 +117,8 @@ const LEGACY_EDITABLE_MODEL_BODY_KEYS = [
 
 const MODEL_BODY_KEYS = [
   "defaultTemplate",
+  "presentation",
+  "targetCapability",
   "stateVariables",
   "modules",
   "allowedActions",
@@ -86,8 +127,30 @@ const MODEL_BODY_KEYS = [
   "requiredConfirmations",
 ];
 
+const CONFIG_KEYS = [
+  "format",
+  "schemaVersion",
+  "exportedAt",
+  "cardRef",
+  "sourceSetRef",
+  "engineProfileRef",
+  "target",
+  "model",
+];
+
+const CONFIG_TARGET_KEYS = [
+  "adapterId",
+  "adapterVersion",
+  "capabilityDigest",
+  "enabledModuleIds",
+];
+
+const CONFIG_MODEL_KEYS = MODEL_BODY_KEYS.filter(key =>
+  key !== "targetCapability");
+
 const EDITABLE_MODEL_BODY_KEYS = [
   "defaultTemplate",
+  "presentation",
   "stateVariables",
   "allowedActions",
   "minimumRules",
@@ -407,6 +470,155 @@ function validateEngineProfileRef(value) {
   };
 }
 
+function configError(code, message, cause) {
+  const error = new Error(message || code, cause === undefined ? undefined : { cause });
+  error.code = code;
+  return error;
+}
+
+function normalizeProgramConfigInput(value) {
+  if (!isPlainObject(value)) {
+    throw configError(
+      "PROGRAM_STUDIO_CONFIG_INVALID",
+      "导入配置必须是 JSON 对象",
+    );
+  }
+  let encoded;
+  let cloned;
+  try {
+    encoded = JSON.stringify(value);
+    cloned = JSON.parse(encoded);
+  } catch (cause) {
+    throw configError(
+      "PROGRAM_STUDIO_CONFIG_INVALID",
+      "导入配置不是可序列化的 JSON",
+      cause,
+    );
+  }
+  if (typeof encoded !== "string" || !isDeepStrictEqual(value, cloned)) {
+    throw configError(
+      "PROGRAM_STUDIO_CONFIG_INVALID",
+      "导入配置必须是无损 JSON",
+    );
+  }
+  if (Buffer.byteLength(encoded, "utf8") > PROGRAM_CONFIG_MAX_BYTES) {
+    throw configError(
+      "PROGRAM_STUDIO_CONFIG_TOO_LARGE",
+      "导入配置超过 256 KiB 上限",
+    );
+  }
+  return cloned;
+}
+
+function validateProgramConfigTarget(value) {
+  if (value === null) return null;
+  exactKeys(value, CONFIG_TARGET_KEYS, "programConfig.target");
+  if (!Array.isArray(value.enabledModuleIds)
+    || value.enabledModuleIds.length > MAX_MODULES) {
+    throw configError(
+      "PROGRAM_STUDIO_CONFIG_INVALID",
+      "programConfig.target.enabledModuleIds 超出模块数量上限",
+    );
+  }
+  const enabledModuleIds = value.enabledModuleIds.map((moduleId, index) =>
+    identifier(
+      moduleId,
+      "programConfig.target.enabledModuleIds[" + index + "]",
+    ));
+  if (new Set(enabledModuleIds).size !== enabledModuleIds.length) {
+    throw configError(
+      "PROGRAM_STUDIO_CONFIG_INVALID",
+      "programConfig.target.enabledModuleIds 不能重复",
+    );
+  }
+  return {
+    adapterId: identifier(
+      value.adapterId,
+      "programConfig.target.adapterId",
+    ),
+    adapterVersion: semver(
+      value.adapterVersion,
+      "programConfig.target.adapterVersion",
+    ),
+    capabilityDigest: digest(
+      value.capabilityDigest,
+      "programConfig.target.capabilityDigest",
+    ),
+    enabledModuleIds,
+  };
+}
+
+function validateProgramConfigModelBody(value) {
+  optionalKeys(value, CONFIG_MODEL_KEYS, "programConfig.model");
+  for (const key of [
+    "stateVariables",
+    "modules",
+    "allowedActions",
+    "minimumRules",
+    "limitations",
+    "requiredConfirmations",
+  ]) {
+    if (!Object.hasOwn(value, key)) {
+      throw configError(
+        "PROGRAM_STUDIO_CONFIG_INVALID",
+        "programConfig.model 缺少必填字段：" + key,
+      );
+    }
+  }
+  return validateProgramModelBody(value, { editableOnly: false });
+}
+
+export function buildProgramConfigFromModel({
+  model,
+  now = Date.now(),
+} = {}) {
+  const normalized = validateProgramModel(model);
+  if (normalized.schemaVersion !== PROGRAM_MODEL_SCHEMA_VERSION) {
+    throw configError(
+      "PROGRAM_STUDIO_CONFIG_MODEL_LEGACY",
+      "旧版场景模型需要先重新生成或迁移，才能导出 DSHT 配置",
+    );
+  }
+  const targetCapability = normalized.model.targetCapability ?? null;
+  const modelBody = { ...normalized.model };
+  delete modelBody.targetCapability;
+  const config = {
+    format: PROGRAM_CONFIG_FORMAT,
+    schemaVersion: PROGRAM_CONFIG_SCHEMA_VERSION,
+    exportedAt: timestamp(now, "now"),
+    cardRef: {
+      cardId: normalized.cardRef.cardId,
+      cardRevision: normalized.cardRef.cardRevision,
+    },
+    sourceSetRef: structuredClone(normalized.sourceSetRef),
+    engineProfileRef: structuredClone(normalized.engineProfileRef),
+    target: targetCapability
+      ? {
+          adapterId: targetCapability.adapterId,
+          adapterVersion: targetCapability.adapterVersion,
+          capabilityDigest: targetCapability.capabilityDigest,
+          enabledModuleIds: normalized.model.modules
+            .filter(module => module.enabled)
+            .map(module => module.moduleId),
+        }
+      : null,
+    model: modelBody,
+  };
+  validateCardRef(config.cardRef);
+  validateSourceSetRef(config.sourceSetRef);
+  validateEngineProfileRef(config.engineProfileRef);
+  validateProgramConfigTarget(config.target);
+  config.model = validateProgramConfigModelBody(config.model);
+  const encoded = JSON.stringify(config);
+  if (Buffer.byteLength(encoded, "utf8") > PROGRAM_CONFIG_MAX_BYTES) {
+    throw configError(
+      "PROGRAM_STUDIO_CONFIG_TOO_LARGE",
+      "导出配置超过 256 KiB 上限",
+    );
+  }
+  return config;
+}
+
 function validateStateVariable(value, index) {
   exactKeys(value, ["path", "type", "required"], "stateVariables[" + index + "]");
   if (typeof value.path !== "string" || !STATE_PATH.test(value.path)) {
@@ -701,7 +913,8 @@ export function validateProgramModelBody(
     : MODEL_BODY_KEYS;
   optionalKeys(value, allowedKeys, "programModel.model");
   for (const key of allowedKeys) {
-    if (key !== "defaultTemplate" && !Object.hasOwn(value, key)) {
+    if (!["defaultTemplate", "presentation", "targetCapability"].includes(key)
+      && !Object.hasOwn(value, key)) {
       throw studioError(
         "PROGRAM_STUDIO_VALUE_INVALID",
         "programModel.model is missing required field: " + key,
@@ -747,8 +960,32 @@ export function validateProgramModelBody(
     }
   }
   const defaultTemplate = validateDefaultTemplate(value.defaultTemplate);
+  let presentation;
+  try {
+    presentation = validateRuntimePresentation(value.presentation);
+  } catch (error) {
+    throw studioError(
+      "PROGRAM_STUDIO_VALUE_INVALID",
+      error?.message || "model.presentation is invalid",
+      error,
+    );
+  }
+  let targetCapability = null;
+  if (value.targetCapability !== undefined && value.targetCapability !== null) {
+    try {
+      targetCapability = normalizeTargetCapabilitySnapshot(value.targetCapability);
+    } catch (error) {
+      throw studioError(
+        "PROGRAM_STUDIO_VALUE_INVALID",
+        error?.message || "model.targetCapability is invalid",
+        error,
+      );
+    }
+  }
   return {
     ...(defaultTemplate === undefined ? {} : { defaultTemplate }),
+    ...(presentation === null ? {} : { presentation }),
+    ...(targetCapability === null ? {} : { targetCapability }),
     stateVariables,
     ...(modules === null ? {} : { modules }),
     allowedActions: textList(value.allowedActions, "model.allowedActions"),
@@ -759,6 +996,89 @@ export function validateProgramModelBody(
       "model.requiredConfirmations",
     ),
   };
+}
+
+function targetStateVariablesForBody(body) {
+  if (!body?.targetCapability || !Array.isArray(body.modules)) return null;
+  const enabled = new Set(
+    body.modules
+      .filter(module => module?.enabled === true)
+      .map(module => module.moduleId),
+  );
+  const expected = [];
+  const seen = new Set();
+  for (const module of body.targetCapability.modules) {
+    if (!enabled.has(module.moduleId)) continue;
+    for (const field of module.fields) {
+      const path = "modules." + module.moduleId + "." + field.path;
+      if (seen.has(path)) continue;
+      seen.add(path);
+      expected.push({
+        path,
+        type: field.type,
+        required: field.required === true,
+      });
+    }
+  }
+  return expected;
+}
+
+function targetStateVariablesMatch(actual, expected) {
+  if (!Array.isArray(actual) || !Array.isArray(expected)) return false;
+  if (actual.length !== expected.length) return false;
+  return actual.every((variable, index) => {
+    const other = expected[index];
+    return variable.path === other.path
+      && variable.type === other.type
+      && variable.required === other.required;
+  });
+}
+
+function sceneCoreEngineProfileRef() {
+  return {
+    profileId: SCENE_RUNTIME_CONTRACT.runtimeId,
+    profileVersion: SCENE_CORE_MODULE.moduleVersion,
+    contractVersion: SCENE_RUNTIME_CONTRACT.contractVersion,
+  };
+}
+
+function targetEngineProfileRef() {
+  return {
+    profileId: "target-capability",
+    profileVersion: "1.0.0",
+    contractVersion: 1,
+  };
+}
+
+function targetStateVariablesForCapability(capability, enabled) {
+  const variables = [];
+  const seen = new Set();
+  for (const module of capability.modules) {
+    if (!enabled.has(module.moduleId)) continue;
+    for (const field of module.fields) {
+      const path = "modules." + module.moduleId + "." + field.path;
+      if (!STATE_PATH.test(path)) {
+        throw configError(
+          "PROGRAM_STUDIO_CONFIG_STATE_MISMATCH",
+          "目标 Adapter 字段路径无法映射到有界状态变量：" + path,
+        );
+      }
+      if (seen.has(path)) continue;
+      seen.add(path);
+      variables.push({
+        path,
+        type: field.type,
+        required: field.required === true,
+      });
+    }
+  }
+  if (variables.length > MAX_STATE_VARIABLES) {
+    throw configError(
+      "PROGRAM_STUDIO_CONFIG_STATE_MISMATCH",
+      "启用模块的状态变量超过 " + MAX_STATE_VARIABLES + " 个",
+    );
+  }
+  return variables;
 }
 
 function defaultTemplateFromLegacyBody(body) {
@@ -922,6 +1242,15 @@ export function validateProgramModel(value) {
     throw studioError(
       "PROGRAM_STUDIO_VALUE_INVALID",
       "programModel.updatedAt must not precede createdAt",
+    );
+  }
+  if (model.model.targetCapability
+    && (model.model.targetCapability.cardRef.cardId !== model.cardRef.cardId
+      || model.model.targetCapability.cardRef.cardRevision
+        !== model.cardRef.cardRevision)) {
+    throw studioError(
+      "PROGRAM_STUDIO_VALUE_INVALID",
+      "model.targetCapability must match the Program Model card reference",
     );
   }
   if (model.modelDigest !== programModelDigest(model)) {
@@ -1464,6 +1793,185 @@ export function validateProgramBinding(value) {
   return binding;
 }
 
+function validateUsageCoverage(value) {
+  exactKeys(value, USAGE_COVERAGE_KEYS, "usageLedger.coverage");
+  if (!["complete", "partial", "unknown"].includes(value.state)) {
+    throw studioError(
+      "PROGRAM_STUDIO_VALUE_INVALID",
+      "usageLedger.coverage.state is invalid",
+    );
+  }
+  if (typeof value.legacySessionsMayExist !== "boolean") {
+    throw studioError(
+      "PROGRAM_STUDIO_VALUE_INVALID",
+      "usageLedger.coverage.legacySessionsMayExist must be a boolean",
+    );
+  }
+  if (value.state === "complete" && value.legacySessionsMayExist === true) {
+    throw studioError(
+      "PROGRAM_STUDIO_VALUE_INVALID",
+      "complete usage coverage cannot claim legacy sessions may exist",
+    );
+  }
+  return {
+    state: value.state,
+    trackedFromPublishedAt: timestamp(
+      value.trackedFromPublishedAt,
+      "usageLedger.coverage.trackedFromPublishedAt",
+    ),
+    coverageStartedAt: timestamp(
+      value.coverageStartedAt,
+      "usageLedger.coverage.coverageStartedAt",
+    ),
+    legacySessionsMayExist: value.legacySessionsMayExist,
+  };
+}
+
+function validateUsageRef(value, index) {
+  const label = "usageLedger.refs[" + index + "]";
+  exactKeys(value, USAGE_REF_KEYS, label);
+  if (!["reserved", "live", "removed"].includes(value.state)) {
+    throw studioError(
+      "PROGRAM_STUDIO_VALUE_INVALID",
+      label + ".state is invalid",
+    );
+  }
+  return {
+    usageRefId: opaqueId(value.usageRefId, label + ".usageRefId"),
+    sessionId: opaqueId(value.sessionId, label + ".sessionId"),
+    gameId: opaqueId(value.gameId, label + ".gameId"),
+    state: value.state,
+    reservedAt: timestamp(value.reservedAt, label + ".reservedAt"),
+    updatedAt: timestamp(value.updatedAt, label + ".updatedAt"),
+  };
+}
+
+function validateUsageLedger(value, releaseId) {
+  exactKeys(value, USAGE_LEDGER_KEYS, "usageLedger");
+  if (value.schemaVersion !== 1 || value.usageProtocolVersion !== 1) {
+    throw studioError(
+      "PROGRAM_STUDIO_VALUE_INVALID",
+      "usageLedger version is unsupported",
+    );
+  }
+  if (opaqueId(value.releaseId, "usageLedger.releaseId") !== releaseId) {
+    throw studioError(
+      "PROGRAM_STUDIO_VALUE_INVALID",
+      "usageLedger.releaseId does not match its shard key",
+    );
+  }
+  if (!Number.isSafeInteger(value.refsRevision) || value.refsRevision < 0) {
+    throw studioError(
+      "PROGRAM_STUDIO_VALUE_INVALID",
+      "usageLedger.refsRevision must be a non-negative integer",
+    );
+  }
+  if (!Array.isArray(value.refs) || value.refs.length > MAX_RELEASE_USAGE_REFS) {
+    throw studioError(
+      "PROGRAM_STUDIO_VALUE_INVALID",
+      "usageLedger.refs exceeds the reference limit",
+    );
+  }
+  const refs = value.refs.map(validateUsageRef);
+  const usageIds = new Set();
+  const sessionIds = new Set();
+  const gameIds = new Set();
+  for (const ref of refs) {
+    if (usageIds.has(ref.usageRefId)
+      || sessionIds.has(ref.sessionId)
+      || gameIds.has(ref.gameId)) {
+      throw studioError(
+        "PROGRAM_STUDIO_VALUE_INVALID",
+        "usageLedger refs must be unique by usageRefId, sessionId and gameId",
+      );
+    }
+    usageIds.add(ref.usageRefId);
+    sessionIds.add(ref.sessionId);
+    gameIds.add(ref.gameId);
+  }
+  return {
+    schemaVersion: 1,
+    releaseId,
+    releaseDigest: digest(
+      value.releaseDigest,
+      "usageLedger.releaseDigest",
+    ),
+    usageProtocolVersion: 1,
+    coverage: validateUsageCoverage(value.coverage),
+    refsRevision: value.refsRevision,
+    refs,
+    lastReconciledAt: timestamp(
+      value.lastReconciledAt,
+      "usageLedger.lastReconciledAt",
+    ),
+  };
+}
+
+function normalizeUsageLedgers(value, releases = []) {
+  if (value === undefined || value === null) return {};
+  if (!isPlainObject(value)) {
+    throw studioError(
+      "PROGRAM_STUDIO_STORAGE_INVALID",
+      "Stored usage ledgers must be an object",
+    );
+  }
+  const releaseById = new Map(releases.map(release => [
+    release.releaseId,
+    release,
+  ]));
+  const ledgers = {};
+  for (const [releaseId, ledgerValue] of Object.entries(value)) {
+    const ledger = validateUsageLedger(ledgerValue, releaseId);
+    const release = releaseById.get(releaseId);
+    if (release && release.releaseDigest !== ledger.releaseDigest) {
+      throw studioError(
+        "PROGRAM_STUDIO_STORAGE_INVALID",
+        "usageLedger.releaseDigest does not match the Release",
+      );
+    }
+    ledgers[releaseId] = ledger;
+  }
+  return ledgers;
+}
+
+function newUsageLedger(release, now) {
+  return {
+    schemaVersion: 1,
+    releaseId: release.releaseId,
+    releaseDigest: release.releaseDigest,
+    usageProtocolVersion: 1,
+    coverage: {
+      state: "partial",
+      trackedFromPublishedAt: timestamp(release.publishedAt, "release.publishedAt"),
+      coverageStartedAt: timestamp(now, "now"),
+      legacySessionsMayExist: true,
+    },
+    refsRevision: 0,
+    refs: [],
+    lastReconciledAt: timestamp(now, "now"),
+  };
+}
+
+function nextLifecycleBinding(binding, release, lifecycleStatus, now) {
+  if (!binding
+    || binding.releaseRef?.releaseId !== release.releaseId) {
+    return binding;
+  }
+  const blocked = lifecycleStatus === "revoked";
+  const code = blocked ? "RELEASE_REVOKED" : "RELEASE_ARCHIVED";
+  return validateProgramBinding({
+    ...binding,
+    status: blocked ? "blocked" : "needs_review",
+    compatibility: {
+      ...binding.compatibility,
+      status: blocked ? "blocked" : "needs_review",
+      reasonCodes: [...new Set([...binding.compatibility.reasonCodes, code])],
+      checkedAt: timestamp(now, "now"),
+    },
+    updatedAt: timestamp(now, "now"),
+  });
+}
+
 function sourceDigestFor(source, entries) {
   const selected = entries.filter(entry => entry.sourceId === source.sourceId);
   return digestOf({
@@ -1600,6 +2108,12 @@ export function buildProgramModelFromAnalysis({
 function programDefinitionForModel(model) {
   const normalized = validateProgramModel(model);
   const defaultTemplate = programDefaultTemplateFromModel(normalized);
+  const presentation = normalized.schemaVersion === PROGRAM_MODEL_SCHEMA_VERSION
+    ? validateRuntimePresentation(normalized.model.presentation)
+    : null;
+  const targetCapability = normalized.schemaVersion === PROGRAM_MODEL_SCHEMA_VERSION
+    ? (normalized.model.targetCapability ?? null)
+    : null;
   return {
     stateVariables: normalized.model.stateVariables,
     modules: normalized.model.modules.filter(module => module.enabled),
@@ -1608,16 +2122,19 @@ function programDefinitionForModel(model) {
     limitations: normalized.model.limitations,
     requiredConfirmations: normalized.model.requiredConfirmations,
     ...(defaultTemplate === null ? {} : { defaultTemplate }),
+    ...(presentation === null ? {} : { presentation }),
+    ...(targetCapability === null ? {} : { targetCapability }),
   };
 }
 
 function runtimePlanFor(model) {
   const definition = programDefinitionForModel(model);
   const normalized = validateProgramModel(model);
+  const target = normalized.model.targetCapability ?? null;
   return {
     schemaVersion: 2,
-    runtimeId: SCENE_RUNTIME_CONTRACT.runtimeId,
-    contractVersion: SCENE_RUNTIME_CONTRACT.contractVersion,
+    runtimeId: target ? target.adapterId : SCENE_RUNTIME_CONTRACT.runtimeId,
+    contractVersion: target ? 1 : SCENE_RUNTIME_CONTRACT.contractVersion,
     modelRef: {
       modelId: normalized.modelId,
       modelRevision: normalized.modelRevision,
@@ -1662,36 +2179,85 @@ export function createProgramBuild({
       "没有允许行动；Runtime 无法接收玩家输入。",
     );
   }
-  if (!normalized.model.modules.some(module =>
-    module.enabled && module.moduleId === SCENE_CORE_MODULE.moduleId)) {
-    add(
-      "PROGRAM_MODEL_MODULE_MISSING",
-      "error",
-      "缺少启用的 scene-core 模块。",
+  const targetCapability = normalized.model.targetCapability ?? null;
+  if (targetCapability) {
+    const declaredModules = new Map(
+      targetCapability.modules.map(module => [module.moduleId, module]),
     );
-  }
-  const turn = normalized.model.stateVariables.find(variable =>
-    variable.path === "scene.turn");
-  if (!turn) {
+    for (const module of normalized.model.modules) {
+      if (!declaredModules.has(module.moduleId)) {
+        add(
+          "PROGRAM_MODEL_TARGET_MODULE_UNKNOWN",
+          "error",
+          "模型包含目标 Adapter 未声明的模块：" + module.moduleId,
+        );
+      }
+    }
+    for (const module of targetCapability.modules) {
+      if (module.required
+        && !normalized.model.modules.some(item =>
+          item.enabled && item.moduleId === module.moduleId)) {
+        add(
+          "PROGRAM_MODEL_TARGET_MODULE_MISSING",
+          "error",
+          "目标 Adapter 的必需模块未启用：" + module.moduleId,
+        );
+      }
+    }
+    if (!normalized.model.modules.some(module => module.enabled)) {
+      add(
+        "PROGRAM_MODEL_MODULE_MISSING",
+        "error",
+        "至少需要一个启用的目标模块。",
+      );
+    }
+    if (!targetStateVariablesMatch(
+      normalized.model.stateVariables,
+      targetStateVariablesForBody(normalized.model),
+    )) {
+      add(
+        "PROGRAM_MODEL_TARGET_STATE_MISMATCH",
+        "error",
+        "模型的 stateVariables 与启用的目标模块字段不一致。",
+      );
+    }
     add(
-      "PROGRAM_MODEL_TURN_VARIABLE_MISSING",
-      "warning",
-      "没有声明 scene.turn；Runtime 会使用 scene-core 内置的回合计数。",
+      "TARGET_ADAPTER_RELEASE",
+      "info",
+      "本 Release 只保存目标 Adapter 的模块与字段契约，不包含插件内规则引擎。",
     );
-  } else if (turn.type !== "integer" || turn.required !== true) {
-    add(
-      "PROGRAM_MODEL_STATE_TYPE_INVALID",
-      "error",
-      "scene.turn 必须是 required integer，才能运行最小回合模拟。",
-    );
-  }
-  if (normalized.model.modules.every(module =>
-    module.moduleId === SCENE_CORE_MODULE.moduleId)) {
-    add(
-      "SCENE_ONLY_RELEASE",
-      "warning",
-      "本 Release 只包含 scene-core；不会声称支持完整沙盘或第三方引擎。",
-    );
+  } else {
+    if (!normalized.model.modules.some(module =>
+      module.enabled && module.moduleId === SCENE_CORE_MODULE.moduleId)) {
+      add(
+        "PROGRAM_MODEL_MODULE_MISSING",
+        "error",
+        "缺少启用的 scene-core 模块。",
+      );
+    }
+    const turn = normalized.model.stateVariables.find(variable =>
+      variable.path === "scene.turn");
+    if (!turn) {
+      add(
+        "PROGRAM_MODEL_TURN_VARIABLE_MISSING",
+        "warning",
+        "没有声明 scene.turn；Runtime 会使用 scene-core 内置的回合计数。",
+      );
+    } else if (turn.type !== "integer" || turn.required !== true) {
+      add(
+        "PROGRAM_MODEL_STATE_TYPE_INVALID",
+        "error",
+        "scene.turn 必须是 required integer，才能运行最小回合模拟。",
+      );
+    }
+    if (normalized.model.modules.every(module =>
+      module.moduleId === SCENE_CORE_MODULE.moduleId)) {
+      add(
+        "SCENE_ONLY_RELEASE",
+        "warning",
+        "本 Release 只包含 scene-core；不会声称支持完整沙盘或第三方引擎。",
+      );
+    }
   }
   const runtimePlan = runtimePlanFor(normalized);
   const simulation = {
@@ -1735,8 +2301,12 @@ export function createProgramBuild({
         moduleVersion: module.moduleVersion,
       }));
     build.runtimeRequirement = {
-      runtimeId: SCENE_RUNTIME_CONTRACT.runtimeId,
-      contractVersion: SCENE_RUNTIME_CONTRACT.contractVersion,
+      runtimeId: targetCapability
+        ? targetCapability.adapterId
+        : SCENE_RUNTIME_CONTRACT.runtimeId,
+      contractVersion: targetCapability
+        ? 1
+        : SCENE_RUNTIME_CONTRACT.contractVersion,
     };
     build.buildDigest = buildDigestOf(build);
   }
@@ -1815,6 +2385,42 @@ export function createProgramRelease({
     storageKey: "release-manifest:" + releaseId,
   };
   const artifacts = [modelArtifact, manifestArtifact];
+  const targetCapability = normalizedModel.model.targetCapability ?? null;
+  const releaseModules = targetCapability
+    ? normalizedModel.model.modules
+        .filter(module => module.enabled)
+        .map(module => ({
+          moduleId: module.moduleId,
+          moduleVersion: module.moduleVersion,
+          required: targetCapability.modules.find(item =>
+            item.moduleId === module.moduleId)?.required === true,
+        }))
+    : [{
+        moduleId: SCENE_CORE_MODULE.moduleId,
+        moduleVersion: SCENE_CORE_MODULE.moduleVersion,
+        required: true,
+      }];
+  const requiredModuleIds = targetCapability
+    ? targetCapability.modules
+        .filter(module => module.required)
+        .map(module => module.moduleId)
+    : [SCENE_CORE_MODULE.moduleId];
+  const runtimeContractRef = targetCapability
+    ? {
+        runtimeId: targetCapability.adapterId,
+        contractId: "dsht.target-capability.v1",
+        contractVersion: 1,
+        capabilityDigest: targetCapability.capabilityDigest,
+      }
+    : {
+        ...SCENE_RUNTIME_CONTRACT,
+        capabilityDigest: digestOf({
+          runtimeId: SCENE_RUNTIME_CONTRACT.runtimeId,
+          contractId: SCENE_RUNTIME_CONTRACT.contractId,
+          contractVersion: SCENE_RUNTIME_CONTRACT.contractVersion,
+          modules: [SCENE_CORE_MODULE],
+        }),
+      };
   const release = {
     schemaVersion: PROGRAM_RELEASE_SCHEMA_VERSION,
     releaseId,
@@ -1834,23 +2440,13 @@ export function createProgramRelease({
       compilerVersion: normalizedBuild.compilerRef.compilerVersion,
     },
     sourceSetRef: normalizedModel.sourceSetRef,
-    runtimeContractRef: {
-      ...SCENE_RUNTIME_CONTRACT,
-      capabilityDigest: digestOf({
-        runtimeId: SCENE_RUNTIME_CONTRACT.runtimeId,
-        contractId: SCENE_RUNTIME_CONTRACT.contractId,
-        contractVersion: SCENE_RUNTIME_CONTRACT.contractVersion,
-        modules: [SCENE_CORE_MODULE],
-      }),
-    },
-    modules: [{
-      moduleId: SCENE_CORE_MODULE.moduleId,
-      moduleVersion: SCENE_CORE_MODULE.moduleVersion,
-      required: true,
-    }],
+    runtimeContractRef,
+    modules: releaseModules,
     compatibilityRequirements: {
-      minRuntimeContractVersion: SCENE_RUNTIME_CONTRACT.contractVersion,
-      requiredModuleIds: [SCENE_CORE_MODULE.moduleId],
+      minRuntimeContractVersion: targetCapability
+        ? 1
+        : SCENE_RUNTIME_CONTRACT.contractVersion,
+      requiredModuleIds,
       sourceRevisionSensitive: true,
     },
     payload: {
@@ -1872,27 +2468,31 @@ export function createProgramRelease({
   };
 }
 
-function activeBindingFor(model, existingBinding, now) {
+function bindingForRelease(release, existingBinding, now) {
   return {
     schemaVersion: PROGRAM_BINDING_SCHEMA_VERSION,
     bindingId: existingBinding?.bindingId
-      || "binding:" + digestOf({ cardId: model.cardRef.cardId }).slice(7, 31),
-    cardId: model.cardRef.cardId,
+      || "binding:" + digestOf({ cardId: release.cardRef.cardId }).slice(7, 31),
+    cardId: release.cardRef.cardId,
     bindingRevision: existingBinding
       ? existingBinding.bindingRevision + 1
       : 1,
     status: "active",
-    releaseRef: null,
+    releaseRef: {
+      releaseId: release.releaseId,
+      releaseDigest: release.releaseDigest,
+      releaseVersion: release.releaseVersion,
+    },
     compatibility: {
       status: "ok",
       reasonCodes: [],
       checkedAt: timestamp(now, "now"),
-      currentCardRevision: model.cardRef.cardRevision,
-      currentSourceDigest: model.sourceSetRef.sourceDigest,
+      currentCardRevision: release.cardRef.cardRevision,
+      currentSourceDigest: release.sourceSetRef.sourceDigest,
     },
     checkedSource: {
-      cardRevision: model.cardRef.cardRevision,
-      sourceDigest: model.sourceSetRef.sourceDigest,
+      cardRevision: release.cardRef.cardRevision,
+      sourceDigest: release.sourceSetRef.sourceDigest,
     },
     selectedAt: timestamp(now, "now"),
     updatedAt: timestamp(now, "now"),
@@ -1915,30 +2515,74 @@ function needsReviewBinding(existingBinding, reasonCode, now) {
   });
 }
 
-function projectBinding(binding, currentCardRevision, now) {
+function projectBinding(binding, currentCardRevision, releases, now) {
   if (!binding) return null;
-  if (binding.status !== "active") return binding;
-  if (binding.checkedSource.cardRevision === currentCardRevision) return binding;
-  return validateProgramBinding({
-    ...binding,
-    status: "needs_review",
-    compatibility: {
-      ...binding.compatibility,
+  let projected = binding;
+  if (binding.status === "active"
+    && binding.checkedSource.cardRevision !== currentCardRevision) {
+    projected = validateProgramBinding({
+      ...binding,
       status: "needs_review",
-      reasonCodes: [...new Set([
-        ...binding.compatibility.reasonCodes,
-        "CARD_REVISION_CHANGED",
-      ])],
-      checkedAt: timestamp(now, "now"),
-      currentCardRevision,
-    },
-    updatedAt: timestamp(now, "now"),
-  });
+      compatibility: {
+        ...binding.compatibility,
+        status: "needs_review",
+        reasonCodes: [...new Set([
+          ...binding.compatibility.reasonCodes,
+          "CARD_REVISION_CHANGED",
+        ])],
+        checkedAt: timestamp(now, "now"),
+        currentCardRevision,
+      },
+      updatedAt: timestamp(now, "now"),
+    });
+  }
+  if (!binding.releaseRef) return projected;
+  const release = releases.find(item =>
+    item.releaseId === binding.releaseRef.releaseId);
+  if (!release) {
+    return validateProgramBinding({
+      ...projected,
+      status: "blocked",
+      compatibility: {
+        ...projected.compatibility,
+        status: "blocked",
+        reasonCodes: [...new Set([
+          ...projected.compatibility.reasonCodes,
+          "RELEASE_MISSING",
+        ])],
+        checkedAt: timestamp(now, "now"),
+      },
+      updatedAt: timestamp(now, "now"),
+    });
+  }
+  if (release.releaseDigest !== binding.releaseRef.releaseDigest) {
+    return validateProgramBinding({
+      ...projected,
+      status: "blocked",
+      compatibility: {
+        ...projected.compatibility,
+        status: "blocked",
+        reasonCodes: [...new Set([
+          ...projected.compatibility.reasonCodes,
+          "RELEASE_DIGEST_MISMATCH",
+        ])],
+        checkedAt: timestamp(now, "now"),
+      },
+      updatedAt: timestamp(now, "now"),
+    });
+  }
+  if (release.lifecycleStatus === "revoked") {
+    return nextLifecycleBinding(projected, release, "revoked", now);
+  }
+  if (release.lifecycleStatus === "archived" && projected.status === "active") {
+    return nextLifecycleBinding(projected, release, "archived", now);
+  }
+  return projected;
 }
 
 function pruneRecord(record) {
   const builds = [...record.builds].slice(-MAX_BUILDS);
-  const releases = [...record.releases].slice(-MAX_RELEASES);
+  const releases = [...record.releases];
   const keep = new Set(releases.flatMap(release =>
     release.payload.artifacts.map(artifact => artifact.storageKey)));
   const artifacts = {};
@@ -1950,6 +2594,7 @@ function pruneRecord(record) {
     builds,
     releases,
     artifacts,
+    usageLedgers: record.usageLedgers || {},
   };
 }
 
@@ -1964,6 +2609,7 @@ function emptyRecord(cardId) {
     releases: [],
     artifacts: {},
     binding: null,
+    usageLedgers: {},
     updatedAt: 0,
   };
 }
@@ -1980,6 +2626,9 @@ function normalizeRecord(value, cardId) {
       "Stored Studio record is invalid",
     );
   }
+  const releases = Array.isArray(value.releases)
+    ? value.releases.map(validateProgramRelease)
+    : [];
   return {
     schemaVersion: 1,
     revision: value.revision,
@@ -1989,19 +2638,50 @@ function normalizeRecord(value, cardId) {
     builds: Array.isArray(value.builds)
       ? value.builds.map(validateProgramBuild)
       : [],
-    releases: Array.isArray(value.releases)
-      ? value.releases.map(validateProgramRelease)
-      : [],
+    releases,
     artifacts: isPlainObject(value.artifacts) ? structuredClone(value.artifacts) : {},
     binding: value.binding === null ? null : validateProgramBinding(value.binding),
+    usageLedgers: normalizeUsageLedgers(value.usageLedgers, releases),
     updatedAt: Number.isSafeInteger(value.updatedAt) ? value.updatedAt : 0,
   };
 }
 
-function studioProjection({ cardId, record, currentCardRevision, now }) {
+function summarizeUsageLedgers(record) {
+  const summary = {};
+  for (const release of record.releases) {
+    const ledger = record.usageLedgers[release.releaseId] ?? null;
+    const refs = Array.isArray(ledger?.refs) ? ledger.refs : [];
+    const reserved = refs.filter(ref => ref.state === "reserved").length;
+    const live = refs.filter(ref => ref.state === "live").length;
+    const removed = refs.filter(ref => ref.state === "removed").length;
+    summary[release.releaseId] = {
+      hasLedger: ledger !== null,
+      coverage: ledger?.coverage?.state ?? "unknown",
+      legacySessionsMayExist: ledger?.coverage?.legacySessionsMayExist ?? true,
+      reserved,
+      live,
+      removed,
+      protected: reserved + live,
+    };
+  }
+  return summary;
+}
+
+function studioProjection({
+  cardId,
+  record,
+  currentCardRevision,
+  now,
+  targetCapabilities = null,
+}) {
   const model = record.model;
   const latestBuild = record.builds.at(-1) ?? null;
-  const binding = projectBinding(record.binding, currentCardRevision, now);
+  const binding = projectBinding(
+    record.binding,
+    currentCardRevision,
+    record.releases,
+    now,
+  );
   return {
     schemaVersion: 1,
     cardId,
@@ -2030,6 +2710,8 @@ function studioProjection({ cardId, record, currentCardRevision, now }) {
       binding: binding?.status === "needs_review",
     },
     diagnostics: latestBuild?.diagnostics ?? [],
+    usageSummary: summarizeUsageLedgers(record),
+    ...(targetCapabilities === null ? {} : { targetCapabilities }),
   };
 }
 
@@ -2037,6 +2719,9 @@ export function createProgramStudioService({
   tavern,
   analysisService,
   repository,
+  targetCapabilityRegistry = null,
+  sandboxModeAvailable = false,
+  assetResolver = null,
   now = () => Date.now(),
 } = {}) {
   if (!tavern || typeof tavern !== "object"
@@ -2051,6 +2736,47 @@ export function createProgramStudioService({
   if (typeof now !== "function") {
     throw new TypeError("Program Studio now must be a function");
   }
+  if (targetCapabilityRegistry !== null
+    && (typeof targetCapabilityRegistry !== "object"
+      || typeof targetCapabilityRegistry.resolve !== "function"
+      || typeof targetCapabilityRegistry.list !== "function")) {
+    throw new TypeError(
+      "Program Studio targetCapabilityRegistry must expose resolve/list",
+    );
+  }
+  if (typeof sandboxModeAvailable !== "boolean") {
+    throw new TypeError("Program Studio sandboxModeAvailable must be a boolean");
+  }
+  if (assetResolver !== null
+    && (!assetResolver
+      || typeof assetResolver !== "object"
+      || Array.isArray(assetResolver)
+      || (assetResolver.getCardImage !== undefined
+        && assetResolver.getCardImage !== null
+        && typeof assetResolver.getCardImage !== "function")
+      || (assetResolver.getCastAssets !== undefined
+        && assetResolver.getCastAssets !== null
+        && typeof assetResolver.getCastAssets !== "function"))) {
+    throw new TypeError(
+      "Program Studio assetResolver must expose optional getCardImage/getCastAssets functions",
+    );
+  }
+
+  function targetCapabilitySummary() {
+    const adapters = sandboxModeAvailable && targetCapabilityRegistry
+      ? targetCapabilityRegistry.list()
+      : [];
+    return {
+      sandboxModeAvailable,
+      available: sandboxModeAvailable && adapters.length > 0,
+      adapters,
+      reason: sandboxModeAvailable
+        ? adapters.length > 0
+          ? null
+          : "没有注册显式目标 Adapter 能力描述。"
+        : "当前生产组装未开放沙盘目标能力。",
+    };
+  }
 
   async function currentCardRevision(cardId) {
     const revision = await tavern.cardRevision({ card: cardId });
@@ -2063,6 +2789,379 @@ export function createProgramStudioService({
     return revision;
   }
 
+  async function ensureTargetCapabilityFresh({ cardId, model }) {
+    const targetCapability = model?.model?.targetCapability ?? null;
+    if (!targetCapability) return;
+    if (!sandboxModeAvailable
+      || !targetCapabilityRegistry
+      || !analysisService
+      || typeof analysisService.analyzeCard !== "function") {
+      throw studioError(
+        "PROGRAM_STUDIO_TARGET_UNAVAILABLE",
+        "The target Adapter capability registry is unavailable",
+      );
+    }
+    let analysis;
+    try {
+      analysis = await analysisService.analyzeCard({ cardId });
+    } catch (error) {
+      throw studioError(
+        "PROGRAM_STUDIO_TARGET_STALE",
+        "The card could not be revalidated against the target Adapter",
+        error,
+      );
+    }
+    if (analysis?.card?.revision !== model.cardRef.cardRevision) {
+      throw studioError(
+        "PROGRAM_STUDIO_TARGET_STALE",
+        "The Program Model was generated for a different card revision",
+      );
+    }
+    let resolution;
+    try {
+      resolution = targetCapabilityRegistry.resolve({
+        analysis,
+        selectedAdapterId: targetCapability.adapterId,
+      });
+    } catch (error) {
+      throw studioError(
+        "PROGRAM_STUDIO_TARGET_STALE",
+        error?.message || "The target Adapter could not be resolved",
+        error,
+      );
+    }
+    const fresh = resolution?.selected;
+    if (resolution?.status !== "available"
+      || !fresh
+      || fresh.adapterId !== targetCapability.adapterId
+      || fresh.capabilityDigest !== targetCapability.capabilityDigest) {
+      throw studioError(
+        "PROGRAM_STUDIO_TARGET_STALE",
+        "The selected target Adapter capability changed; reselect the target before building",
+      );
+    }
+  }
+
+  async function resolveConfigImport({ cardId, config, existing }) {
+    const id = boundedText(cardId, "cardId", 512, { required: true });
+    const input = normalizeProgramConfigInput(config);
+    try {
+      exactKeys(input, CONFIG_KEYS, "programConfig");
+    } catch (error) {
+      throw configError(
+        "PROGRAM_STUDIO_CONFIG_INVALID",
+        error?.message || "导入配置包含缺失或不支持的字段",
+        error,
+      );
+    }
+    if (input.format !== PROGRAM_CONFIG_FORMAT) {
+      throw configError(
+        "PROGRAM_STUDIO_CONFIG_FORMAT_INVALID",
+        "该文件不是 DSHT Program Card 配置",
+      );
+    }
+    if (input.schemaVersion !== PROGRAM_CONFIG_SCHEMA_VERSION) {
+      throw configError(
+        "PROGRAM_STUDIO_CONFIG_VERSION_INVALID",
+        "只支持导入 DSHT 配置 v1",
+      );
+    }
+    let exportedAt;
+    let cardRef;
+    let sourceSetRef;
+    let engineProfileRef;
+    let target;
+    let modelBody;
+    try {
+      exportedAt = timestamp(input.exportedAt, "exportedAt");
+      cardRef = validateCardRef(input.cardRef);
+      sourceSetRef = validateSourceSetRef(input.sourceSetRef);
+      engineProfileRef = validateEngineProfileRef(input.engineProfileRef);
+      target = validateProgramConfigTarget(input.target);
+      modelBody = validateProgramConfigModelBody(input.model);
+    } catch (error) {
+      if (error?.code?.startsWith("PROGRAM_STUDIO_CONFIG_")) throw error;
+      throw configError(
+        "PROGRAM_STUDIO_CONFIG_INVALID",
+        error?.message || "导入配置结构无效",
+        error,
+      );
+    }
+    if (cardRef.cardId !== id) {
+      throw configError(
+        "PROGRAM_STUDIO_CONFIG_CARD_MISMATCH",
+        "导入配置属于另一张卡片，已失败关闭",
+      );
+    }
+    const actualRevision = await currentCardRevision(id);
+    if (cardRef.cardRevision !== actualRevision) {
+      throw configError(
+        "PROGRAM_STUDIO_CONFIG_CARD_MISMATCH",
+        "导入配置的卡片 revision 与当前卡不一致；请重新生成或选择匹配版本",
+      );
+    }
+    if (!analysisService || typeof analysisService.analyzeCard !== "function") {
+      throw configError(
+        "PROGRAM_STUDIO_CONFIG_ANALYSIS_UNAVAILABLE",
+        "当前宿主无法重新解析卡片来源，导入已失败关闭",
+      );
+    }
+    const selectedSourceIds = sourceSetRef.sources
+      .filter(source => source.kind === "standalone")
+      .map(source => source.sourceId);
+    let analysis;
+    try {
+      analysis = await analysisService.analyzeCard({
+        cardId: id,
+        selectedSourceIds,
+      });
+    } catch (error) {
+      throw configError(
+        "PROGRAM_STUDIO_CONFIG_SOURCE_MISMATCH",
+        "当前卡无法重新解析导入配置引用的来源",
+        error,
+      );
+    }
+    if (analysis?.card?.cardId !== id
+      || analysis?.card?.revision !== actualRevision) {
+      throw configError(
+        "PROGRAM_STUDIO_CONFIG_CARD_MISMATCH",
+        "导入校验期间卡片 identity 或 revision 发生变化",
+      );
+    }
+    const referenceModel = buildProgramModelFromAnalysis({
+      analysis,
+      existingModel: existing.model,
+      now: now(),
+    });
+    if (!isDeepStrictEqual(sourceSetRef, referenceModel.sourceSetRef)) {
+      throw configError(
+        "PROGRAM_STUDIO_CONFIG_SOURCE_MISMATCH",
+        "导入配置的来源集合或 Digest 与当前卡不一致",
+      );
+    }
+    const at = timestamp(now(), "now");
+    let canonicalProfileRef;
+    let canonicalBody;
+    let canonicalEnabledModules;
+    let canonicalTarget = null;
+    if (target === null) {
+      canonicalProfileRef = sceneCoreEngineProfileRef();
+      if (!isDeepStrictEqual(engineProfileRef, canonicalProfileRef)) {
+        throw configError(
+          "PROGRAM_STUDIO_CONFIG_PROFILE_MISMATCH",
+          "导入配置的 Engine Profile 与 scene-core 参考契约不匹配",
+        );
+      }
+      const expectedModules = [{
+        moduleId: SCENE_CORE_MODULE.moduleId,
+        moduleVersion: SCENE_CORE_MODULE.moduleVersion,
+        enabled: true,
+      }];
+      if (!isDeepStrictEqual(modelBody.modules, expectedModules)) {
+        throw configError(
+          "PROGRAM_STUDIO_CONFIG_MODULE_MISMATCH",
+          "scene-core 配置只能启用 scene-core 模块",
+        );
+      }
+      canonicalEnabledModules = expectedModules;
+      try {
+        canonicalBody = validateProgramModelBody({
+          ...modelBody,
+          modules: expectedModules,
+        }, { editableOnly: false });
+      } catch (error) {
+        throw configError(
+          "PROGRAM_STUDIO_CONFIG_INVALID",
+          error?.message || "scene-core 模型无效",
+          error,
+        );
+      }
+      const turn = canonicalBody.stateVariables.find(variable =>
+        variable.path === "scene.turn");
+      if (turn && (turn.type !== "integer" || turn.required !== true)) {
+        throw configError(
+          "PROGRAM_STUDIO_CONFIG_STATE_MISMATCH",
+          "scene.turn 必须是 required integer",
+        );
+      }
+    } else {
+      if (!sandboxModeAvailable || !targetCapabilityRegistry) {
+        throw configError(
+          "PROGRAM_STUDIO_CONFIG_TARGET_UNAVAILABLE",
+          "当前组装没有可用的目标 Adapter 能力注册表",
+        );
+      }
+      let resolution;
+      try {
+        resolution = targetCapabilityRegistry.resolve({
+          analysis,
+          selectedAdapterId: target.adapterId,
+        });
+      } catch (error) {
+        throw configError(
+          "PROGRAM_STUDIO_CONFIG_TARGET_UNAVAILABLE",
+          "无法解析导入配置的目标 Adapter",
+          error,
+        );
+      }
+      const capability = resolution?.selected;
+      if (resolution?.status !== "available"
+        || !capability
+        || capability.adapterId !== target.adapterId
+        || capability.adapterVersion !== target.adapterVersion
+        || capability.capabilityDigest !== target.capabilityDigest) {
+        throw configError(
+          "PROGRAM_STUDIO_CONFIG_TARGET_MISMATCH",
+          "导入配置的目标 Adapter 版本或能力 Digest 与当前注册结果不一致",
+        );
+      }
+      canonicalProfileRef = targetEngineProfileRef();
+      if (!isDeepStrictEqual(engineProfileRef, canonicalProfileRef)) {
+        throw configError(
+          "PROGRAM_STUDIO_CONFIG_PROFILE_MISMATCH",
+          "导入配置的 Engine Profile 与目标 Adapter 不匹配",
+        );
+      }
+      const declaredIds = new Set(
+        capability.modules.map(module => module.moduleId),
+      );
+      if (target.enabledModuleIds.some(moduleId =>
+        !declaredIds.has(moduleId))) {
+        throw configError(
+          "PROGRAM_STUDIO_CONFIG_MODULE_MISMATCH",
+          "导入配置包含目标 Adapter 未声明的模块",
+        );
+      }
+      const enabled = new Set(target.enabledModuleIds);
+      const requiredIds = capability.modules
+        .filter(module => module.required)
+        .map(module => module.moduleId);
+      if (enabled.size === 0
+        || requiredIds.some(moduleId => !enabled.has(moduleId))) {
+        throw configError(
+          "PROGRAM_STUDIO_CONFIG_MODULE_MISMATCH",
+          "导入配置必须启用全部必需模块且至少启用一个模块",
+        );
+      }
+      const expectedModules = capability.modules.map(module => ({
+        moduleId: module.moduleId,
+        moduleVersion: module.moduleVersion,
+        enabled: enabled.has(module.moduleId),
+      }));
+      if (!isDeepStrictEqual(modelBody.modules, expectedModules)) {
+        throw configError(
+          "PROGRAM_STUDIO_CONFIG_MODULE_MISMATCH",
+          "导入配置的模块版本或启用状态与当前目标能力不一致",
+        );
+      }
+      const expectedStateVariables = targetStateVariablesForCapability(
+        capability,
+        enabled,
+      );
+      if (!isDeepStrictEqual(
+        modelBody.stateVariables,
+        expectedStateVariables,
+      )) {
+        throw configError(
+          "PROGRAM_STUDIO_CONFIG_STATE_MISMATCH",
+          "导入配置的状态变量与目标模块派生字段不一致",
+        );
+      }
+      try {
+        canonicalTarget = normalizeTargetCapabilitySnapshot({
+          schemaVersion: 1,
+          adapterId: capability.adapterId,
+          adapterVersion: capability.adapterVersion,
+          contractVersion: 1,
+          engineFamily: capability.engineFamily,
+          engineVersion: capability.engineVersion,
+          gameMode: capability.gameMode,
+          variableSchemaId: capability.variableSchemaId,
+          variableSchemaVersion: capability.variableSchemaVersion,
+          capabilityDigest: capability.capabilityDigest,
+          cardRef: { cardId: id, cardRevision: actualRevision },
+          modules: capability.modules,
+        });
+        canonicalBody = validateProgramModelBody({
+          ...modelBody,
+          modules: expectedModules,
+          stateVariables: expectedStateVariables,
+          targetCapability: canonicalTarget,
+        }, { editableOnly: false });
+      } catch (error) {
+        throw configError(
+          "PROGRAM_STUDIO_CONFIG_TARGET_MISMATCH",
+          error?.message || "目标能力快照无法重建",
+          error,
+        );
+      }
+      canonicalEnabledModules = expectedModules;
+    }
+    const modelId = existing.model?.modelId
+      || "model:" + digestOf({ cardId: id }).slice(7, 31);
+    const modelRevision = existing.model
+      ? existing.model.modelRevision + 1
+      : 1;
+    const evidenceBase = existing.model?.provenance?.evidenceRefs
+      || evidenceRefsFor(analysis);
+    const candidateModel = {
+      schemaVersion: PROGRAM_MODEL_SCHEMA_VERSION,
+      modelId,
+      modelRevision,
+      cardRef: {
+        cardId: id,
+        cardRevision: actualRevision,
+      },
+      sourceSetRef: structuredClone(referenceModel.sourceSetRef),
+      engineProfileRef: structuredClone(canonicalProfileRef),
+      model: canonicalBody,
+      provenance: {
+        modelOrigin: existing.model ? "mixed" : "player",
+        evidenceRefs: [
+          ...evidenceBase,
+          {
+            kind: "player",
+            refId: "player:" + digestOf({
+              cardId: id,
+              importConfig: true,
+            }).slice(7, 31),
+          },
+        ].slice(-MAX_EVIDENCE),
+      },
+      modelDigest: "",
+      createdAt: existing.model?.createdAt ?? at,
+      updatedAt: at,
+    };
+    candidateModel.modelDigest = programModelDigest(candidateModel);
+    const validatedModel = validateProgramModel(candidateModel);
+    const build = createProgramBuild({
+      model: validatedModel,
+      now: at,
+    });
+    return {
+      cardName: typeof analysis.card.name === "string"
+        ? boundedText(analysis.card.name, "analysis.card.name", 160)
+        : existing.cardName,
+      exportedAt,
+      model: validatedModel,
+      build,
+      diagnostics: build.diagnostics,
+      sourceSetRef: structuredClone(referenceModel.sourceSetRef),
+      engineProfileRef: structuredClone(canonicalProfileRef),
+      target: target === null
+        ? null
+        : {
+            adapterId: target.adapterId,
+            adapterVersion: target.adapterVersion,
+            capabilityDigest: target.capabilityDigest,
+            enabledModuleIds: canonicalEnabledModules
+              .filter(module => module.enabled)
+              .map(module => module.moduleId),
+          },
+    };
+  }
+
   async function readStudio({ cardId } = {}) {
     const id = boundedText(cardId, "cardId", 512, { required: true });
     const record = normalizeRecord(await repository.readCard(id), id);
@@ -2072,7 +3171,143 @@ export function createProgramStudioService({
       record,
       currentCardRevision: revision,
       now: now(),
+      targetCapabilities: targetCapabilitySummary(),
     });
+  }
+
+  async function exportConfig({ cardId, releaseId = null } = {}) {
+    const id = boundedText(cardId, "cardId", 512, { required: true });
+    if (releaseId !== null && releaseId !== undefined) {
+      const releaseKey = opaqueId(releaseId, "releaseId");
+      const readback = await readRelease({
+        cardId: id,
+        releaseId: releaseKey,
+      });
+      const modelArtifact = readback.release.payload.artifacts.find(
+        artifact => artifact.kind === "model",
+      );
+      if (!modelArtifact) {
+        throw studioError(
+          "PROGRAM_STUDIO_ARTIFACT_MISSING",
+          "The Release does not contain a model artifact",
+        );
+      }
+      const model = readback.artifacts[modelArtifact.storageKey];
+      if (model === undefined) {
+        throw studioError(
+          "PROGRAM_STUDIO_ARTIFACT_MISSING",
+          "The Release model artifact is unavailable",
+        );
+      }
+      return buildProgramConfigFromModel({
+        model,
+        now: now(),
+      });
+    }
+    const existing = normalizeRecord(await repository.readCard(id), id);
+    if (!existing.model) {
+      throw studioError(
+        "PROGRAM_STUDIO_MODEL_REQUIRED",
+        "这张卡还没有可导出的 Program Model",
+      );
+    }
+    return buildProgramConfigFromModel({
+      model: existing.model,
+      now: now(),
+    });
+  }
+
+  async function previewConfigImport({ cardId, config } = {}) {
+    const id = boundedText(cardId, "cardId", 512, { required: true });
+    const existing = normalizeRecord(await repository.readCard(id), id);
+    const resolved = await resolveConfigImport({
+      cardId: id,
+      config,
+      existing,
+    });
+    return {
+      schemaVersion: 1,
+      cardId: id,
+      cardRevision: resolved.model.cardRef.cardRevision,
+      recordRevision: existing.revision,
+      persisted: false,
+      compatible: true,
+      buildReady: resolved.build.status === "succeeded",
+      summary: {
+        format: PROGRAM_CONFIG_FORMAT,
+        configVersion: PROGRAM_CONFIG_SCHEMA_VERSION,
+        exportedAt: resolved.exportedAt,
+        sourceDigest: resolved.sourceSetRef.sourceDigest,
+        ruleVersion: resolved.sourceSetRef.ruleVersion,
+        sources: resolved.sourceSetRef.sources.map(source => ({
+          sourceId: source.sourceId,
+          kind: source.kind,
+          name: source.name,
+          entryCount: source.entryCount,
+          digest: source.digest,
+        })),
+        engineProfileRef: structuredClone(resolved.engineProfileRef),
+        target: resolved.target
+          ? structuredClone(resolved.target)
+          : null,
+        enabledModuleIds: resolved.model.model.modules
+          .filter(module => module.enabled)
+          .map(module => module.moduleId),
+        stateVariableCount: resolved.model.model.stateVariables.length,
+        allowedActionCount: resolved.model.model.allowedActions.length,
+        minimumRuleCount: resolved.model.model.minimumRules.length,
+        limitationCount: resolved.model.model.limitations.length,
+        hasDefaultTemplate: Boolean(resolved.model.model.defaultTemplate),
+        hasPresentation: Boolean(resolved.model.model.presentation),
+      },
+      diagnostics: resolved.diagnostics,
+    };
+  }
+
+  async function applyConfigImport({
+    cardId,
+    expectedRevision,
+    config,
+  } = {}) {
+    const id = boundedText(cardId, "cardId", 512, { required: true });
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
+      throw studioError(
+        "PROGRAM_STUDIO_REVISION_INVALID",
+        "expectedRevision must be a non-negative integer",
+      );
+    }
+    const existing = normalizeRecord(await repository.readCard(id), id);
+    if (expectedRevision !== existing.revision) {
+      throw studioError(
+        "PROGRAM_STUDIO_REVISION_CONFLICT",
+        "The Studio record changed before this configuration could be imported",
+      );
+    }
+    const resolved = await resolveConfigImport({
+      cardId: id,
+      config,
+      existing,
+    });
+    const at = timestamp(now(), "now");
+    const record = pruneRecord({
+      ...existing,
+      cardName: existing.cardName || resolved.cardName || "",
+      model: resolved.model,
+      binding: needsReviewBinding(
+        existing.binding,
+        "MODEL_IMPORTED",
+        at,
+      ),
+      updatedAt: at,
+    });
+    await repository.writeCard(id, record, existing.revision);
+    return {
+      ...await readStudio({ cardId: id }),
+      imported: true,
+      modelRevision: resolved.model.modelRevision,
+      buildReady: resolved.build.status === "succeeded",
+      diagnostics: resolved.diagnostics,
+    };
   }
 
   async function generateModel({
@@ -2163,14 +3398,39 @@ export function createProgramStudioService({
       );
     }
     const normalizedBody = normalizeEditableProgramModelBody(body);
+    const inputHasPresentation = isPlainObject(body)
+      && Object.hasOwn(body, "presentation");
+    const targetCapability = existing.model.model.targetCapability ?? null;
+    if (targetCapability && !targetStateVariablesMatch(
+      normalizedBody.stateVariables,
+      targetStateVariablesForBody({
+        modules: existing.model.model.modules,
+        targetCapability,
+      }),
+    )) {
+      throw studioError(
+        "PROGRAM_STUDIO_TARGET_STATE_INVALID",
+        "Target model stateVariables must match enabled target module fields",
+      );
+    }
+    const nextPresentation = inputHasPresentation
+      ? normalizedBody.presentation
+      : existing.model.model.presentation;
+    const nextModelBody = {
+      ...normalizedBody,
+      modules: existing.model.model.modules,
+      ...(targetCapability ? { targetCapability } : {}),
+    };
+    if (nextPresentation) {
+      nextModelBody.presentation = nextPresentation;
+    } else {
+      delete nextModelBody.presentation;
+    }
     const model = {
       ...existing.model,
       schemaVersion: PROGRAM_MODEL_SCHEMA_VERSION,
       modelRevision: existing.model.modelRevision + 1,
-      model: {
-        ...normalizedBody,
-        modules: existing.model.model.modules,
-      },
+      model: nextModelBody,
       provenance: {
         ...existing.model.provenance,
         modelOrigin: existing.model.provenance.modelOrigin === "local"
@@ -2192,6 +3452,245 @@ export function createProgramStudioService({
       ...existing,
       model: validateProgramModel(model),
       binding: needsReviewBinding(existing.binding, "MODEL_CHANGED", now()),
+      updatedAt: now(),
+    });
+    await repository.writeCard(id, record, existing.revision);
+    return readStudio({ cardId: id });
+  }
+
+  async function selectTarget({
+    cardId,
+    expectedRevision,
+    adapterId,
+    enabledModuleIds,
+  } = {}) {
+    const id = boundedText(cardId, "cardId", 512, { required: true });
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
+      throw studioError(
+        "PROGRAM_STUDIO_REVISION_INVALID",
+        "expectedRevision must be a non-negative integer",
+      );
+    }
+    const existing = normalizeRecord(await repository.readCard(id), id);
+    if (!existing.model) {
+      throw studioError(
+        "PROGRAM_STUDIO_MODEL_REQUIRED",
+        "Generate a Program Model before selecting a target",
+      );
+    }
+    if (existing.model.schemaVersion !== PROGRAM_MODEL_SCHEMA_VERSION) {
+      throw studioError(
+        "PROGRAM_STUDIO_MODEL_LEGACY",
+        "A legacy scene-snapshot model must be migrated before selecting a target",
+      );
+    }
+    if (expectedRevision !== existing.revision) {
+      throw studioError(
+        "PROGRAM_STUDIO_REVISION_CONFLICT",
+        "The Studio record changed before the target could be selected",
+      );
+    }
+    const actualCardRevision = await currentCardRevision(id);
+    if (existing.model.cardRef.cardRevision !== actualCardRevision) {
+      throw studioError(
+        "PROGRAM_STUDIO_MODEL_STALE",
+        "The Program Model was generated for a different card revision",
+      );
+    }
+    const {
+      targetCapability: _previousTarget,
+      ...baseBody
+    } = existing.model.model;
+    let nextBody;
+    let nextEngineProfileRef;
+    if (adapterId === null) {
+      nextBody = validateProgramModelBody({
+        ...baseBody,
+        stateVariables: [
+          { path: "scene.turn", type: "integer", required: true },
+          { path: "scene.lastAction", type: "string", required: false },
+        ],
+        modules: [{
+          moduleId: SCENE_CORE_MODULE.moduleId,
+          moduleVersion: SCENE_CORE_MODULE.moduleVersion,
+          enabled: true,
+        }],
+      });
+      nextEngineProfileRef = {
+        profileId: SCENE_RUNTIME_CONTRACT.runtimeId,
+        profileVersion: SCENE_CORE_MODULE.moduleVersion,
+        contractVersion: SCENE_RUNTIME_CONTRACT.contractVersion,
+      };
+    } else {
+      if (!sandboxModeAvailable
+        || !targetCapabilityRegistry
+        || !analysisService
+        || typeof analysisService.analyzeCard !== "function") {
+        throw studioError(
+          "PROGRAM_STUDIO_SANDBOX_UNAVAILABLE",
+          "This Studio assembly has no explicit target Adapter capability registry",
+        );
+      }
+      const selectedAdapterId = identifier(adapterId, "adapterId");
+      let requestedModules = null;
+      if (enabledModuleIds !== undefined) {
+        if (!Array.isArray(enabledModuleIds)
+          || enabledModuleIds.length > 32
+          || enabledModuleIds.some(value =>
+            typeof value !== "string" || !IDENTIFIER.test(value))
+          || new Set(enabledModuleIds).size !== enabledModuleIds.length) {
+          throw studioError(
+            "PROGRAM_STUDIO_VALUE_INVALID",
+            "enabledModuleIds must be a unique array of module identifiers",
+          );
+        }
+        requestedModules = [...enabledModuleIds];
+      }
+      const analysis = await analysisService.analyzeCard({ cardId: id });
+      if (analysis?.card?.revision !== existing.model.cardRef.cardRevision) {
+        throw studioError(
+          "PROGRAM_STUDIO_MODEL_STALE",
+          "The target capability must be bound to the current card revision",
+        );
+      }
+      let resolution;
+      try {
+        resolution = targetCapabilityRegistry.resolve({
+          analysis,
+          selectedAdapterId,
+        });
+      } catch (error) {
+        throw studioError(
+          "PROGRAM_STUDIO_TARGET_UNAVAILABLE",
+          error?.message || "Target capability could not be resolved",
+          error,
+        );
+      }
+      if (resolution?.status !== "available" || !resolution.selected) {
+        throw studioError(
+          "PROGRAM_STUDIO_TARGET_UNAVAILABLE",
+          resolution?.reason || "No explicit target Adapter matches this card",
+        );
+      }
+      const capability = resolution.selected;
+      const declaredIds = new Set(
+        capability.modules.map(module => module.moduleId),
+      );
+      if (requestedModules?.some(moduleId => !declaredIds.has(moduleId))) {
+        throw studioError(
+          "PROGRAM_STUDIO_TARGET_MODULE_UNKNOWN",
+          "enabledModuleIds contains a module not declared by the target Adapter",
+        );
+      }
+      const requiredModules = capability.modules
+        .filter(module => module.required)
+        .map(module => module.moduleId);
+      if (requestedModules === null && requiredModules.length === 0) {
+        throw studioError(
+          "PROGRAM_STUDIO_TARGET_MODULES_REQUIRED",
+          "Select at least one declared target module explicitly",
+        );
+      }
+      const enabled = new Set(
+        requestedModules ?? requiredModules,
+      );
+      if (requiredModules.some(moduleId => !enabled.has(moduleId))) {
+        throw studioError(
+          "PROGRAM_STUDIO_TARGET_MODULE_REQUIRED",
+          "Required target modules must remain enabled",
+        );
+      }
+      if (enabled.size === 0) {
+        throw studioError(
+          "PROGRAM_STUDIO_TARGET_MODULES_REQUIRED",
+          "At least one target module must be enabled",
+        );
+      }
+      const stateVariables = [];
+      const seenPaths = new Set();
+      for (const module of capability.modules) {
+        if (!enabled.has(module.moduleId)) continue;
+        for (const field of module.fields) {
+          const path = "modules." + module.moduleId + "." + field.path;
+          if (!STATE_PATH.test(path)) {
+            throw studioError(
+              "PROGRAM_STUDIO_STATE_VARIABLE_PATH_INVALID",
+              "Target field path cannot be projected into a bounded state path",
+            );
+          }
+          if (seenPaths.has(path)) continue;
+          seenPaths.add(path);
+          stateVariables.push({
+            path,
+            type: field.type,
+            required: field.required === true,
+          });
+        }
+      }
+      if (stateVariables.length > MAX_STATE_VARIABLES) {
+        throw studioError(
+          "PROGRAM_STUDIO_STATE_VARIABLE_LIMIT",
+          "Selected target modules declare more state fields than Studio can store",
+        );
+      }
+      const targetCapability = normalizeTargetCapabilitySnapshot({
+        schemaVersion: 1,
+        adapterId: capability.adapterId,
+        adapterVersion: capability.adapterVersion,
+        contractVersion: 1,
+        engineFamily: capability.engineFamily,
+        engineVersion: capability.engineVersion,
+        gameMode: capability.gameMode,
+        variableSchemaId: capability.variableSchemaId,
+        variableSchemaVersion: capability.variableSchemaVersion,
+        capabilityDigest: capability.capabilityDigest,
+        cardRef: existing.model.cardRef,
+        modules: capability.modules,
+      });
+      nextBody = validateProgramModelBody({
+        ...baseBody,
+        stateVariables: stateVariables.length
+          ? stateVariables
+          : [{ path: "scene.turn", type: "integer", required: true }],
+        modules: capability.modules.map(module => ({
+          moduleId: module.moduleId,
+          moduleVersion: module.moduleVersion,
+          enabled: enabled.has(module.moduleId),
+        })),
+        targetCapability,
+      });
+      nextEngineProfileRef = {
+        profileId: "target-capability",
+        profileVersion: "1.0.0",
+        contractVersion: 1,
+      };
+    }
+    const model = {
+      ...existing.model,
+      modelRevision: existing.model.modelRevision + 1,
+      engineProfileRef: nextEngineProfileRef,
+      model: nextBody,
+      provenance: {
+        ...existing.model.provenance,
+        modelOrigin: existing.model.provenance.modelOrigin === "local"
+          ? "mixed"
+          : existing.model.provenance.modelOrigin,
+        evidenceRefs: [
+          ...existing.model.provenance.evidenceRefs,
+          {
+            kind: "player",
+            refId: "player:" + digestOf({ cardId: id, target: true }).slice(7, 31),
+          },
+        ].slice(-MAX_EVIDENCE),
+      },
+      modelDigest: "",
+      updatedAt: now(),
+    };
+    model.modelDigest = programModelDigest(model);
+    const record = pruneRecord({
+      ...existing,
+      model: validateProgramModel(model),
+      binding: needsReviewBinding(existing.binding, "TARGET_CHANGED", now()),
       updatedAt: now(),
     });
     await repository.writeCard(id, record, existing.revision);
@@ -2222,6 +3721,7 @@ export function createProgramStudioService({
         "The Studio record changed before this model could be built",
       );
     }
+    await ensureTargetCapabilityFresh({ cardId: id, model: existing.model });
     const build = createProgramBuild({ model: existing.model, now: now() });
     const builds = existing.builds.filter(item => item.buildId !== build.buildId);
     builds.push(build);
@@ -2283,16 +3783,6 @@ export function createProgramStudioService({
     const releases = published.reused
       ? existing.releases
       : [...existing.releases, published.release];
-    const binding = activeBindingFor(
-      existing.model,
-      existing.binding,
-      now(),
-    );
-    binding.releaseRef = {
-      releaseId: published.release.releaseId,
-      releaseDigest: published.release.releaseDigest,
-      releaseVersion: published.release.releaseVersion,
-    };
     const record = pruneRecord({
       ...existing,
       releases,
@@ -2300,7 +3790,6 @@ export function createProgramStudioService({
         ...existing.artifacts,
         ...published.artifacts,
       },
-      binding: validateProgramBinding(binding),
       updatedAt: now(),
     });
     await repository.writeCard(id, record, existing.revision);
@@ -2309,6 +3798,799 @@ export function createProgramStudioService({
       ...studio,
       release: published.release,
       reused: published.reused,
+    };
+  }
+
+  async function selectBinding({
+    cardId,
+    expectedRevision,
+    releaseId,
+  } = {}) {
+    const id = boundedText(cardId, "cardId", 512, { required: true });
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
+      throw studioError(
+        "PROGRAM_STUDIO_REVISION_INVALID",
+        "expectedRevision must be a non-negative integer",
+      );
+    }
+    const releaseKey = opaqueId(releaseId, "releaseId");
+    const existing = normalizeRecord(await repository.readCard(id), id);
+    if (expectedRevision !== existing.revision) {
+      throw studioError(
+        "PROGRAM_STUDIO_REVISION_CONFLICT",
+        "The Studio record changed before this Binding could be selected",
+      );
+    }
+    const release = existing.releases.find(item =>
+      item.releaseId === releaseKey);
+    if (!release) {
+      throw studioError(
+        "PROGRAM_STUDIO_RELEASE_NOT_FOUND",
+        "The requested Release is not present in this Studio record",
+      );
+    }
+    if (release.lifecycleStatus !== "published") {
+      throw studioError(
+        "PROGRAM_STUDIO_RELEASE_NOT_BINDABLE",
+        "Only a published Release can be bound for future Sessions",
+      );
+    }
+    const actualCardRevision = await currentCardRevision(id);
+    if (release.cardRef.cardRevision !== actualCardRevision) {
+      throw studioError(
+        "PROGRAM_STUDIO_RELEASE_CARD_STALE",
+        "The Release was built for a different card revision",
+      );
+    }
+    if (existing.binding
+      && existing.binding.status === "active"
+      && existing.binding.releaseRef?.releaseId === release.releaseId
+      && existing.binding.releaseRef?.releaseDigest === release.releaseDigest
+      && existing.binding.checkedSource.cardRevision === actualCardRevision) {
+      return {
+        ...await readStudio({ cardId: id }),
+        reused: true,
+      };
+    }
+    const binding = validateProgramBinding(
+      bindingForRelease(release, existing.binding, now()),
+    );
+    const record = pruneRecord({
+      ...existing,
+      binding,
+      updatedAt: now(),
+    });
+    await repository.writeCard(id, record, existing.revision);
+    return {
+      ...await readStudio({ cardId: id }),
+      reused: false,
+    };
+  }
+
+  async function changeReleaseLifecycle({
+    cardId,
+    expectedRevision,
+    releaseId,
+    lifecycleStatus,
+  }) {
+    const id = boundedText(cardId, "cardId", 512, { required: true });
+    if (!Number.isSafeInteger(expectedRevision) || expectedRevision < 0) {
+      throw studioError(
+        "PROGRAM_STUDIO_REVISION_INVALID",
+        "expectedRevision must be a non-negative integer",
+      );
+    }
+    const releaseKey = opaqueId(releaseId, "releaseId");
+    const existing = normalizeRecord(await repository.readCard(id), id);
+    if (expectedRevision !== existing.revision) {
+      throw studioError(
+        "PROGRAM_STUDIO_REVISION_CONFLICT",
+        "The Studio record changed before this Release lifecycle update",
+      );
+    }
+    const release = existing.releases.find(item =>
+      item.releaseId === releaseKey);
+    if (!release) {
+      throw studioError(
+        "PROGRAM_STUDIO_RELEASE_NOT_FOUND",
+        "The requested Release is not present in this Studio record",
+      );
+    }
+    if (release.lifecycleStatus === lifecycleStatus) {
+      return {
+        ...await readStudio({ cardId: id }),
+        release,
+        reused: true,
+      };
+    }
+    if (release.lifecycleStatus !== "published") {
+      throw studioError(
+        "PROGRAM_STUDIO_RELEASE_TRANSITION_INVALID",
+        "A revoked or archived Release cannot change lifecycle state again",
+      );
+    }
+    const nextRelease = validateProgramRelease({
+      ...release,
+      lifecycleStatus,
+    });
+    const releases = existing.releases.map(item =>
+      item.releaseId === release.releaseId ? nextRelease : item);
+    const at = now();
+    const record = pruneRecord({
+      ...existing,
+      releases,
+      binding: nextLifecycleBinding(
+        existing.binding,
+        nextRelease,
+        lifecycleStatus,
+        at,
+      ),
+      updatedAt: at,
+    });
+    await repository.writeCard(id, record, existing.revision);
+    return {
+      ...await readStudio({ cardId: id }),
+      release: nextRelease,
+      reused: false,
+    };
+  }
+
+  async function archiveRelease({
+    cardId,
+    expectedRevision,
+    releaseId,
+  } = {}) {
+    return changeReleaseLifecycle({
+      cardId,
+      expectedRevision,
+      releaseId,
+      lifecycleStatus: "archived",
+    });
+  }
+
+  async function revokeRelease({
+    cardId,
+    expectedRevision,
+    releaseId,
+  } = {}) {
+    return changeReleaseLifecycle({
+      cardId,
+      expectedRevision,
+      releaseId,
+      lifecycleStatus: "revoked",
+    });
+  }
+
+  async function reserveReleaseUsage({
+    cardId,
+    releaseId,
+    releaseDigest: expectedDigest = null,
+    sessionId,
+    gameId,
+    usageRefId,
+  } = {}) {
+    const id = boundedText(cardId, "cardId", 512, { required: true });
+    const releaseKey = opaqueId(releaseId, "releaseId");
+    const sessionKey = opaqueId(sessionId, "sessionId");
+    const gameKey = opaqueId(gameId, "gameId");
+    const usageKey = opaqueId(usageRefId, "usageRefId");
+    const existing = normalizeRecord(await repository.readCard(id), id);
+    const release = existing.releases.find(item =>
+      item.releaseId === releaseKey);
+    if (!release) {
+      throw studioError(
+        "PROGRAM_STUDIO_RELEASE_NOT_FOUND",
+        "The requested Release is not present in this Studio record",
+      );
+    }
+    if (expectedDigest !== null
+      && digest(expectedDigest, "releaseDigest") !== release.releaseDigest) {
+      throw studioError(
+        "PROGRAM_STUDIO_RELEASE_DIGEST_MISMATCH",
+        "The requested Release digest does not match",
+      );
+    }
+    if (release.lifecycleStatus !== "published") {
+      throw studioError(
+        "PROGRAM_STUDIO_RELEASE_NOT_USABLE",
+        "Only a published Release can reserve a new Session reference",
+      );
+    }
+    const at = now();
+    const ledgers = existing.usageLedgers || {};
+    let ledger = ledgers[releaseKey]
+      ? validateUsageLedger(ledgers[releaseKey], releaseKey)
+      : newUsageLedger(release, at);
+    if (ledger.releaseDigest !== release.releaseDigest) {
+      throw studioError(
+        "PROGRAM_STUDIO_USAGE_LEDGER_MISMATCH",
+        "Release usage ledger does not match the Release digest",
+      );
+    }
+    const existingRef = ledger.refs.find(ref =>
+      ref.usageRefId === usageKey);
+    if (existingRef) {
+      if (existingRef.sessionId !== sessionKey
+        || existingRef.gameId !== gameKey) {
+        throw studioError(
+          "PROGRAM_STUDIO_USAGE_REF_CONFLICT",
+          "usageRefId is already reserved for another Session",
+        );
+      }
+      if (existingRef.state === "removed") {
+        throw studioError(
+          "PROGRAM_STUDIO_USAGE_REF_REMOVED",
+          "A removed Session reference cannot be reserved again",
+        );
+      }
+      return {
+        ledger: structuredClone(ledger),
+        reused: true,
+      };
+    }
+    if (ledger.refs.some(ref =>
+      (ref.sessionId === sessionKey || ref.gameId === gameKey)
+      && ref.state !== "removed")) {
+      throw studioError(
+        "PROGRAM_STUDIO_USAGE_SESSION_CONFLICT",
+        "This game already holds another active Release reference",
+      );
+    }
+    if (ledger.refs.length >= MAX_RELEASE_USAGE_REFS) {
+      throw studioError(
+        "PROGRAM_STUDIO_USAGE_LIMIT",
+        "Release usage ledger has reached its reference limit",
+      );
+    }
+    ledger = validateUsageLedger({
+      ...ledger,
+      refsRevision: ledger.refsRevision + 1,
+      refs: [
+        ...ledger.refs,
+        {
+          usageRefId: usageKey,
+          sessionId: sessionKey,
+          gameId: gameKey,
+          state: "reserved",
+          reservedAt: timestamp(at, "now"),
+          updatedAt: timestamp(at, "now"),
+        },
+      ],
+      lastReconciledAt: timestamp(at, "now"),
+    }, releaseKey);
+    const record = pruneRecord({
+      ...existing,
+      usageLedgers: {
+        ...ledgers,
+        [releaseKey]: ledger,
+      },
+      updatedAt: at,
+    });
+    await repository.writeCard(id, record, existing.revision);
+    return {
+      ledger: structuredClone(ledger),
+      reused: false,
+    };
+  }
+
+  async function confirmReleaseUsage({
+    cardId,
+    releaseId,
+    usageRefId,
+    sessionId,
+    gameId,
+  } = {}) {
+    const id = boundedText(cardId, "cardId", 512, { required: true });
+    const releaseKey = opaqueId(releaseId, "releaseId");
+    const usageKey = opaqueId(usageRefId, "usageRefId");
+    const sessionKey = opaqueId(sessionId, "sessionId");
+    const gameKey = opaqueId(gameId, "gameId");
+    const existing = normalizeRecord(await repository.readCard(id), id);
+    const ledgers = existing.usageLedgers || {};
+    if (!ledgers[releaseKey]) {
+      throw studioError(
+        "PROGRAM_STUDIO_USAGE_LEDGER_MISSING",
+        "Release usage ledger is missing",
+      );
+    }
+    let ledger = validateUsageLedger(ledgers[releaseKey], releaseKey);
+    const refIndex = ledger.refs.findIndex(ref =>
+      ref.usageRefId === usageKey);
+    if (refIndex < 0) {
+      throw studioError(
+        "PROGRAM_STUDIO_USAGE_REF_MISSING",
+        "The Session reference is not reserved in its Release ledger",
+      );
+    }
+    const currentRef = ledger.refs[refIndex];
+    if (currentRef.sessionId !== sessionKey || currentRef.gameId !== gameKey) {
+      throw studioError(
+        "PROGRAM_STUDIO_USAGE_REF_CONFLICT",
+        "The Session reference identity does not match the ledger",
+      );
+    }
+    if (currentRef.state === "removed") {
+      throw studioError(
+        "PROGRAM_STUDIO_USAGE_REF_REMOVED",
+        "A removed Session reference cannot return to live",
+      );
+    }
+    if (currentRef.state === "live") {
+      return {
+        ledger: structuredClone(ledger),
+        reused: true,
+      };
+    }
+    const at = now();
+    const refs = ledger.refs.map((ref, index) => index === refIndex
+      ? {
+          ...ref,
+          state: "live",
+          updatedAt: timestamp(at, "now"),
+        }
+      : ref);
+    ledger = validateUsageLedger({
+      ...ledger,
+      refsRevision: ledger.refsRevision + 1,
+      refs,
+      lastReconciledAt: timestamp(at, "now"),
+    }, releaseKey);
+    const record = pruneRecord({
+      ...existing,
+      usageLedgers: {
+        ...ledgers,
+        [releaseKey]: ledger,
+      },
+      updatedAt: at,
+    });
+    await repository.writeCard(id, record, existing.revision);
+    return {
+      ledger: structuredClone(ledger),
+      reused: false,
+    };
+  }
+
+  async function removeReleaseUsage({
+    cardId,
+    releaseId,
+    usageRefId,
+    sessionId,
+    gameId,
+  } = {}) {
+    const id = boundedText(cardId, "cardId", 512, { required: true });
+    const releaseKey = opaqueId(releaseId, "releaseId");
+    const usageKey = opaqueId(usageRefId, "usageRefId");
+    const sessionKey = opaqueId(sessionId, "sessionId");
+    const gameKey = opaqueId(gameId, "gameId");
+    const existing = normalizeRecord(await repository.readCard(id), id);
+    const ledgers = existing.usageLedgers || {};
+    if (!ledgers[releaseKey]) {
+      throw studioError(
+        "PROGRAM_STUDIO_USAGE_LEDGER_MISSING",
+        "Release usage ledger is missing",
+      );
+    }
+    let ledger = validateUsageLedger(ledgers[releaseKey], releaseKey);
+    const refIndex = ledger.refs.findIndex(ref =>
+      ref.usageRefId === usageKey);
+    if (refIndex < 0) {
+      throw studioError(
+        "PROGRAM_STUDIO_USAGE_REF_MISSING",
+        "The Session reference is not present in its Release ledger",
+      );
+    }
+    const currentRef = ledger.refs[refIndex];
+    if (currentRef.sessionId !== sessionKey || currentRef.gameId !== gameKey) {
+      throw studioError(
+        "PROGRAM_STUDIO_USAGE_REF_CONFLICT",
+        "The Session reference identity does not match the ledger",
+      );
+    }
+    if (currentRef.state === "removed") {
+      return {
+        ledger: structuredClone(ledger),
+        reused: true,
+      };
+    }
+    const at = now();
+    const refs = ledger.refs.map((ref, index) => index === refIndex
+      ? {
+          ...ref,
+          state: "removed",
+          updatedAt: timestamp(at, "now"),
+        }
+      : ref);
+    ledger = validateUsageLedger({
+      ...ledger,
+      refsRevision: ledger.refsRevision + 1,
+      refs,
+      lastReconciledAt: timestamp(at, "now"),
+    }, releaseKey);
+    const record = pruneRecord({
+      ...existing,
+      usageLedgers: {
+        ...ledgers,
+        [releaseKey]: ledger,
+      },
+      updatedAt: at,
+    });
+    await repository.writeCard(id, record, existing.revision);
+    return {
+      ledger: structuredClone(ledger),
+      reused: false,
+    };
+  }
+
+  async function readTargets({ cardId } = {}) {
+    const id = boundedText(cardId, "cardId", 512, { required: true });
+    const existing = normalizeRecord(await repository.readCard(id), id);
+    const currentTarget = existing.model?.model?.targetCapability ?? null;
+    const enabledModuleIds = Array.isArray(existing.model?.model?.modules)
+      ? existing.model.model.modules
+          .filter(module => module.enabled === true)
+          .map(module => module.moduleId)
+      : [];
+    const selectedTarget = currentTarget
+      ? {
+          adapterId: currentTarget.adapterId,
+          adapterVersion: currentTarget.adapterVersion,
+          capabilityDigest: currentTarget.capabilityDigest,
+          enabledModuleIds,
+          status: "stale",
+          reason: null,
+        }
+      : null;
+    if (!sandboxModeAvailable
+      || !targetCapabilityRegistry
+      || !analysisService
+      || typeof analysisService.analyzeCard !== "function") {
+      if (selectedTarget) {
+        selectedTarget.reason = sandboxModeAvailable
+          ? "当前 Studio 组装没有目标能力解析器。"
+          : "当前生产组装未开放沙盘目标能力。";
+      }
+      return {
+        schemaVersion: 1,
+        cardId: id,
+        cardRevision: existing.model?.cardRef?.cardRevision ?? null,
+        sandboxModeAvailable,
+        status: "unavailable",
+        reason: sandboxModeAvailable
+          ? "没有注册目标 Adapter 能力描述。"
+          : "当前生产组装未开放沙盘目标能力。",
+        candidates: [],
+        selectedTarget,
+      };
+    }
+    let analysis;
+    try {
+      analysis = await analysisService.analyzeCard({ cardId: id });
+    } catch (error) {
+      throw studioError(
+        "PROGRAM_STUDIO_TARGET_ANALYSIS_UNAVAILABLE",
+        "Studio 无法读取当前卡片以解析目标能力",
+        error,
+      );
+    }
+    if (analysis?.card?.cardId !== id) {
+      throw studioError(
+        "PROGRAM_STUDIO_TARGET_ANALYSIS_UNAVAILABLE",
+        "Studio analysis returned a different card",
+      );
+    }
+    let resolution;
+    try {
+      resolution = targetCapabilityRegistry.resolve({
+        analysis,
+        selectedAdapterId: null,
+      });
+    } catch (error) {
+      throw studioError(
+        "PROGRAM_STUDIO_TARGET_UNAVAILABLE",
+        error?.message || "Studio could not resolve target capabilities",
+        error,
+      );
+    }
+    const rawCandidates = Array.isArray(resolution?.candidates)
+      ? resolution.candidates
+      : [];
+    const candidates = rawCandidates.map(candidate => ({
+      adapterId: candidate.adapterId,
+      adapterVersion: candidate.adapterVersion,
+      engineFamily: candidate.engineFamily,
+      engineVersion: candidate.engineVersion,
+      gameMode: candidate.gameMode,
+      variableSchemaId: candidate.variableSchemaId,
+      variableSchemaVersion: candidate.variableSchemaVersion,
+      capabilityDigest: candidate.capabilityDigest,
+      requiredModuleIds: candidate.modules
+        .filter(module => module.required === true)
+        .map(module => module.moduleId),
+      modules: candidate.modules.map(module => ({
+        moduleId: module.moduleId,
+        moduleVersion: module.moduleVersion,
+        required: module.required === true,
+        targetKind: module.targetKind,
+        fieldCount: module.fields.length,
+        readbackFieldCount: module.readbackFields.length,
+      })),
+    }));
+    if (selectedTarget) {
+      const current = candidates.find(candidate =>
+        candidate.adapterId === currentTarget.adapterId
+        && candidate.adapterVersion === currentTarget.adapterVersion
+        && candidate.capabilityDigest === currentTarget.capabilityDigest);
+      selectedTarget.status = current ? "current" : "stale";
+      selectedTarget.reason = current
+        ? null
+        : "当前卡已不再解析到这份目标能力快照，需要重新选择 Adapter。";
+    }
+    return {
+      schemaVersion: 1,
+      cardId: id,
+      cardRevision: analysis.card.revision,
+      sandboxModeAvailable,
+      status: typeof resolution?.status === "string"
+        ? resolution.status
+        : "unavailable",
+      reason: typeof resolution?.reason === "string"
+        ? resolution.reason
+        : null,
+      candidates,
+      selectedTarget,
+    };
+  }
+
+  async function previewStudio({
+    cardId,
+    releaseId = null,
+    gameId = null,
+  } = {}) {
+    const id = boundedText(cardId, "cardId", 512, { required: true });
+    const releaseKey = releaseId === null || releaseId === undefined
+      ? null
+      : opaqueId(releaseId, "releaseId");
+    const previewGameId = gameId === null || gameId === undefined
+      ? null
+      : boundedText(gameId, "gameId", 512, { required: true });
+    const existing = normalizeRecord(await repository.readCard(id), id);
+    const currentRevision = await currentCardRevision(id);
+    let assetGameId = previewGameId;
+    let gameCardMismatch = false;
+    if (previewGameId !== null) {
+      if (typeof tavern.getGameCardId === "function") {
+        try {
+          const boundCardId = await tavern.getGameCardId({
+            gameId: previewGameId,
+          });
+          if (boundCardId !== id) {
+            assetGameId = null;
+            gameCardMismatch = true;
+          }
+        } catch {
+          assetGameId = null;
+          gameCardMismatch = true;
+        }
+      } else {
+        assetGameId = null;
+        gameCardMismatch = true;
+      }
+    }
+    let model = null;
+    let source = "draft";
+    let releaseSummary = null;
+    if (releaseKey !== null) {
+      const readback = await readRelease({
+        cardId: id,
+        releaseId: releaseKey,
+      });
+      const modelArtifact = readback.release.payload.artifacts.find(
+        artifact => artifact.kind === "model",
+      );
+      if (!modelArtifact) {
+        throw studioError(
+          "PROGRAM_STUDIO_ARTIFACT_MISSING",
+          "The Release does not contain a model artifact",
+        );
+      }
+      const artifact = readback.artifacts[modelArtifact.storageKey];
+      if (artifact === undefined) {
+        throw studioError(
+          "PROGRAM_STUDIO_ARTIFACT_MISSING",
+          "The Release model artifact is unavailable",
+        );
+      }
+      model = validateProgramModel(artifact);
+      source = "release";
+      releaseSummary = {
+        releaseId: readback.release.releaseId,
+        releaseVersion: readback.release.releaseVersion,
+        releaseDigest: readback.release.releaseDigest,
+        lifecycleStatus: readback.release.lifecycleStatus,
+        publishedAt: readback.release.publishedAt,
+        cardRef: readback.release.cardRef,
+      };
+    } else {
+      model = existing.model;
+    }
+    const boundary = Object.freeze({
+      previewOnly: true,
+      persisted: false,
+      sessionCreated: false,
+      modelCalled: false,
+      receiptGenerated: false,
+    });
+    if (!model) {
+      return {
+        schemaVersion: 1,
+        cardId: id,
+        cardName: existing.cardName || null,
+        cardRevision: currentRevision,
+        available: false,
+        source,
+        release: releaseSummary,
+        reason: "PROGRAM_STUDIO_MODEL_REQUIRED",
+        boundary,
+      };
+    }
+    const targetCapability = model.model.targetCapability ?? null;
+    const modelModules = new Map(
+      model.model.modules.map(module => [module.moduleId, module]),
+    );
+    let modules;
+    if (targetCapability) {
+      const readbackByModule = new Map(
+        targetCapability.modules.map(module => [
+          module.moduleId,
+          new Set(module.readbackFields),
+        ]),
+      );
+      modules = targetCapability.modules.map(module => ({
+        moduleId: module.moduleId,
+        moduleVersion: module.moduleVersion,
+        required: module.required,
+        targetKind: module.targetKind,
+        enabled: modelModules.get(module.moduleId)?.enabled === true,
+        fields: module.fields.map(field => ({
+          path: field.path,
+          type: field.type,
+          required: field.required,
+          readback: readbackByModule.get(module.moduleId)?.has(field.path) === true,
+        })),
+      }));
+    } else {
+      modules = model.model.modules.map(module => ({
+        moduleId: module.moduleId,
+        moduleVersion: module.moduleVersion,
+        required: module.moduleId === SCENE_CORE_MODULE.moduleId,
+        targetKind: module.moduleId === SCENE_CORE_MODULE.moduleId
+          ? "core"
+          : "extension",
+        enabled: module.enabled,
+        fields: model.model.stateVariables.map(variable => ({
+          path: variable.path,
+          type: variable.type,
+          required: variable.required,
+          readback: variable.path.startsWith("scene.")
+            && variable.path !== "scene.lastAction",
+        })),
+      }));
+    }
+    let presentation = null;
+    if (model.schemaVersion === PROGRAM_MODEL_SCHEMA_VERSION
+      && model.model.presentation) {
+      presentation = await resolveRuntimePresentation({
+        presentation: model.model.presentation,
+        gameId: assetGameId,
+        getCardImage: assetResolver?.getCardImage ?? null,
+        getCastAssets: assetResolver?.getCastAssets ?? null,
+      });
+    }
+    const defaultTemplate = programDefaultTemplateFromModel(model);
+    const adapterKnown = targetCapability
+      ? Boolean(
+          sandboxModeAvailable
+          && targetCapabilityRegistry
+          && targetCapabilityRegistry.list().some(adapter =>
+            adapter.adapterId === targetCapability.adapterId
+            && adapter.adapterVersion === targetCapability.adapterVersion),
+        )
+      : false;
+    const execution = targetCapability
+      ? {
+          kind: "target-adapter-contract",
+          available: adapterKnown,
+          status: adapterKnown ? "contract-only" : "unavailable",
+          reason: adapterKnown
+            ? "Studio 只预览目标 Adapter 的契约与受控槽位，不执行目标规则或动作。"
+            : "目标 Adapter 不在当前组装中，试读只展示已保存的契约快照。",
+        }
+      : {
+          kind: "scene-core-reference",
+          available: true,
+          status: "reference-preview",
+          reason: null,
+        };
+    const warnings = [];
+    if (model.cardRef.cardRevision !== currentRevision) {
+      warnings.push({
+        code: "PROGRAM_STUDIO_PREVIEW_STALE_CARD",
+        message: "这份模型基于旧卡版本；正式发布前需要复核。",
+      });
+    }
+    if (releaseSummary
+      && releaseSummary.lifecycleStatus !== "published") {
+      warnings.push({
+        code: "PROGRAM_STUDIO_PREVIEW_RELEASE_LIFECYCLE",
+        message: "该 Release 当前状态为 "
+          + releaseSummary.lifecycleStatus + "，只用于只读试读。",
+      });
+    }
+    if (targetCapability && !adapterKnown) {
+      warnings.push({
+        code: "PROGRAM_STUDIO_PREVIEW_TARGET_UNAVAILABLE",
+        message: "目标 Adapter 当前不可用；试读不会执行它的规则。",
+      });
+    }
+    if (presentation?.background?.status === "unavailable") {
+      warnings.push({
+        code: "PROGRAM_STUDIO_PREVIEW_BACKGROUND_UNAVAILABLE",
+        message: "宿主未提供可用的卡片封面，背景槽位保持 unavailable。",
+      });
+    }
+    if (presentation?.portraits?.some(slot => slot.status === "unavailable")) {
+      warnings.push({
+        code: "PROGRAM_STUDIO_PREVIEW_PORTRAIT_UNAVAILABLE",
+        message: "部分立绘槽位没有匹配到宿主素材，保持 unavailable。",
+      });
+    }
+    const requestsHostAssets = Boolean(
+      model.schemaVersion === PROGRAM_MODEL_SCHEMA_VERSION
+      && model.model.presentation
+      && (model.model.presentation.background.kind === "card-cover"
+        || model.model.presentation.portraits.some(slot =>
+          slot.source === "cast-asset")),
+    );
+    if (gameCardMismatch && requestsHostAssets) {
+      warnings.push({
+        code: "PROGRAM_STUDIO_PREVIEW_GAME_CARD_MISMATCH",
+        message: "当前对局绑定的不是这张卡，宿主素材槽位保持 unavailable。",
+      });
+    }
+    return {
+      schemaVersion: 1,
+      available: true,
+      cardId: id,
+      cardName: existing.cardName || null,
+      cardRevision: currentRevision,
+      source,
+      release: releaseSummary,
+      modelRef: {
+        modelId: model.modelId,
+        modelRevision: model.modelRevision,
+        modelDigest: model.modelDigest,
+      },
+      engineProfileRef: model.engineProfileRef,
+      target: targetCapability
+        ? {
+            adapterId: targetCapability.adapterId,
+            adapterVersion: targetCapability.adapterVersion,
+            contractVersion: targetCapability.contractVersion,
+            engineFamily: targetCapability.engineFamily,
+            engineVersion: targetCapability.engineVersion,
+            gameMode: targetCapability.gameMode,
+            variableSchemaId: targetCapability.variableSchemaId,
+            variableSchemaVersion: targetCapability.variableSchemaVersion,
+            capabilityDigest: targetCapability.capabilityDigest,
+          }
+        : null,
+      execution,
+      defaultTemplate: defaultTemplate ?? null,
+      stateVariables: model.model.stateVariables,
+      modules,
+      presentation,
+      warnings,
+      boundary,
     };
   }
 
@@ -2346,10 +4628,22 @@ export function createProgramStudioService({
 
   return Object.freeze({
     readStudio,
+    exportConfig,
+    previewConfigImport,
+    applyConfigImport,
+    readTargets,
+    previewStudio,
     generateModel,
     saveModel,
+    selectTarget,
     buildModel,
     publishRelease,
+    selectBinding,
+    archiveRelease,
+    revokeRelease,
+    reserveReleaseUsage,
+    confirmReleaseUsage,
+    removeReleaseUsage,
     readRelease,
   });
 }

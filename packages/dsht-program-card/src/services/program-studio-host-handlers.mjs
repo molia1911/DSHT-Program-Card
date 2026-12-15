@@ -82,6 +82,15 @@ function requireRevision(value, operation) {
   }
 }
 
+function requireConfigObject(input, operation) {
+  if (!Object.hasOwn(input, "config") || !isPlainObject(input.config)) {
+    throw handlerError(
+      "PROGRAM_STUDIO_CONFIG_INVALID",
+      operation + " requires a plain object config",
+    );
+  }
+}
+
 export function registerProgramStudioHostHandlers({
   ctx,
   pluginName,
@@ -93,10 +102,19 @@ export function registerProgramStudioHostHandlers({
   }
   if (!studioService
     || typeof studioService.readStudio !== "function"
+    || typeof studioService.exportConfig !== "function"
+    || typeof studioService.previewConfigImport !== "function"
+    || typeof studioService.applyConfigImport !== "function"
+    || typeof studioService.readTargets !== "function"
+    || typeof studioService.previewStudio !== "function"
     || typeof studioService.generateModel !== "function"
     || typeof studioService.saveModel !== "function"
+    || typeof studioService.selectTarget !== "function"
     || typeof studioService.buildModel !== "function"
     || typeof studioService.publishRelease !== "function"
+    || typeof studioService.selectBinding !== "function"
+    || typeof studioService.archiveRelease !== "function"
+    || typeof studioService.revokeRelease !== "function"
     || typeof studioService.readRelease !== "function") {
     throw new TypeError("Program Studio host handlers require a complete Studio service");
   }
@@ -117,6 +135,67 @@ export function registerProgramStudioHostHandlers({
     if (operation === PROGRAM_STUDIO_OPERATIONS.read) {
       exactKeys(input, ["op", "cardId"], operation);
       result = await studioService.readStudio({ cardId: input.cardId });
+    } else if (operation === PROGRAM_STUDIO_OPERATIONS.exportConfig) {
+      allowedKeys(input, ["op", "cardId", "releaseId"], operation);
+      if (input.releaseId !== undefined
+        && input.releaseId !== null
+        && (typeof input.releaseId !== "string"
+          || !input.releaseId.trim())) {
+        throw handlerError(
+          "PROGRAM_STUDIO_RELEASE_ID_INVALID",
+          "export-config releaseId must be null, undefined or a non-empty string",
+        );
+      }
+      result = await studioService.exportConfig({
+        cardId: input.cardId,
+        releaseId: input.releaseId ?? null,
+      });
+    } else if (operation === PROGRAM_STUDIO_OPERATIONS.previewConfigImport) {
+      exactKeys(input, ["op", "cardId", "config"], operation);
+      requireConfigObject(input, operation);
+      result = await studioService.previewConfigImport({
+        cardId: input.cardId,
+        config: input.config,
+      });
+    } else if (operation === PROGRAM_STUDIO_OPERATIONS.applyConfigImport) {
+      exactKeys(
+        input,
+        ["op", "cardId", "expectedRevision", "config"],
+        operation,
+      );
+      requireRevision(input.expectedRevision, operation);
+      requireConfigObject(input, operation);
+      result = await studioService.applyConfigImport({
+        cardId: input.cardId,
+        expectedRevision: input.expectedRevision,
+        config: input.config,
+      });
+    } else if (operation === PROGRAM_STUDIO_OPERATIONS.readTargets) {
+      exactKeys(input, ["op", "cardId"], operation);
+      result = await studioService.readTargets({ cardId: input.cardId });
+    } else if (operation === PROGRAM_STUDIO_OPERATIONS.preview) {
+      allowedKeys(input, ["op", "cardId", "releaseId", "gameId"], operation);
+      if (input.releaseId !== undefined
+        && input.releaseId !== null
+        && (typeof input.releaseId !== "string" || !input.releaseId.trim())) {
+        throw handlerError(
+          "PROGRAM_STUDIO_RELEASE_ID_INVALID",
+          "preview releaseId must be null, undefined or a non-empty string",
+        );
+      }
+      if (input.gameId !== undefined
+        && input.gameId !== null
+        && (typeof input.gameId !== "string" || !input.gameId.trim())) {
+        throw handlerError(
+          "PROGRAM_STUDIO_GAME_ID_INVALID",
+          "preview gameId must be null, undefined or a non-empty string",
+        );
+      }
+      result = await studioService.previewStudio({
+        cardId: input.cardId,
+        releaseId: input.releaseId ?? null,
+        gameId: input.gameId ?? null,
+      });
     } else if (operation === PROGRAM_STUDIO_OPERATIONS.generate) {
       allowedKeys(
         input,
@@ -157,6 +236,38 @@ export function registerProgramStudioHostHandlers({
         expectedRevision: input.expectedRevision,
         body: input.body,
       });
+    } else if (operation === PROGRAM_STUDIO_OPERATIONS.selectTarget) {
+      allowedKeys(
+        input,
+        ["op", "cardId", "expectedRevision", "adapterId", "enabledModuleIds"],
+        operation,
+      );
+      requireRevision(input.expectedRevision, operation);
+      if (!Object.hasOwn(input, "adapterId")
+        || (input.adapterId !== null
+          && (typeof input.adapterId !== "string" || !input.adapterId.trim()))) {
+        throw handlerError(
+          "PROGRAM_STUDIO_TARGET_ADAPTER_INVALID",
+          "select-target requires adapterId as null or a non-empty string",
+        );
+      }
+      if (input.enabledModuleIds !== undefined
+        && (!Array.isArray(input.enabledModuleIds)
+          || input.enabledModuleIds.some(value =>
+            typeof value !== "string" || !value.trim()))) {
+        throw handlerError(
+          "PROGRAM_STUDIO_TARGET_MODULES_INVALID",
+          "enabledModuleIds must be an array of non-empty strings",
+        );
+      }
+      result = await studioService.selectTarget({
+        cardId: input.cardId,
+        expectedRevision: input.expectedRevision,
+        adapterId: input.adapterId,
+        ...(input.enabledModuleIds === undefined
+          ? {}
+          : { enabledModuleIds: input.enabledModuleIds }),
+      });
     } else if (operation === PROGRAM_STUDIO_OPERATIONS.build) {
       exactKeys(input, ["op", "cardId", "expectedRevision"], operation);
       requireRevision(input.expectedRevision, operation);
@@ -177,6 +288,48 @@ export function registerProgramStudioHostHandlers({
         cardId: input.cardId,
         expectedRevision: input.expectedRevision,
         buildId: input.buildId,
+      });
+    } else if (operation === PROGRAM_STUDIO_OPERATIONS.selectBinding) {
+      exactKeys(input, ["op", "cardId", "expectedRevision", "releaseId"], operation);
+      requireRevision(input.expectedRevision, operation);
+      if (typeof input.releaseId !== "string" || !input.releaseId.trim()) {
+        throw handlerError(
+          "PROGRAM_STUDIO_RELEASE_ID_INVALID",
+          "select-binding requires a non-empty releaseId",
+        );
+      }
+      result = await studioService.selectBinding({
+        cardId: input.cardId,
+        expectedRevision: input.expectedRevision,
+        releaseId: input.releaseId,
+      });
+    } else if (operation === PROGRAM_STUDIO_OPERATIONS.archiveRelease) {
+      exactKeys(input, ["op", "cardId", "expectedRevision", "releaseId"], operation);
+      requireRevision(input.expectedRevision, operation);
+      if (typeof input.releaseId !== "string" || !input.releaseId.trim()) {
+        throw handlerError(
+          "PROGRAM_STUDIO_RELEASE_ID_INVALID",
+          "archive-release requires a non-empty releaseId",
+        );
+      }
+      result = await studioService.archiveRelease({
+        cardId: input.cardId,
+        expectedRevision: input.expectedRevision,
+        releaseId: input.releaseId,
+      });
+    } else if (operation === PROGRAM_STUDIO_OPERATIONS.revokeRelease) {
+      exactKeys(input, ["op", "cardId", "expectedRevision", "releaseId"], operation);
+      requireRevision(input.expectedRevision, operation);
+      if (typeof input.releaseId !== "string" || !input.releaseId.trim()) {
+        throw handlerError(
+          "PROGRAM_STUDIO_RELEASE_ID_INVALID",
+          "revoke-release requires a non-empty releaseId",
+        );
+      }
+      result = await studioService.revokeRelease({
+        cardId: input.cardId,
+        expectedRevision: input.expectedRevision,
+        releaseId: input.releaseId,
       });
     } else if (operation === PROGRAM_STUDIO_OPERATIONS.readRelease) {
       exactKeys(input, ["op", "cardId", "releaseId"], operation);

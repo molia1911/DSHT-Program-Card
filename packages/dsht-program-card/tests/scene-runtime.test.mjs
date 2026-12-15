@@ -177,13 +177,26 @@ function createStudio({
   release = sampleRelease().release,
   artifacts = sampleRelease().artifacts,
   bindingStatus = "active",
+  extraReleases = [],
 } = {}) {
   let currentRelease = clone(release);
   let currentArtifacts = clone(artifacts);
+  let bindingRelease = clone(release);
   let status = bindingStatus;
+  const usageCalls = [];
+  const releaseMap = new Map([
+    [release.releaseId, {
+      release: clone(release),
+      artifacts: clone(artifacts),
+    }],
+    ...extraReleases.map(item => [item.release.releaseId, {
+      release: clone(item.release),
+      artifacts: clone(item.artifacts),
+    }]),
+  ]);
   const service = {
     async readStudio({ cardId } = {}) {
-      assert.equal(cardId, currentRelease.cardRef.cardId);
+      assert.equal(cardId, bindingRelease.cardRef.cardId);
       return {
         record: {
           binding: status === "active"
@@ -191,9 +204,9 @@ function createStudio({
                 status: "active",
                 bindingRevision: 1,
                 releaseRef: {
-                  releaseId: currentRelease.releaseId,
-                  releaseDigest: currentRelease.releaseDigest,
-                  releaseVersion: currentRelease.releaseVersion,
+                  releaseId: bindingRelease.releaseId,
+                  releaseDigest: bindingRelease.releaseDigest,
+                  releaseVersion: bindingRelease.releaseVersion,
                 },
               }
             : {
@@ -206,23 +219,55 @@ function createStudio({
     },
     async readRelease({ cardId, releaseId } = {}) {
       assert.equal(cardId, currentRelease.cardRef.cardId);
-      assert.equal(releaseId, currentRelease.releaseId);
+      const entry = releaseMap.get(releaseId);
+      assert.ok(entry);
       return {
-        release: clone(currentRelease),
-        artifacts: clone(currentArtifacts),
+        release: clone(entry.release),
+        artifacts: clone(entry.artifacts),
       };
+    },
+    async reserveReleaseUsage(input) {
+      usageCalls.push(["reserve", clone(input)]);
+      return { reused: false };
+    },
+    async confirmReleaseUsage(input) {
+      usageCalls.push(["confirm", clone(input)]);
+      return { reused: false };
+    },
+    async removeReleaseUsage(input) {
+      usageCalls.push(["remove", clone(input)]);
+      return { reused: false };
     },
   };
   return {
     service,
+    usageCalls,
     setBindingStatus(value) {
       status = value;
     },
+    setBindingRelease(releaseId) {
+      const entry = releaseMap.get(releaseId);
+      assert.ok(entry);
+      bindingRelease = clone(entry.release);
+      currentRelease = clone(entry.release);
+      currentArtifacts = clone(entry.artifacts);
+    },
     setRelease(value) {
       currentRelease = clone(value);
+      releaseMap.set(value.releaseId, {
+        release: clone(value),
+        artifacts: clone(currentArtifacts),
+      });
+      if (bindingRelease.releaseId === value.releaseId) {
+        bindingRelease = clone(value);
+      }
     },
     setModel(value) {
       currentArtifacts[MODEL_KEY] = clone(value);
+      const entry = releaseMap.get(currentRelease.releaseId);
+      if (entry) {
+        entry.artifacts[MODEL_KEY] = clone(value);
+      }
     },
   };
 }
@@ -251,8 +296,21 @@ function createRepository(frozenOpening = sampleFrozenOpening()) {
       sidecars.set(gameId, clone(envelope));
       return clone(envelope);
     },
+    async clearProgramRuntime({ gameId, expectedRevision } = {}) {
+      const currentRevision = sidecars.get(gameId)?.revision ?? 0;
+      if (currentRevision !== expectedRevision) {
+        throw Object.assign(new Error("revision conflict"), {
+          code: "PROGRAM_RUNTIME_REVISION_CONFLICT",
+        });
+      }
+      sidecars.delete(gameId);
+      return null;
+    },
     setFrozenOpening(value) {
       frozen = clone(value);
+    },
+    setProgramRuntime(gameId, envelope) {
+      sidecars.set(gameId, clone(envelope));
     },
     sidecar(gameId = GAME_ID) {
       return sidecars.has(gameId) ? clone(sidecars.get(gameId)) : null;
@@ -264,11 +322,15 @@ function createRuntime({
   repository = createRepository(),
   studio = createStudio(),
   narrate = async () => ({ text: "门后传来脚步声。" }),
+  assetResolver = null,
+  terminalProjector = null,
 } = {}) {
   return createSceneRuntimeService({
     studioService: studio.service,
     openingRepository: repository,
     narrate,
+    assetResolver,
+    terminalProjector,
     now: () => FIXED_NOW,
   });
 }
@@ -507,4 +569,413 @@ test("scene Runtime sidecar survives opening writes and a fresh service instance
   assert.equal(read.available, true);
   assert.equal(read.session.revision, 1);
   assert.equal(read.session.scene.scene.location, "海边旅店");
+});
+
+test("a frozen Session locks its exact Release before the first Runtime initialize", async () => {
+  const frozenOpening = sampleFrozenOpening();
+  const repository = createRepository(frozenOpening);
+  const first = sampleRelease();
+  const secondRelease = sampleRelease({
+    releaseId: "release:2",
+    releaseVersion: "0.1.1",
+    releaseDigest: digest("release-2"),
+  }).release;
+  const studio = createStudio({
+    release: first.release,
+    artifacts: first.artifacts,
+    extraReleases: [{
+      release: secondRelease,
+      artifacts: sampleRelease().artifacts,
+    }],
+  });
+  const runtime = createRuntime({ repository, studio });
+
+  const locked = await runtime.lockFrozenSession({
+    gameId: GAME_ID,
+    frozenOpening,
+  });
+  assert.equal(locked.locked, true);
+  assert.equal(locked.programSession.status, "frozen");
+  assert.equal(locked.programSession.releaseRef.releaseId, "release:1");
+  assert.equal(
+    studio.usageCalls.some(call =>
+      call[0] === "reserve" && call[1].releaseId === "release:1"),
+    true,
+  );
+
+  studio.setBindingRelease("release:2");
+  const initialized = await runtime.initialize({
+    gameId: GAME_ID,
+    frozenOpening,
+  });
+  assert.equal(initialized.reused, false);
+  assert.equal(initialized.programSession.status, "runtime_linked");
+  assert.equal(initialized.programSession.releaseRef.releaseId, "release:1");
+  assert.equal(initialized.runtime.releaseRef.releaseId, "release:1");
+  assert.equal(
+    studio.usageCalls.some(call =>
+      call[0] === "reserve" && call[1].releaseId === "release:2"),
+    false,
+  );
+  assert.equal(
+    studio.usageCalls.some(call =>
+      call[0] === "confirm" && call[1].releaseId === "release:1"),
+    true,
+  );
+});
+
+test("archived Releases keep locked Sessions readable while revoked Releases fail closed", async () => {
+  const frozenOpening = sampleFrozenOpening();
+  const repository = createRepository(frozenOpening);
+  const studio = createStudio();
+  const runtime = createRuntime({ repository, studio });
+  await runtime.initialize({ gameId: GAME_ID, frozenOpening });
+
+  studio.setRelease({
+    ...sampleRelease().release,
+    lifecycleStatus: "archived",
+  });
+  const blockedNewRuntime = createRuntime({
+    repository: createRepository(frozenOpening),
+    studio,
+  });
+  await assert.rejects(
+    () => blockedNewRuntime.initialize({ gameId: GAME_ID, frozenOpening }),
+    error => error?.code === "SCENE_RUNTIME_RELEASE_UNAVAILABLE",
+  );
+  const readArchived = await runtime.read({ gameId: GAME_ID });
+  assert.equal(readArchived.available, true);
+  const advancedArchived = await runtime.advance({
+    gameId: GAME_ID,
+    expectedRevision: 1,
+    action: "轻轻推门",
+  });
+  assert.equal(advancedArchived.session.revision, 2);
+
+  studio.setRelease({
+    ...sampleRelease().release,
+    lifecycleStatus: "revoked",
+  });
+  await assert.rejects(
+    () => runtime.read({ gameId: GAME_ID }),
+    error => error?.code === "SCENE_RUNTIME_RELEASE_REVOKED",
+  );
+  assert.equal(repository.sidecar(GAME_ID).sceneRuntime.revision, 2);
+
+  const freshRepository = createRepository(frozenOpening);
+  const freshRuntime = createRuntime({
+    repository: freshRepository,
+    studio,
+  });
+  await assert.rejects(
+    () => freshRuntime.initialize({ gameId: GAME_ID, frozenOpening }),
+    error => error?.code === "SCENE_RUNTIME_RELEASE_REVOKED",
+  );
+});
+
+test("scene Runtime reserves, confirms and removes its UsageLedger reference", async () => {
+  const frozenOpening = sampleFrozenOpening();
+  const repository = createRepository(frozenOpening);
+  const studio = createStudio();
+  const runtime = createRuntime({ repository, studio });
+  const initialized = await runtime.initialize({
+    gameId: GAME_ID,
+    frozenOpening,
+  });
+  assert.deepEqual(
+    studio.usageCalls.map(call => call[0]),
+    ["reserve", "confirm"],
+  );
+  const usageRefId = initialized.programSession.usageRefId;
+  await runtime.handleGameRemoved({ gameId: GAME_ID });
+  const removeCall = studio.usageCalls.find(call => call[0] === "remove");
+  assert.ok(removeCall);
+  assert.equal(removeCall[1].usageRefId, usageRefId);
+  assert.equal(removeCall[1].gameId, GAME_ID);
+  await runtime.handleGameRemoved({ gameId: GAME_ID });
+  assert.equal(
+    studio.usageCalls.filter(call => call[0] === "remove").length,
+    1,
+  );
+});
+
+test("a forked game ignores and clears an inherited Program Runtime sidecar", async () => {
+  const frozenOpening = sampleFrozenOpening();
+  const repository = createRepository(frozenOpening);
+  const studio = createStudio();
+  const runtime = createRuntime({ repository, studio });
+  await runtime.initialize({ gameId: GAME_ID, frozenOpening });
+  const inherited = repository.sidecar(GAME_ID);
+  inherited.programSession.gameId = "game-source";
+  inherited.sceneRuntime.gameId = "game-source";
+  repository.setProgramRuntime(GAME_ID, inherited);
+
+  const read = await runtime.read({ gameId: GAME_ID });
+  assert.equal(read.available, false);
+
+  const initialized = await runtime.initialize({
+    gameId: GAME_ID,
+    frozenOpening,
+  });
+  assert.equal(initialized.reused, false);
+  assert.equal(initialized.programSession.gameId, GAME_ID);
+  assert.equal(initialized.runtime.gameId, GAME_ID);
+  assert.notEqual(initialized.programSession.usageRefId, undefined);
+});
+
+test("Release presentation resolves host assets without entering Runtime state or digest", async () => {
+  const frozenOpening = sampleFrozenOpening();
+  const repository = createRepository(frozenOpening);
+  const release = sampleRelease();
+  release.artifacts[MODEL_KEY].model.presentation = {
+    schemaVersion: 1,
+    themeId: "mist",
+    background: { kind: "card-cover" },
+    portraits: [{
+      slotId: "portrait-1",
+      characterName: "旧友",
+      source: "cast-asset",
+    }],
+  };
+  const studio = createStudio({
+    release: release.release,
+    artifacts: release.artifacts,
+  });
+  const runtime = createRuntime({
+    repository,
+    studio,
+    assetResolver: {
+      getCardImage: async () => ({
+        url: "/api/dsh-tavern/card-image?path=cards%2Ftest.json",
+        mediaType: "image/png",
+      }),
+      getCastAssets: async () => ({
+        characters: [{
+          name: "旧友",
+          avatarUrl: "/api/dsh-tavern/cast-asset?card=test&file=old.png",
+        }],
+      }),
+    },
+  });
+  const initialized = await runtime.initialize({
+    gameId: GAME_ID,
+    frozenOpening,
+  });
+  const withoutPresentation = createRuntime({
+    repository: createRepository(frozenOpening),
+    studio: createStudio(),
+  });
+  const plain = await withoutPresentation.initialize({
+    gameId: GAME_ID,
+    frozenOpening,
+  });
+  assert.equal(
+    initialized.projection.stateDigest,
+    plain.projection.stateDigest,
+  );
+  assert.equal(
+    initialized.projection.presentation.background.status,
+    "available",
+  );
+  assert.equal(
+    initialized.projection.presentation.portraits[0].status,
+    "available",
+  );
+  assert.equal("presentation" in initialized.runtime, false);
+  assert.equal("presentation" in initialized.programSession, false);
+  const read = await runtime.read({ gameId: GAME_ID });
+  assert.equal(
+    read.session.presentation.themeId,
+    "mist",
+  );
+});
+
+test("same-card Sessions keep their locked Release after Binding rollback", async () => {
+  const first = sampleRelease();
+  const secondRelease = sampleRelease({
+    releaseId: "release:2",
+    releaseVersion: "0.1.1",
+    releaseDigest: digest("release-2"),
+  }).release;
+  const studio = createStudio({
+    release: first.release,
+    artifacts: first.artifacts,
+    extraReleases: [{
+      release: secondRelease,
+      artifacts: sampleRelease().artifacts,
+    }],
+  });
+  const frozenA = sampleFrozenOpening();
+  const frozenB = sampleFrozenOpening({
+    gameId: "game-002",
+    frozenOpeningId: "frozen-opening:2",
+    snapshotDigest: digest("snapshot-2"),
+  });
+  const runtimeA = createRuntime({
+    repository: createRepository(frozenA),
+    studio,
+  });
+  const runtimeB = createRuntime({
+    repository: createRepository(frozenB),
+    studio,
+  });
+  const sessionA = await runtimeA.initialize({
+    gameId: GAME_ID,
+    frozenOpening: frozenA,
+  });
+  assert.equal(sessionA.runtime.releaseRef.releaseId, "release:1");
+
+  studio.setBindingRelease("release:2");
+  const sessionB = await runtimeB.initialize({
+    gameId: "game-002",
+    frozenOpening: frozenB,
+  });
+  assert.equal(sessionB.runtime.releaseRef.releaseId, "release:2");
+  const readA = await runtimeA.read({ gameId: GAME_ID });
+  assert.equal(readA.session.release.releaseId, "release:1");
+  assert.notEqual(
+    sessionA.programSession.sessionId,
+    sessionB.programSession.sessionId,
+  );
+});
+
+test("scene-core never pretends to be an explicit target Adapter", async () => {
+  const frozenOpening = sampleFrozenOpening();
+  const release = sampleRelease();
+  release.release.runtimeContractRef = {
+    ...release.release.runtimeContractRef,
+    runtimeId: "adapter-life",
+    contractId: "dsht.target-capability.v1",
+  };
+  const studio = createStudio({
+    release: release.release,
+    artifacts: release.artifacts,
+  });
+  const runtime = createRuntime({
+    repository: createRepository(frozenOpening),
+    studio,
+  });
+  await assert.rejects(
+    () => runtime.initialize({ gameId: GAME_ID, frozenOpening }),
+    error => error?.code === "SCENE_RUNTIME_CONTRACT_UNAVAILABLE",
+  );
+});
+
+test("scene Runtime keeps terminal projection undeclared without an Adapter projector", async () => {
+  const frozenOpening = sampleFrozenOpening();
+  const runtime = createRuntime({
+    repository: createRepository(frozenOpening),
+  });
+  const initialized = await runtime.initialize({
+    gameId: GAME_ID,
+    frozenOpening,
+  });
+  assert.equal(initialized.projection.terminalProjection, null);
+  assert.equal(initialized.projection.terminalProjectionStatus, "undeclared");
+  const read = await runtime.read({ gameId: GAME_ID });
+  assert.equal(read.session.terminalProjection, null);
+  assert.equal(read.session.terminalProjectionStatus, "undeclared");
+});
+
+test("scene Runtime projects terminal messages read-only without polluting state or prompts", async () => {
+  const frozenOpening = sampleFrozenOpening();
+  const repository = createRepository(frozenOpening);
+  const prompts = [];
+  const projectorCalls = [];
+  const runtime = createRuntime({
+    repository,
+    narrate: async input => {
+      prompts.push(input.prompt);
+      return { text: "门外传来脚步声。" };
+    },
+    terminalProjector: async ({ gameId, runtime: current }) => {
+      projectorCalls.push({
+        gameId,
+        turn: current.variables.scene.turn,
+      });
+      return {
+        schemaVersion: 1,
+        contacts: [{ contactId: "contact-1", displayName: "旧友" }],
+        messages: [{
+          messageId: "message-turn-" + current.variables.scene.turn,
+          contactId: "contact-1",
+          direction: "incoming",
+          text: "第" + current.variables.scene.turn + "回合密信",
+          turn: current.variables.scene.turn,
+        }],
+      };
+    },
+  });
+  const initialized = await runtime.initialize({
+    gameId: GAME_ID,
+    frozenOpening,
+  });
+  assert.equal(initialized.projection.terminalProjectionStatus, "available");
+  assert.equal(
+    initialized.projection.terminalProjection.messages[0].text,
+    "第0回合密信",
+  );
+  const read = await runtime.read({ gameId: GAME_ID });
+  assert.equal(
+    read.session.terminalProjection.messages[0].messageId,
+    "message-turn-0",
+  );
+  const advanced = await runtime.advance({
+    gameId: GAME_ID,
+    expectedRevision: 1,
+    action: "推门进去",
+  });
+  assert.equal(advanced.session.terminalProjectionStatus, "available");
+  assert.equal(
+    advanced.session.terminalProjection.messages[0].text,
+    "第1回合密信",
+  );
+  assert.equal(prompts.length, 1);
+  assert.equal(prompts[0].includes("回合密信"), false);
+  const stored = repository.sidecar(GAME_ID);
+  assert.equal(JSON.stringify(stored).includes("terminalProjection"), false);
+  assert.equal(JSON.stringify(stored).includes("回合密信"), false);
+  assert.equal("terminalProjection" in stored.sceneRuntime, false);
+  assert.equal("terminalProjection" in stored.programSession, false);
+  assert.deepEqual(
+    projectorCalls.map(call => call.gameId),
+    [GAME_ID, GAME_ID, GAME_ID],
+  );
+});
+
+test("scene Runtime fails closed to unavailable terminal data without breaking committed turns", async () => {
+  const frozenOpening = sampleFrozenOpening();
+  const repository = createRepository(frozenOpening);
+  let fail = false;
+  const runtime = createRuntime({
+    repository,
+    terminalProjector: async () => {
+      if (fail) throw new Error("adapter readback unavailable");
+      return {
+        schemaVersion: 1,
+        contacts: [],
+        messages: [],
+      };
+    },
+  });
+  await runtime.initialize({ gameId: GAME_ID, frozenOpening });
+  fail = true;
+  const read = await runtime.read({ gameId: GAME_ID });
+  assert.equal(read.available, true);
+  assert.equal(read.session.terminalProjection, null);
+  assert.equal(read.session.terminalProjectionStatus, "unavailable");
+  const advanced = await runtime.advance({
+    gameId: GAME_ID,
+    expectedRevision: 1,
+    action: "继续观察",
+  });
+  assert.equal(advanced.available, true);
+  assert.equal(advanced.session.revision, 2);
+  assert.equal(advanced.session.turns.length, 1);
+  assert.equal(advanced.session.terminalProjection, null);
+  assert.equal(advanced.session.terminalProjectionStatus, "unavailable");
+  assert.equal(
+    repository.sidecar(GAME_ID).sceneRuntime.turns[0].action,
+    "继续观察",
+  );
 });

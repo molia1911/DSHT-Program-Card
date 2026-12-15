@@ -2,6 +2,55 @@
 
 ## Unreleased
 
+- 9E 配置导入/导出：新增 `dsht-program-config-v1` Schema 与 Studio 的 `export-config / preview-config-import / apply-config-import`；只交换卡片级 Program Model 与有界来源引用，不含卡片/世界书/开场正文、Release、Binding、Session 或运行状态；预览不落库，显式保存才创建新草稿，不创建宿主对局、不改旧 Release 引用或已有 Session。
+- 9E 目标兼容：导入重新解析当前卡 revision、来源 Digest、Engine Profile 与目标 Adapter 能力，拒绝文件中的完整 `targetCapability`；目标能力 Digest、模块或派生状态字段不匹配均失败关闭。
+- 9F 终端投影：新增 `dsht-runtime-terminal-projection-v1` Schema 与 `runtime-terminal-projection.mjs`；`scene-runtime` 接入可选受信任 `terminalProjector`，支持 `initialize/read/advance` 只读投影；无投影显示未声明空态，失败降级 `unavailable`，不写入 Release、Session、sidecar、Digest 或 Prompt。
+- 9F 终端 UI：通讯页区分未声明/不可用/空记录/真实消息，按白名单渲染联系人与消息，不展示 HTML/脚本，不提供输入框或发送入口。
+- 9G 候选元数据修正：宿主最低要求改为 DSH Tavern `3.7.0+`（或暴露 `gameModeHandoff@1` 的等能力构建）；已知限制更新为“终端契约完成但候选无第三方数据源、配置导入/导出仅卡片级草稿、Release 物理删除待后续”，不再写已撤回的宿主新局复制。
+- 本轮完整检查通过：780 项 Node 核心测试、51 项 fixture 测试、263 项 Python 契约测试、25 个生产 Schema、82 个生产源文件与 3 个入口文件；`git diff --check` 通过。
+- 规划修订：撤回“宿主提供新建游玩对话接口”方向；DSH-Tavern 继续负责新建对局、分支和完整存档，DSHT 不新增插件内新建对局入口，复用配置并微调由 DSHT 自有配置导入/导出生成新草稿。新增决策 `0017` 与宿主 Issue 类型/变更级别/所有者审批流程，撤下未提交的 `createPlayConversation` 草稿。
+- 解析规则升级为 `opening-extraction-rules-v3`：识别 `{{user}}`/`{user}`/`<user>` 玩家条目并优先保留主玩家条目；拒绝把未解析身份宏当称呼；解析玩家条目结构化 `身份/职业/角色定位`；分离叙事正文与 `UpdateVariable`/`JSONPatch`/状态块，结构化当前地点/时间优先；时间只在同句内近邻组合并忽略引号对话；地点与情境同源；缺失字段的 UI 摘要改为“待确认”，不再伪造“你/某个时刻”。
+- 保留 12k 开场正文、2 MiB 总文本、256 开场与字段上限等安全边界，并为超长开场增加首 48k + 尾 16k 的有界状态/状态种子扫描；新增 `opening-state-hints.mjs` 只保存有界结构化 hints，不复制完整正文。
+- 真实卡质量矩阵更新：16/16 可分析；10 卡人工真值 60 字段自动准确 21→24（35.0%→40.0%）、精确匹配 22→25（36.7%→41.7%）、误报 35→22、歧义 17→7、需关注 81→70；人工补全仍为 54/60，不宣称无人审核。
+- 9E：`publishRelease` 不再自动绑定；新增 `select-binding`、`archive-release`、`revoke-release`；Archived 旧局可读、Revoked 失败关闭；Release 历史不再被 10 个上限静默裁剪；Binding 回滚只影响新局。
+- 9E：冻结时写入 frozen Program Session 并提前锁定精确 Release + reserve UsageLedger；首次 Runtime 初始化使用冻结 Release 并 confirm live；`onGameRemoved` 标记 removed；fork 异主 sidecar 被忽略/清除，不串用源局状态；同卡不同 Session 可锁定不同 Release。
+- 9F：新增 `dsht-runtime-presentation-v1` Schema 与 `runtime-presentation.mjs`；Runtime 接受白名单主题、宿主卡片封面背景和宿主 `cast-asset` 立绘槽位；服务端与客户端二次过滤内部资产 URL，缺失保持 `unavailable`；展示投影不进入 Session/State Digest/Prompt；Runtime 增加受控主题覆盖与只读立绘槽位。
+- 9F：Program Model v2 增加显式 `targetCapability` 快照；Studio 新增 `select-target` 窄 RPC，只接受注册的 Target Capability，校验必需/可选模块、字段 Schema 与 readback 声明；目标 Release 写入目标 `runtimeContractRef`；`scene-core` 拒绝冒充目标 Adapter；生产组装沙盘无能力时失败关闭。
+- 9F 完整 Studio 工作区：先提供三栏工坊 / 卷宗工作流 / 舞台与控台三份静态草稿，经所有者评审后选定浅色 B 五步流程为主壳、吸收 A 的审阅/发布检查器与 C 的 Runtime 只读试读；随后落地独立全屏工作区。
+- 9F Studio 入口：右侧“通用开局”面板的 Studio 按钮通过宿主 `openOverlay({ dismissible: false })` 打开独立浅色全屏工作区；重复打开关闭旧层，关闭/卸载释放 overlay，旧内嵌模态框不再作为活动入口。
+- 9F Studio 前端：五步流程覆盖卡片与来源、程序模型默认模板/行动与限制、目标能力与字段契约、受控外观与只读试读、Build/Publish/Binding/Archive/Revoke；不声称自动保存，未保存修改与显式保存 revision 清楚可见。
+- 9F Studio 服务端：新增只读 `read-targets` 与 `preview` RPC；只读试读不创建 Session、不写 Runtime sidecar、不调用模型、不生成 Receipt；`preview` 校验 `gameId` 绑定的卡片后再解析宿主资产，只允许宿主内部 URL；无匹配资产时保持 `unavailable`。
+- 9F Studio 修正：保存空展示配置可清除旧受控主题/背景/立绘；目标模型保存时校验 `stateVariables` 与启用模块派生字段一致；构建前重新验证目标 `capabilityDigest`，失效则失败关闭；`readStudio` 增加不暴露身份的 `usageSummary`。
+- 9F Studio 验收：`rc.64` 装入隔离 3382，真实浏览器打开全屏 Studio 并切换第 3–5 步；1440×900 与 390×844 无横向溢出、无 Studio 相关页面错误，卡片与 plugin-data 哈希不变。
+- 9G：候选构建强制显式语义化版本；新增 `invited-internal-beta`、`publicRelease=false`、`licenseStatus=unresolved`、要求、兼容范围、已知限制与 Digest 范围元数据；包内 README 与 `docs/guides/plugin-lifecycle.md` 覆盖备份/安装/升级/回滚/卸载；新增 `docs/guides/adapter-authoring-v1.md` 汇合 Target Capability、Engine Adapter、宿主 handoff 和兼容矩阵。
+- 9G 生成并安装 `dsht-program-card@0.1.0-rc.62`：Package Digest `sha256:f34146a4baf751a71fff44f5ecede0071891d8a7f7942413a918fa2e2e726f66`，ZIP SHA-256 `155ec68b4c422e85912b2215cabf2cdc9472046a153995f215f6531c6ff64497`；隔离 3382 重启后 `loaded` / `ok: true`，16 个卡片与 52 个 plugin-data 文件哈希不变，5 个旧 Session 可读，根页面 0 浏览器错误。
+- 9G 生成并安装 `dsht-program-card@0.1.0-rc.64`：Package Digest `sha256:d91ed33fefb9162d21b85bcc258e22ef22c050a14623447ec65640fafda20ec1`，ZIP SHA-256 `7d2a59f0e838a22a06365ba41a9ff2873012bc687c04138d6f23109e125f09a4`；隔离 3382 重启后 `loaded` / `ok: true`、PID `1182638`，16 个卡片与 52 个 plugin-data 文件哈希不变；Studio 当前候选已更新为完整独立工作区。
+- 本轮完整检查通过：752 项 Node 核心测试、51 项 fixture 测试、263 项 Python 契约测试、23 个生产 Schema、80 个生产源文件与 3 个入口文件；`git diff --check` 通过。
+- Studio 完整检查通过：765 项 Node 核心测试、51 项 fixture 测试、263 项 Python 契约测试、23 个生产 Schema、81 个生产源文件与 3 个入口文件；`git diff --check` 通过。
+- 修复开场身份宏残留：`opening-analysis.mjs` 使用宿主 `getPlayerName({ gameId })` / 默认玩家称呼，在开场目录、Stage 4 草稿与冻结前解析 `{{user}}`、`{{char}}`、`<user>`、`<char>`；回退顺序为当前局玩家名、默认玩家名、`你`。
+- 身份宏投影保持原始卡只读与 revision/sourceRef 不变；单花括号 `{user}`、`{user}…{/user}` 包裹标签、`{{PERSON_*}}`、`{{ADDRESS_*}}` 及其他未知宏不替换；已有冻结快照不原地改写。
+- 新增 `docs/acceptance/9f-opening-identity-macros.md`，补充 4 项自动化测试并更新 8D 架构说明。
+- 生成并安装 `dsht-program-card@0.1.0-rc.60`：Package Digest `sha256:da610db661650ca740e76ea5b3dd78390656449adfce43b66682bf9b629de2e4`，ZIP SHA-256 `4f6462fa3a36e609d22888c2cdd821bef393b5850281f9ec3d936830eba98ef0`；3382 重启后 `loaded` 且 `ok: true`，真实卡 Stage 02 的 3 个开场候选无身份宏残留，卡片与 plugin-data 哈希不变。
+- 身份宏修正检查通过：722 项 Node 核心测试、51 项 fixture、263 项 Python、22 个 Schema、78/3 生产边界；`npm run check` 与 `git diff --check` 通过。
+- 9F Runtime D1 按已批准的 1+3 方向重构：左侧书脊、居中手稿正文、默认收起的右侧工作台、右缘快捷入口，以及书页/舞台双模式保持。
+- 工作台扩展为“世界 / 人物 / 状态 / 脉络 / 终端”五页签；桌面支持拖拽和左右方向键在 360–560px 间调宽，≤960px 改为带焦点陷阱的抽屉，390px 下正文与右缘入口不重叠且无横向溢出。
+- 终端页新增受控拟物手机：主屏、手记和版本只展示服务端读回的真实投影；没有通讯投影时显示明确空态，不伪造消息或发送入口。
+- 明确装饰文案与游玩上下文分层：书脊与背景纯装饰不进入 Session、冻结快照、Runtime state/Digest、回合历史或 Prompt；像事实的卡名、地点、人物、状态和消息只取服务端校验投影。
+- 独立只读审查修正：终端版本页 Digest 在窄屏内断行且无横向溢出；窄屏从右缘入口打开抽屉后，Escape/关闭会把焦点归还触发按钮；桌面打开面板聚焦关闭按钮；长地点/时间/情境在顶栏、手稿摘要和手机头部限制行数并保留完整投影。
+- 新增 `docs/decisions/0014-runtime-book-workspace.md`、`docs/acceptance/9f-runtime-book-workspace.md`，同步 D1 架构与 9X 路线状态；9E/完整 Studio/沙盘与 9G 仍按原门禁处理，9G 暂缓。
+- 生成并安装 `dsht-program-card@0.1.0-rc.59`：Package Digest `sha256:8d9a57ada963e00761a5128b9b307aeb010f311d03410d62efc8cde2911a5cc4`，ZIP SHA-256 `e6bcfac5b8fc949ddfd20dcb1b627f4d4467c743c41f46e5dff7fe9e43959c5f`；3382 重启后 `loaded` 且 `ok: true`，16 个卡片与 51 个 plugin-data 文件哈希一致。
+- 9F Runtime 验证：10 项 Runtime 专项与 718 项 Node 核心测试通过；Playwright 复验 1440/1024/961/960/390、拖拽调宽、页签/终端空态与版本页、焦点归还、长字段边界、双模式和刷新恢复；`npm run check` 与 `git diff --check` 通过。
+- 9D 新增 `tavern-game-mode-handoff-adapter.mjs`：接入 DSH Tavern `a540d11` 的受控 `gameModeHandoff` v1（`resolve / initialize / readback / reserve`），映射显式 Engine Adapter、稳定 Request ID、目标身份和 `hostProof` 校验。
+- 9D 失败关闭加固：显式目标未声明 handoff、缺失或停用时的阻断结果不可被后续 `scene-core` Adapter 绕过；自动启动抑制在交接、切原生、停用、清空关联、删除对局和卸载时释放；`openingEntry` 与模式选择串行化。
+- 9D 恢复期校验：宿主对局重开时重新调用只读 `readback`，目标失效或 Digest/槽位不一致时返回 `unavailable` 并隐藏历史成功，不伪造 Receipt；分析失败时进入独立恢复错误层，不退回 Stage 02。
+- 9D 原生入口区分“继续开局设定”与“继续游玩”，第三方 C2 成功显示“进入宿主玩法”，关闭覆层后回到宿主对局入口；自有 Runtime 保持独立工作区与状态台。
+- 9D 真实 54 开场卡宿主切片完成：冻结快照 `sha256:7edc031eb1bb19831fd3ab14ccc519479386b5cf625a91541cebee0197f077e8`、Receipt `opening-handoff:d99564aaa12c684c94271907`、目标 `dsht-9d-target-adapter:life-sim`，7/7 字段读回；目标推进至 revision 2 / turns 1，宿主重启与页面刷新后仍恢复。
+- 9D 验收用的 test-only 目标插件只存在于隔离 4E Profile，验收完成后已卸载并保留备份；它不是 DSHT Program Card 的产品页面，验收完成当时 3382 只加载 `dsht-program-card@0.1.0-rc.56`；后续 `rc.59` 加入 Runtime 前端预览，`rc.60` 修复开场身份宏投影。
+- `rc.56` 9D 真实卡质量矩阵基线：主目录 16/16 分析成功；最终样本特征覆盖计数以本轮质量矩阵更新为准。
+- `rc.56` 10 卡人工真值子集基线：60 字段中自动准确 21（35.0%）、精确匹配 22（36.7%）、误报 35、漏报 39、歧义 17、需关注 81/96、人工补全 54/60；规则 v3 更新后指标见上方。
+- 9D 同卡双 Session 隔离：自动化覆盖自有 Runtime 与宿主 GameMode 各两个 Session、不同起始包和互不串值；隔离 4E 同卡 4 个已完成 Session 的 Snapshot/Receipt 均不同；Studio/Runtime 前后旧 `extraction.fields` 不变，未建立插件级全局对局索引。
+- 9D 生成并安装 `dsht-program-card@0.1.0-rc.56`：Package Digest `sha256:d517b852836b6bb77e958c27a65e24ceef2bb66c21354de9f71357106cefc703`，ZIP SHA-256 `4d1d84d6d50adec070be5f772f9b7240790afaf128793d020a70065ee5b506c9`；隔离宿主 `3382` 重启后 `loaded` 且 `ok: true`，卡片与原 51 个 plugin-data 文件哈希一致。
+- 9D 完整检查通过：714 项 Node 核心测试、51 项 fixture 测试、263 项 Python 契约测试、22 个生产 Schema、78 个生产源文件和 3 个入口文件；新增 `docs/acceptance/9d-real-card-host-handoff.md` 与决策 `0013`，明确 9E/9F 已确认口径与 9G 暂缓。
 - 9C 新增最小场景 Runtime：消费冻结 Session，锁定精确 Release，接收行动并调用宿主模型，保存有界回合、场景状态和 Program Session sidecar。
 - 新增 D1 最小游玩页和 `scene-runtime.mjs`、`scene-runtime-host-handlers.mjs`、`scene-runtime-host-methods.mjs`；初始化、行动、读回和取消操作均经过服务端校验，浏览器不能自行声明 Runtime 成功。
 - Runtime 只接受与冻结快照、卡片 revision 和 Release 一致的 Session；stale 数据、模型异常、空响应和取消不会写入虚假回合。

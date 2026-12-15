@@ -1,6 +1,14 @@
 import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 
+import {
+  resolveRuntimePresentation,
+  validateRuntimePresentation,
+} from "./runtime-presentation.mjs";
+import {
+  validateRuntimeTerminalProjection,
+} from "./runtime-terminal-projection.mjs";
+
 export const SCENE_RUNTIME_DATA_SCHEMA_VERSION = 1;
 export const SCENE_RUNTIME_PROGRAM_SESSION_SCHEMA_VERSION = 1;
 export const SCENE_RUNTIME_SESSION_SCHEMA_VERSION = 1;
@@ -273,10 +281,10 @@ function validateReleaseForRuntime({
   release,
   artifacts,
   frozenOpening,
+  mode = "new",
 }) {
   if (!isPlainObject(release)
     || !isPlainObject(artifacts)
-    || release.lifecycleStatus !== "published"
     || !isPlainObject(release.cardRef)
     || !isPlainObject(release.runtimeContractRef)
     || !isPlainObject(release.compatibilityRequirements)
@@ -286,6 +294,19 @@ function validateReleaseForRuntime({
     throw runtimeError(
       "SCENE_RUNTIME_RELEASE_INVALID",
       "The locked Release is invalid",
+    );
+  }
+  const allowedStatuses = mode === "locked"
+    ? ["published", "archived"]
+    : ["published"];
+  if (!allowedStatuses.includes(release.lifecycleStatus)) {
+    throw runtimeError(
+      release.lifecycleStatus === "revoked"
+        ? "SCENE_RUNTIME_RELEASE_REVOKED"
+        : "SCENE_RUNTIME_RELEASE_UNAVAILABLE",
+      release.lifecycleStatus === "revoked"
+        ? "The locked Release has been revoked"
+        : "A new Runtime Session requires a published Release",
     );
   }
   if (release.cardRef.cardId !== frozenOpening.card.cardId
@@ -334,7 +355,20 @@ function validateReleaseForRuntime({
   return {
     release: clone(release),
     model: clone(model),
+    presentation: validateReleasePresentation(model),
   };
+}
+
+function validateReleasePresentation(model) {
+  try {
+    return validateRuntimePresentation(model?.model?.presentation);
+  } catch (error) {
+    throw runtimeError(
+      "SCENE_RUNTIME_PRESENTATION_INVALID",
+      error?.message || "The Release contains an invalid presentation slot",
+      error,
+    );
+  }
 }
 
 function defaultVariableValue(type) {
@@ -436,18 +470,25 @@ function buildProgramSession({
   binding,
   now,
 }) {
-  const usageRefId = "usage:" + digestOf({
+  const identitySeed = {
     gameId,
     releaseId: release.releaseId,
     frozenOpeningId: frozenOpening.frozenOpeningId,
+  };
+  const usageRefId = "usage:" + digestOf(identitySeed).slice(7, 31);
+  const sessionId = "scene-session:" + digestOf({
+    ...identitySeed,
+    releaseDigest: release.releaseDigest,
+    cardId: frozenOpening.card.cardId,
+  }).slice(7, 31);
+  const handoffAttemptId = "handoff:" + digestOf({
+    gameId,
+    frozenOpeningId: frozenOpening.frozenOpeningId,
+    releaseId: release.releaseId,
   }).slice(7, 31);
   return {
     schemaVersion: SCENE_RUNTIME_PROGRAM_SESSION_SCHEMA_VERSION,
-    sessionId: "scene-session:" + digestOf({
-      gameId,
-      releaseId: release.releaseId,
-      frozenOpeningId: frozenOpening.frozenOpeningId,
-    }).slice(7, 31),
+    sessionId,
     sessionRevision: 1,
     gameId,
     lockedCardRef: {
@@ -468,11 +509,7 @@ function buildProgramSession({
     },
     frozenOpeningRef: frozenOpeningRef(frozenOpening),
     handoffAttempt: {
-      attemptId: "handoff:" + digestOf({
-        gameId,
-        frozenOpeningId: frozenOpening.frozenOpeningId,
-        releaseId: release.releaseId,
-      }).slice(7, 31),
+      attemptId: handoffAttemptId,
       state: "succeeded",
       startedAt: now,
       completedAt: now,
@@ -487,8 +524,36 @@ function buildProgramSession({
         releaseId: release.releaseId,
       }),
     },
+    runtimeStateRef: null,
     usageRefId,
     createdAt: now,
+    updatedAt: now,
+  };
+}
+
+function buildFrozenProgramSession({
+  gameId,
+  frozenOpening,
+  release,
+  binding,
+  now,
+}) {
+  const session = buildProgramSession({
+    gameId,
+    frozenOpening,
+    release,
+    binding,
+    now,
+  });
+  return {
+    ...session,
+    status: "frozen",
+    handoffAttempt: {
+      attemptId: session.handoffAttempt.attemptId,
+      state: "pending",
+    },
+    runtimeLink: null,
+    runtimeStateRef: null,
     updatedAt: now,
   };
 }
@@ -617,11 +682,11 @@ function validateRuntime(value, gameId) {
   };
 }
 
-function validateProgramSession(value, gameId, runtime) {
+function validateProgramSession(value, gameId, runtime = null) {
   if (!isPlainObject(value)
     || value.schemaVersion !== SCENE_RUNTIME_PROGRAM_SESSION_SCHEMA_VERSION
     || value.gameId !== gameId
-    || value.status !== "runtime_linked"
+    || !["frozen", "runtime_linked"].includes(value.status)
     || value.versioningMode !== "release_locked"
     || !Number.isSafeInteger(value.sessionRevision)
     || value.sessionRevision < 1
@@ -629,20 +694,47 @@ function validateProgramSession(value, gameId, runtime) {
     || !value.sessionId.trim()
     || typeof value.usageRefId !== "string"
     || !value.usageRefId.trim()
-    || !isDeepStrictEqual(value.releaseRef, runtime.releaseRef)
-    || !isDeepStrictEqual(
-      value.frozenOpeningRef,
-      runtime.frozenOpeningRef,
-    )
+    || !isPlainObject(value.lockedCardRef)
+    || !isPlainObject(value.openingSelectionRef)
+    || !isPlainObject(value.compatibility)
+    || !Number.isSafeInteger(value.createdFromBindingRevision)
+    || value.createdFromBindingRevision < 1
+    || !isPlainObject(value.handoffAttempt)
+    || typeof value.handoffAttempt.attemptId !== "string"
+    || !["pending", "succeeded"].includes(value.handoffAttempt.state)) {
+    throw runtimeError(
+      "SCENE_RUNTIME_SESSION_INVALID",
+      "Stored Program Session is invalid",
+    );
+  }
+  const release = releaseRef(value.releaseRef);
+  const frozen = frozenOpeningRef(value.frozenOpeningRef);
+  if (value.status === "frozen") {
+    if (value.runtimeLink !== null
+      || value.runtimeStateRef !== null
+      || value.handoffAttempt.state !== "pending") {
+      throw runtimeError(
+        "SCENE_RUNTIME_SESSION_INVALID",
+        "A frozen Program Session must not be runtime linked",
+      );
+    }
+    return { ...value, releaseRef: release, frozenOpeningRef: frozen };
+  }
+  if (!isPlainObject(runtime)
+    || !isPlainObject(value.runtimeLink)
+    || value.runtimeLink.runtimeId !== SCENE_RUNTIME_ID
+    || value.runtimeLink.contractVersion !== SCENE_RUNTIME_CONTRACT_VERSION
     || !isPlainObject(value.runtimeStateRef)
     || value.runtimeStateRef.revision !== runtime.revision
-    || value.runtimeStateRef.digest !== runtimeDigest(runtime)) {
+    || value.runtimeStateRef.digest !== runtimeDigest(runtime)
+    || !isDeepStrictEqual(value.releaseRef, runtime.releaseRef)
+    || !isDeepStrictEqual(value.frozenOpeningRef, runtime.frozenOpeningRef)) {
     throw runtimeError(
       "SCENE_RUNTIME_SESSION_INVALID",
       "Program Session is not linked to this scene Runtime",
     );
   }
-  return value;
+  return { ...value, releaseRef: release, frozenOpeningRef: frozen };
 }
 
 function runtimeDigest(runtime) {
@@ -674,6 +766,9 @@ function projectRuntime({
   frozenOpening,
   release,
   model,
+  presentation,
+  terminalProjection,
+  terminalProjectionStatus,
 }) {
   const runtime = validateRuntime(envelope.sceneRuntime, gameId);
   const scene = sceneProjection(frozenOpening);
@@ -716,6 +811,9 @@ function projectRuntime({
       32,
       400,
     ),
+    presentation: presentation ? clone(presentation) : null,
+    terminalProjection: terminalProjection ? clone(terminalProjection) : null,
+    terminalProjectionStatus,
     stateDigest: runtimeDigest(runtime),
     updatedAt: runtime.updatedAt,
   };
@@ -833,6 +931,8 @@ export function createSceneRuntimeService({
   studioService,
   openingRepository,
   narrate,
+  assetResolver = null,
+  terminalProjector = null,
   now = Date.now,
 } = {}) {
   if (!studioService
@@ -851,8 +951,12 @@ export function createSceneRuntimeService({
   if (typeof now !== "function") {
     throw new TypeError("Scene Runtime now must be a function");
   }
+  if (terminalProjector !== null && typeof terminalProjector !== "function") {
+    throw new TypeError("Scene Runtime terminalProjector must be a function");
+  }
   const narrateFn = typeof narrate === "function" ? narrate : null;
   const active = new Map();
+  const knownUsages = new Map();
   let disposed = false;
   const serial = new Map();
 
@@ -862,11 +966,23 @@ export function createSceneRuntimeService({
 
   async function readEnvelope(gameId) {
     const stored = await openingRepository.readProgramRuntime({ gameId });
+    if (isPlainObject(stored)
+      && isPlainObject(stored.programSession)
+      && typeof stored.programSession.gameId === "string"
+      && stored.programSession.gameId.trim()
+      && stored.programSession.gameId !== gameId) {
+      return {
+        ...emptyEnvelope(),
+        foreignRevision: Number.isSafeInteger(stored.revision)
+          ? stored.revision
+          : 0,
+      };
+    }
     const envelope = normalizeEnvelope(stored);
-    if ((envelope.programSession === null) !== (envelope.sceneRuntime === null)) {
+    if (envelope.sceneRuntime !== null && envelope.programSession === null) {
       throw runtimeError(
         "SCENE_RUNTIME_DATA_INVALID",
-        "Program Session and scene Runtime must be stored together",
+        "A scene Runtime must be stored with its Program Session",
       );
     }
     if (envelope.sceneRuntime) {
@@ -874,6 +990,12 @@ export function createSceneRuntimeService({
       validateProgramSession(envelope.programSession, gameId, runtime);
       envelope.sceneRuntime = runtime;
       envelope.programSession = clone(envelope.programSession);
+    } else if (envelope.programSession) {
+      envelope.programSession = validateProgramSession(
+        envelope.programSession,
+        gameId,
+        null,
+      );
     }
     return envelope;
   }
@@ -920,6 +1042,76 @@ export function createSceneRuntimeService({
     return frozen;
   }
 
+  async function projectPresentation({
+    gameId,
+    frozenOpening,
+    presentation,
+  }) {
+    if (!presentation) return null;
+    try {
+      return await resolveRuntimePresentation({
+        presentation,
+        gameId,
+        getCardImage: assetResolver?.getCardImage,
+        getCastAssets: assetResolver?.getCastAssets,
+      });
+    } catch {
+      return {
+        schemaVersion: 1,
+        themeId: presentation.themeId,
+        background: {
+          kind: presentation.background.kind,
+          status: "unavailable",
+          url: null,
+          mediaType: null,
+        },
+        portraits: presentation.portraits.map(slot => ({
+          ...slot,
+          status: "unavailable",
+          url: null,
+        })),
+      };
+    }
+  }
+
+  async function projectTerminal({
+    gameId,
+    frozenOpening,
+    release,
+    runtime,
+  }) {
+    if (typeof terminalProjector !== "function") {
+      return {
+        terminalProjection: null,
+        terminalProjectionStatus: "undeclared",
+      };
+    }
+    try {
+      const projected = await terminalProjector({
+        gameId,
+        frozenOpening: clone(frozenOpening),
+        release: clone(release),
+        runtime: clone(runtime),
+        now: timestamp(now(), "now"),
+      });
+      if (projected === null || projected === undefined) {
+        return {
+          terminalProjection: null,
+          terminalProjectionStatus: "unavailable",
+        };
+      }
+      return {
+        terminalProjection: validateRuntimeTerminalProjection(projected),
+        terminalProjectionStatus: "available",
+      };
+    } catch {
+      return {
+        terminalProjection: null,
+        terminalProjectionStatus: "unavailable",
+      };
+    }
+  }
+
   async function exactFrozenForRuntime(gameId, runtime) {
     const frozen = await readFrozen(gameId);
     if (frozen.frozenOpeningId !== runtime.frozenOpeningRef.frozenOpeningId
@@ -953,6 +1145,73 @@ export function createSceneRuntimeService({
     return readback;
   }
 
+  function rememberUsage({ gameId, cardId, session }) {
+    knownUsages.set(gameId, {
+      cardId,
+      releaseId: session.releaseRef.releaseId,
+      releaseDigest: session.releaseRef.releaseDigest,
+      sessionId: session.sessionId,
+      usageRefId: session.usageRefId,
+      gameId,
+    });
+  }
+
+  async function reserveUsage({ gameId, cardId, session }) {
+    if (typeof studioService.reserveReleaseUsage !== "function") return;
+    await studioService.reserveReleaseUsage({
+      cardId,
+      releaseId: session.releaseRef.releaseId,
+      releaseDigest: session.releaseRef.releaseDigest,
+      sessionId: session.sessionId,
+      gameId,
+      usageRefId: session.usageRefId,
+    });
+    rememberUsage({ gameId, cardId, session });
+  }
+
+  async function confirmUsage({ gameId, cardId, session }) {
+    if (typeof studioService.confirmReleaseUsage !== "function") return;
+    await studioService.confirmReleaseUsage({
+      cardId,
+      releaseId: session.releaseRef.releaseId,
+      sessionId: session.sessionId,
+      gameId,
+      usageRefId: session.usageRefId,
+    });
+    rememberUsage({ gameId, cardId, session });
+  }
+
+  async function forgetUsage({ gameId, cardId, session }) {
+    if (typeof studioService.removeReleaseUsage !== "function") return;
+    await studioService.removeReleaseUsage({
+      cardId,
+      releaseId: session.releaseRef.releaseId,
+      sessionId: session.sessionId,
+      gameId,
+      usageRefId: session.usageRefId,
+    });
+  }
+
+  async function loadSessionRelease(session, cardId) {
+    if (typeof cardId !== "string" || !cardId.trim()) {
+      throw runtimeError(
+        "SCENE_RUNTIME_SESSION_INVALID",
+        "The Program Session is missing its locked card id",
+      );
+    }
+    const readback = await studioService.readRelease({
+      cardId,
+      releaseId: session.releaseRef.releaseId,
+    });
+    if (readback.release.releaseDigest !== session.releaseRef.releaseDigest) {
+      throw runtimeError(
+        "SCENE_RUNTIME_RELEASE_DIGEST_MISMATCH",
+        "The locked Release digest changed",
+      );
+    }
+    return readback;
+  }
+
   async function inspect({ gameId, frozenOpening } = {}) {
     const id = await gameIdValue(gameId ?? frozenOpening?.gameId);
     let scene;
@@ -967,19 +1226,42 @@ export function createSceneRuntimeService({
     }
     void scene;
     const current = await readEnvelope(id);
-    if (current.sceneRuntime) {
+    if (current.programSession) {
       const ref = frozenOpeningRef(frozenOpening);
-      const runtime = current.sceneRuntime;
-      const same = runtime.frozenOpeningRef.frozenOpeningId === ref.frozenOpeningId
-        && runtime.frozenOpeningRef.frozenRevision === ref.frozenRevision
-        && runtime.frozenOpeningRef.snapshotDigest === ref.snapshotDigest;
-      return {
-        supported: same,
-        reason: same
-          ? null
-          : "This game already has a different scene Runtime Session",
-        releaseRef: same ? clone(runtime.releaseRef) : null,
-      };
+      const session = current.programSession;
+      const same = session.frozenOpeningRef.frozenOpeningId === ref.frozenOpeningId
+        && session.frozenOpeningRef.frozenRevision === ref.frozenRevision
+        && session.frozenOpeningRef.snapshotDigest === ref.snapshotDigest;
+      if (!same) {
+        return {
+          supported: false,
+          reason: "This game already has a different Program Session",
+          releaseRef: null,
+        };
+      }
+      try {
+        const readback = await loadSessionRelease(
+          session,
+          frozenOpening.card.cardId,
+        );
+        const validated = validateReleaseForRuntime({
+          release: readback.release,
+          artifacts: readback.artifacts,
+          frozenOpening,
+          mode: "locked",
+        });
+        return {
+          supported: true,
+          reason: null,
+          releaseRef: releaseRef(validated.release),
+        };
+      } catch (error) {
+        return {
+          supported: false,
+          reason: error.message,
+          releaseRef: null,
+        };
+      }
     }
     try {
       const studio = await studioService.readStudio({
@@ -1002,6 +1284,7 @@ export function createSceneRuntimeService({
         release: readback.release,
         artifacts: readback.artifacts,
         frozenOpening,
+        mode: "new",
       });
       return {
         supported: true,
@@ -1017,6 +1300,134 @@ export function createSceneRuntimeService({
     }
   }
 
+  async function normalizeForkedEnvelope(gameId, envelope) {
+    if (envelope.foreignRevision === undefined) return envelope;
+    if (typeof openingRepository.clearProgramRuntime !== "function") {
+      return emptyEnvelope();
+    }
+    await openingRepository.clearProgramRuntime({
+      gameId,
+      expectedRevision: envelope.foreignRevision,
+    });
+    return emptyEnvelope();
+  }
+
+  async function lockFrozenSession({ gameId, frozenOpening } = {}) {
+    if (disposed) {
+      throw runtimeError("SCENE_RUNTIME_DISPOSED", "Scene Runtime is disposed");
+    }
+    const id = await gameIdValue(gameId ?? frozenOpening?.gameId);
+    return serialized(id, async () => {
+      const frozen = frozenOpening;
+      const ref = frozenOpeningRef(frozen);
+      if (frozen.gameId !== id) {
+        throw runtimeError(
+          "SCENE_RUNTIME_FROZEN_OPENING_MISMATCH",
+          "Frozen opening belongs to another game",
+        );
+      }
+      let current = await readEnvelope(id);
+      current = await normalizeForkedEnvelope(id, current);
+      if (current.sceneRuntime) {
+        if (current.programSession.frozenOpeningRef.frozenOpeningId
+            === ref.frozenOpeningId
+          && current.programSession.frozenOpeningRef.frozenRevision
+            === ref.frozenRevision
+          && current.programSession.frozenOpeningRef.snapshotDigest
+            === ref.snapshotDigest) {
+          return {
+            locked: true,
+            reused: true,
+            programSession: clone(current.programSession),
+          };
+        }
+        throw runtimeError(
+          "SCENE_RUNTIME_FROZEN_LOCKED",
+          "This game already has a Runtime Session locked to another snapshot",
+        );
+      }
+      if (current.programSession) {
+        const existingRef = current.programSession.frozenOpeningRef;
+        if (existingRef.frozenOpeningId === ref.frozenOpeningId
+          && existingRef.frozenRevision === ref.frozenRevision
+          && existingRef.snapshotDigest === ref.snapshotDigest) {
+          return {
+            locked: true,
+            reused: true,
+            programSession: clone(current.programSession),
+          };
+        }
+      }
+      const studio = await studioService.readStudio({
+        cardId: frozen.card.cardId,
+      });
+      const binding = studio.record?.binding;
+      if (!binding
+        || binding.status !== "active"
+        || !binding.releaseRef) {
+        return {
+          locked: false,
+          reused: false,
+          reason: "SCENE_RUNTIME_RELEASE_NOT_READY",
+        };
+      }
+      let readback;
+      let validated;
+      try {
+        readback = await studioService.readRelease({
+          cardId: frozen.card.cardId,
+          releaseId: binding.releaseRef.releaseId,
+        });
+        validated = validateReleaseForRuntime({
+          release: readback.release,
+          artifacts: readback.artifacts,
+          frozenOpening: frozen,
+          mode: "new",
+        });
+      } catch (error) {
+        return {
+          locked: false,
+          reused: false,
+          reason: error.code || "SCENE_RUNTIME_RELEASE_NOT_READY",
+        };
+      }
+      if (current.programSession
+        && typeof studioService.removeReleaseUsage === "function") {
+        await forgetUsage({
+          gameId: id,
+          cardId: current.programSession.lockedCardRef.cardId,
+          session: current.programSession,
+        });
+        knownUsages.delete(id);
+      }
+      const at = timestamp(now(), "now");
+      const programSession = buildFrozenProgramSession({
+        gameId: id,
+        frozenOpening: frozen,
+        release: validated.release,
+        binding,
+        now: at,
+      });
+      await reserveUsage({
+        gameId: id,
+        cardId: frozen.card.cardId,
+        session: programSession,
+      });
+      const envelope = {
+        schemaVersion: SCENE_RUNTIME_DATA_SCHEMA_VERSION,
+        revision: current.revision + 1,
+        programSession,
+        sceneRuntime: null,
+      };
+      await saveEnvelope(id, current.revision, envelope);
+      return {
+        locked: true,
+        reused: false,
+        programSession: clone(programSession),
+      };
+    });
+  }
+
   async function initialize({ gameId, frozenOpening, signal } = {}) {
     if (disposed) {
       throw runtimeError("SCENE_RUNTIME_DISPOSED", "Scene Runtime is disposed");
@@ -1026,7 +1437,8 @@ export function createSceneRuntimeService({
       signal?.throwIfAborted?.();
       const scene = frozenSceneValues(frozenOpening);
       void scene;
-      const existing = await readEnvelope(id);
+      let existing = await readEnvelope(id);
+      existing = await normalizeForkedEnvelope(id, existing);
       if (existing.sceneRuntime) {
         const frozen = await exactFrozenForRuntime(id, existing.sceneRuntime);
         const readback = await loadLockedRelease(
@@ -1037,6 +1449,23 @@ export function createSceneRuntimeService({
           release: readback.release,
           artifacts: readback.artifacts,
           frozenOpening: frozen,
+          mode: "locked",
+        });
+        await confirmUsage({
+          gameId: id,
+          cardId: frozen.card.cardId,
+          session: existing.programSession,
+        });
+        const presentation = await projectPresentation({
+          gameId: id,
+          frozenOpening: frozen,
+          presentation: validated.presentation,
+        });
+        const terminal = await projectTerminal({
+          gameId: id,
+          frozenOpening: frozen,
+          release: validated.release,
+          runtime: existing.sceneRuntime,
         });
         return {
           reused: true,
@@ -1048,6 +1477,101 @@ export function createSceneRuntimeService({
             frozenOpening: frozen,
             release: validated.release,
             model: validated.model,
+            presentation,
+            ...terminal,
+          }),
+        };
+      }
+      if (existing.programSession) {
+        const frozen = await exactFrozenForRuntime(
+          id,
+          existing.programSession,
+        );
+        const readback = await loadSessionRelease(
+          existing.programSession,
+          frozen.card.cardId,
+        );
+        const validated = validateReleaseForRuntime({
+          release: readback.release,
+          artifacts: readback.artifacts,
+          frozenOpening: frozen,
+          mode: "locked",
+        });
+        signal?.throwIfAborted?.();
+        const at = timestamp(now(), "now");
+        const runtime = validateRuntime({
+          schemaVersion: SCENE_RUNTIME_SESSION_SCHEMA_VERSION,
+          gameId: id,
+          revision: 1,
+          status: "active",
+          releaseRef: releaseRef(validated.release),
+          frozenOpeningRef: frozenOpeningRef(frozen),
+          variables: initialVariables(validated.model),
+          turns: [],
+          createdAt: at,
+          updatedAt: at,
+        }, id);
+        const stateDigest = runtimeDigest(runtime);
+        const programSession = clone(existing.programSession);
+        programSession.status = "runtime_linked";
+        programSession.sessionRevision += 1;
+        programSession.updatedAt = at;
+        programSession.handoffAttempt = {
+          ...programSession.handoffAttempt,
+          state: "succeeded",
+          startedAt: at,
+          completedAt: at,
+        };
+        programSession.runtimeLink = {
+          runtimeId: SCENE_RUNTIME_ID,
+          contractVersion: SCENE_RUNTIME_CONTRACT_VERSION,
+          linkedAt: at,
+          readbackDigest: stateDigest,
+        };
+        programSession.runtimeStateRef = {
+          refId: "scene-runtime-state:" + digestOf({
+            gameId: id,
+            frozenOpeningId: frozen.frozenOpeningId,
+            releaseId: validated.release.releaseId,
+          }).slice(7, 31),
+          revision: 1,
+          digest: stateDigest,
+        };
+        const envelope = {
+          schemaVersion: SCENE_RUNTIME_DATA_SCHEMA_VERSION,
+          revision: existing.revision + 1,
+          programSession,
+          sceneRuntime: runtime,
+        };
+        await saveEnvelope(id, existing.revision, envelope);
+        await confirmUsage({
+          gameId: id,
+          cardId: frozen.card.cardId,
+          session: programSession,
+        });
+        const presentation = await projectPresentation({
+          gameId: id,
+          frozenOpening: frozen,
+          presentation: validated.presentation,
+        });
+        const terminal = await projectTerminal({
+          gameId: id,
+          frozenOpening: frozen,
+          release: validated.release,
+          runtime,
+        });
+        return {
+          reused: false,
+          programSession: clone(programSession),
+          runtime: clone(runtime),
+          projection: projectRuntime({
+            gameId: id,
+            envelope,
+            frozenOpening: frozen,
+            release: validated.release,
+            model: validated.model,
+            presentation,
+            ...terminal,
           }),
         };
       }
@@ -1071,6 +1595,7 @@ export function createSceneRuntimeService({
         release: readback.release,
         artifacts: readback.artifacts,
         frozenOpening,
+        mode: "new",
       });
       signal?.throwIfAborted?.();
       const at = timestamp(now(), "now");
@@ -1104,13 +1629,34 @@ export function createSceneRuntimeService({
         digest: stateDigest,
       };
       programSession.runtimeLink.readbackDigest = stateDigest;
+      await reserveUsage({
+        gameId: id,
+        cardId: frozenOpening.card.cardId,
+        session: programSession,
+      });
       const envelope = {
         schemaVersion: SCENE_RUNTIME_DATA_SCHEMA_VERSION,
-        revision: 1,
+        revision: existing.revision + 1,
         programSession,
         sceneRuntime: runtime,
       };
       await saveEnvelope(id, existing.revision, envelope);
+      await confirmUsage({
+        gameId: id,
+        cardId: frozenOpening.card.cardId,
+        session: programSession,
+      });
+      const presentation = await projectPresentation({
+        gameId: id,
+        frozenOpening,
+        presentation: validated.presentation,
+      });
+      const terminal = await projectTerminal({
+        gameId: id,
+        frozenOpening,
+        release: validated.release,
+        runtime,
+      });
       return {
         reused: false,
         programSession: clone(programSession),
@@ -1121,6 +1667,8 @@ export function createSceneRuntimeService({
           frozenOpening,
           release: validated.release,
           model: validated.model,
+          presentation,
+          ...terminal,
         }),
       };
     });
@@ -1146,6 +1694,18 @@ export function createSceneRuntimeService({
       release: readback.release,
       artifacts: readback.artifacts,
       frozenOpening: frozen,
+      mode: "locked",
+    });
+    const presentation = await projectPresentation({
+      gameId: id,
+      frozenOpening: frozen,
+      presentation: validated.presentation,
+    });
+    const terminal = await projectTerminal({
+      gameId: id,
+      frozenOpening: frozen,
+      release: validated.release,
+      runtime: envelope.sceneRuntime,
     });
     return {
       schemaVersion: 1,
@@ -1157,6 +1717,8 @@ export function createSceneRuntimeService({
         frozenOpening: frozen,
         release: validated.release,
         model: validated.model,
+        presentation,
+        ...terminal,
       }),
     };
   }
@@ -1199,6 +1761,7 @@ export function createSceneRuntimeService({
         release: readback.release,
         artifacts: readback.artifacts,
         frozenOpening: frozen,
+        mode: "locked",
       });
       const prompt = buildNarrationPrompt({
         scene,
@@ -1271,7 +1834,18 @@ export function createSceneRuntimeService({
         sceneRuntime: runtime,
       };
       signal?.throwIfAborted?.();
-      await saveEnvelope(id, expectedRevision, next);
+      await saveEnvelope(id, current.revision, next);
+      const presentation = await projectPresentation({
+        gameId: id,
+        frozenOpening: frozen,
+        presentation: validated.presentation,
+      });
+      const terminal = await projectTerminal({
+        gameId: id,
+        frozenOpening: frozen,
+        release: validated.release,
+        runtime,
+      });
       return {
         schemaVersion: 1,
         gameId: id,
@@ -1282,20 +1856,36 @@ export function createSceneRuntimeService({
           frozenOpening: frozen,
           release: validated.release,
           model: validated.model,
+          presentation,
+          ...terminal,
         }),
       };
     });
   }
 
-  function handleGameRemoved({ gameId } = {}) {
+  async function handleGameRemoved({ gameId } = {}) {
     if (typeof gameId !== "string" || !gameId.trim()) return;
-    const controller = active.get(gameId.trim());
-    if (!controller) return;
-    active.delete(gameId.trim());
-    controller.abort(runtimeError(
-      "SCENE_RUNTIME_CANCELLED",
-      "The host removed this game",
-    ));
+    const id = gameId.trim();
+    const controller = active.get(id);
+    if (controller) {
+      active.delete(id);
+      controller.abort(runtimeError(
+        "SCENE_RUNTIME_CANCELLED",
+        "The host removed this game",
+      ));
+    }
+    const usage = knownUsages.get(id);
+    if (!usage) return;
+    if (typeof studioService.removeReleaseUsage === "function") {
+      await studioService.removeReleaseUsage({
+        cardId: usage.cardId,
+        releaseId: usage.releaseId,
+        sessionId: usage.sessionId,
+        gameId: usage.gameId,
+        usageRefId: usage.usageRefId,
+      });
+    }
+    knownUsages.delete(id);
   }
 
   function dispose() {
@@ -1309,10 +1899,12 @@ export function createSceneRuntimeService({
       ));
     }
     serial.clear();
+    knownUsages.clear();
   }
 
   return Object.freeze({
     inspect,
+    lockFrozenSession,
     initialize,
     read,
     advance,

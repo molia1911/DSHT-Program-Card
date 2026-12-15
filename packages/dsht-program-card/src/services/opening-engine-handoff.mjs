@@ -117,6 +117,7 @@ export function createOpeningEngineAdapterRegistry({ adapters = [] } = {}) {
 
   async function resolveAdapter({ analysis, frozenOpening, signal } = {}) {
     assertNotAborted(signal);
+    let selected = null;
     for (const adapter of registered.values()) {
       const result = await adapter.supports({
         analysis,
@@ -128,22 +129,37 @@ export function createOpeningEngineAdapterRegistry({ adapters = [] } = {}) {
         || typeof result.supported !== "boolean"
         || !(result.reason === undefined
           || result.reason === null
-          || typeof result.reason === "string")) {
+          || typeof result.reason === "string")
+        || !(result.blocking === undefined
+          || typeof result.blocking === "boolean")) {
         throw handoffError(
           "OPENING_ENGINE_ADAPTER_INVALID",
           "Engine adapter support result is invalid",
         );
       }
       if (result.supported === true) {
+        if (selected === null) {
+          selected = {
+            adapter,
+            adapterId: adapter.adapterId,
+            version: adapter.version,
+            reason: result.reason ?? null,
+          };
+        }
+        continue;
+      }
+      if (result.blocking === true) {
         return {
-          adapter,
+          adapter: null,
           adapterId: adapter.adapterId,
           version: adapter.version,
-          reason: result.reason ?? null,
+          blocked: true,
+          reason: result.reason
+            || "The selected target explicitly rejected opening handoff.",
         };
       }
     }
-    return null;
+    return selected;
   }
 
   function list() {
@@ -245,6 +261,43 @@ function validateReadbackResult(value, frozenOpening) {
     snapshotDigest: value.snapshotDigest,
     stateDigest: value.stateDigest,
     slotIds: [...value.slotIds],
+    ...(value.hostProof === undefined
+      ? {}
+      : { hostProof: validateHostReadbackProof(value.hostProof) }),
+  };
+}
+
+function validateHostReadbackProof(value, engine = null) {
+  const keys = [
+    "contractVersion",
+    "currentRevision",
+    "gameModeKey",
+    "protocol",
+    "revision",
+  ];
+  if (!isPlainObject(value)
+    || canonicalJson(Object.keys(value).sort()) !== canonicalJson(keys)
+    || value.protocol !== "tavern-game-mode-handoff@1"
+    || typeof value.gameModeKey !== "string"
+    || !IDENTIFIER.test(value.gameModeKey)
+    || !Number.isSafeInteger(value.contractVersion)
+    || value.contractVersion !== 1
+    || !Number.isSafeInteger(value.revision)
+    || value.revision < 1
+    || !Number.isSafeInteger(value.currentRevision)
+    || value.currentRevision < value.revision
+    || (engine !== null && value.gameModeKey !== engine.providerKey)) {
+    throw handoffError(
+      "OPENING_HANDOFF_READBACK_INVALID",
+      "The target engine host readback proof is invalid or bound to another engine",
+    );
+  }
+  return {
+    protocol: value.protocol,
+    gameModeKey: value.gameModeKey,
+    revision: value.revision,
+    currentRevision: value.currentRevision,
+    contractVersion: value.contractVersion,
   };
 }
 
@@ -324,6 +377,9 @@ export function validateOpeningHandoffReceipt(value, {
     || !/^sha256:[0-9a-f]{64}$/.test(value.readback.stateDigest)) {
     throw handoffError("OPENING_HANDOFF_RECEIPT_INVALID", "Opening handoff readback is invalid");
   }
+  if (Object.hasOwn(value.readback, "hostProof")) {
+    validateHostReadbackProof(value.readback.hostProof, value.engine);
+  }
   if (new Set(value.appliedSlotIds).size !== value.appliedSlotIds.length
     || OPENING_HANDOFF_REQUIRED_FIELDS.some(slotId =>
       !value.appliedSlotIds.includes(slotId))) {
@@ -393,11 +449,12 @@ export async function handoffFrozenOpening({
     frozenOpening,
     signal,
   });
-  if (!selected) {
+  if (!selected || selected.blocked === true) {
     throw handoffError(
       "OPENING_HANDOFF_UNAVAILABLE",
-      "当前宿主没有公开跨插件 GameMode 调用/读回接口，也没有为目标卡注册显式引擎适配器。"
-        + "冻结快照会保留，但不会伪造已接收的 Receipt。",
+      selected?.reason
+        || "当前宿主没有可用的 GameMode handoff 目标，也没有为目标卡注册显式引擎适配器。"
+          + "冻结快照会保留，但不会伪造已接收的 Receipt。",
     );
   }
   assertNotAborted(signal);
@@ -459,6 +516,9 @@ export async function handoffFrozenOpening({
     readback: {
       snapshotDigest: readback.snapshotDigest,
       stateDigest: readback.stateDigest,
+      ...(readback.hostProof === undefined
+        ? {}
+        : { hostProof: structuredClone(readback.hostProof) }),
     },
     createdAt,
   };
@@ -550,6 +610,9 @@ function validatePackageReadback(value, frozenOpening, fieldSet) {
     snapshotDigest: value.snapshotDigest,
     stateDigest: value.stateDigest,
     slotIds: [...value.slotIds],
+    ...(value.hostProof === undefined
+      ? {}
+      : { hostProof: validateHostReadbackProof(value.hostProof) }),
   };
 }
 
@@ -587,11 +650,12 @@ export async function handoffFrozenStartingPackage({
     frozenOpening,
     signal,
   });
-  if (!selected) {
+  if (!selected || selected.blocked === true) {
     throw handoffError(
       "OPENING_HANDOFF_UNAVAILABLE",
-      "当前宿主没有公开跨插件 GameMode 调用/读回接口，也没有为目标卡注册显式引擎适配器。"
-        + "冻结快照会保留，但不会伪造已接收的 Receipt。",
+      selected?.reason
+        || "当前宿主没有可用的 GameMode handoff 目标，也没有为目标卡注册显式引擎适配器。"
+          + "冻结快照会保留，但不会伪造已接收的 Receipt。",
     );
   }
   assertNotAborted(signal);
@@ -673,6 +737,9 @@ export async function handoffFrozenStartingPackage({
     readback: {
       snapshotDigest: readback.snapshotDigest,
       stateDigest: readback.stateDigest,
+      ...(readback.hostProof === undefined
+        ? {}
+        : { hostProof: structuredClone(readback.hostProof) }),
     },
     createdAt,
   };
@@ -807,6 +874,9 @@ export function validateStartingPackageHandoffReceipt(value, {
       "STARTING_PACKAGE_HANDOFF_RECEIPT_INVALID",
       "Starting package handoff receipt readback is invalid",
     );
+  }
+  if (Object.hasOwn(value.readback, "hostProof")) {
+    validateHostReadbackProof(value.readback.hostProof, value.engine);
   }
   if (frozenOpening !== undefined && frozenOpening !== null
     && (value.frozenOpeningId !== frozenOpening.frozenOpeningId

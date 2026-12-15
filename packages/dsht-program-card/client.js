@@ -3,6 +3,4993 @@ window.__ModuleLoader__.load({
   id: "dsht-program-card",
   factory: (require) => {
     const React = require('react');
+const STUDIO_STYLE_ID = "dsht-program-studio-style";
+const STUDIO_CONFIG_MAX_BYTES = 256 * 1024;
+
+const STUDIO_STEPS = Object.freeze([
+  { number: 1, label: "卡片与来源", hint: "读取卡片、世界书引用与模型" },
+  { number: 2, label: "程序模型", hint: "默认模板、行动与限制" },
+  { number: 3, label: "模块与字段", hint: "目标能力、读回与契约" },
+  { number: 4, label: "外观与试读", hint: "受控槽位与只读预览" },
+  { number: 5, label: "构建与发布", hint: "Build、Release 与 Binding" },
+]);
+
+const STUDIO_STYLES = `
+.dsht-studio {
+  --st-bg: #edf4f5;
+  --st-paper: #fffdfb;
+  --st-paper-soft: #f6f9fa;
+  --st-panel: rgba(255, 255, 255, .78);
+  --st-ink: #162532;
+  --st-soft: #3d5062;
+  --st-muted: #697d90;
+  --st-faint: #8c9baa;
+  --st-line: rgba(27, 58, 82, .12);
+  --st-line-strong: rgba(27, 58, 82, .22);
+  --st-blue: #2867a8;
+  --st-blue-deep: #1e538c;
+  --st-blue-soft: rgba(40, 103, 168, .085);
+  --st-teal: #247768;
+  --st-teal-soft: rgba(36, 119, 104, .09);
+  --st-gold: #976626;
+  --st-gold-soft: rgba(151, 102, 38, .095);
+  --st-danger: #b44f56;
+  --st-danger-soft: rgba(180, 79, 86, .08);
+  --st-shadow: 0 14px 38px rgba(44, 76, 96, .09);
+  --st-shadow-soft: 0 8px 24px rgba(44, 76, 96, .07);
+  --st-serif: "Noto Serif CJK SC", "Noto Serif SC", "Songti SC", Georgia, serif;
+  --st-sans: "Noto Sans CJK SC", "Noto Sans SC", "Microsoft YaHei", system-ui, sans-serif;
+  --st-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  position: relative;
+  width: 100%;
+  height: 100vh;
+  min-height: 100vh;
+  overflow: hidden;
+  color: var(--st-ink);
+  color-scheme: light;
+  font-family: var(--st-sans);
+  background:
+    radial-gradient(ellipse 44% 48% at 0% 0%, rgba(81, 168, 169, .15), transparent 66%),
+    radial-gradient(ellipse 38% 44% at 100% 0%, rgba(150, 125, 204, .11), transparent 66%),
+    linear-gradient(145deg, #edf4f5 0%, #f8f6f1 54%, #eef4f5 100%);
+  -webkit-font-smoothing: antialiased;
+}
+.dsht-studio *, .dsht-studio *::before, .dsht-studio *::after { box-sizing: border-box; }
+.dsht-studio button, .dsht-studio input, .dsht-studio textarea, .dsht-studio select { font: inherit; color: inherit; }
+.dsht-studio button { cursor: pointer; }
+.dsht-studio button:focus-visible,
+.dsht-studio input:focus-visible,
+.dsht-studio textarea:focus-visible,
+.dsht-studio select:focus-visible,
+.dsht-studio summary:focus-visible {
+  outline: 3px solid rgba(40, 103, 168, .34);
+  outline-offset: 2px;
+}
+.dsht-studio [hidden] { display: none !important; }
+.dsht-studio__file-input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+.dsht-studio__app {
+  height: 100%;
+  display: grid;
+  grid-template-rows: 64px minmax(0, 1fr) 28px;
+}
+.dsht-studio__topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 18px;
+  padding: 0 22px;
+  border-bottom: 1px solid var(--st-line);
+  background: rgba(255, 255, 255, .78);
+  backdrop-filter: blur(18px);
+  z-index: 5;
+}
+.dsht-studio__brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.dsht-studio__brand-mark {
+  width: 35px;
+  height: 35px;
+  flex: 0 0 35px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: #fffdf8;
+  font-family: var(--st-serif);
+  font-size: 17px;
+  background: linear-gradient(145deg, #2b78a7 0%, #397f91 48%, #705eb5 100%);
+  box-shadow: 0 9px 20px rgba(53, 96, 145, .25);
+}
+.dsht-studio__brand-copy { min-width: 0; }
+.dsht-studio__brand h1 {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 700;
+  letter-spacing: .05em;
+}
+.dsht-studio__brand p {
+  margin: 2px 0 0;
+  color: var(--st-muted);
+  font-size: 10px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 300px;
+}
+.dsht-studio__context {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  margin-left: 8px;
+  padding: 6px 10px;
+  border-radius: 99px;
+  color: var(--st-blue-deep);
+  background: var(--st-blue-soft);
+  font-size: 10px;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.dsht-studio__context::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--st-blue);
+}
+.dsht-studio__top-actions {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  white-space: nowrap;
+}
+.dsht-studio__status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 9px;
+  color: var(--st-teal);
+  background: var(--st-teal-soft);
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 600;
+}
+.dsht-studio__status-pill::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #3b9a86;
+}
+.dsht-studio__status-pill.is-dirty {
+  color: var(--st-gold);
+  background: var(--st-gold-soft);
+}
+.dsht-studio__status-pill.is-dirty::before { background: #b5843f; }
+.dsht-studio__top-btn,
+.dsht-studio__btn,
+.dsht-studio__mini-btn {
+  padding: 8px 11px;
+  border-radius: 8px;
+  border: 1px solid var(--st-line);
+  background: rgba(255, 255, 255, .72);
+  color: var(--st-soft);
+  font-size: 10.5px;
+  font-weight: 600;
+  transition: background .16s ease, border-color .16s ease, box-shadow .16s ease, transform .16s ease;
+}
+.dsht-studio__top-btn:hover,
+.dsht-studio__btn:hover,
+.dsht-studio__mini-btn:hover {
+  border-color: var(--st-line-strong);
+  background: #fff;
+}
+.dsht-studio__top-btn.is-active,
+.dsht-studio__btn.is-active {
+  color: var(--st-blue-deep);
+  border-color: rgba(40, 103, 168, .26);
+  background: var(--st-blue-soft);
+}
+.dsht-studio__top-btn.is-primary,
+.dsht-studio__btn.is-primary {
+  border-color: transparent;
+  color: #fff;
+  background: linear-gradient(135deg, #2e76ab, #6658b2);
+  box-shadow: 0 8px 18px rgba(59, 98, 156, .22);
+}
+.dsht-studio__top-btn.is-primary:hover,
+.dsht-studio__btn.is-primary:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 10px 21px rgba(59, 98, 156, .27);
+}
+.dsht-studio__btn.is-danger {
+  color: var(--st-danger);
+  border-color: rgba(180, 79, 86, .25);
+  background: var(--st-danger-soft);
+}
+.dsht-studio__btn:disabled,
+.dsht-studio__top-btn:disabled,
+.dsht-studio__mini-btn:disabled {
+  opacity: .48;
+  cursor: not-allowed;
+  transform: none;
+  box-shadow: none;
+}
+.dsht-studio__btn.is-small,
+.dsht-studio__mini-btn {
+  padding: 6px 8px;
+  font-size: 9.5px;
+}
+.dsht-studio__shell {
+  display: grid;
+  grid-template-columns: 228px minmax(0, 1fr) 320px;
+  min-height: 0;
+}
+.dsht-studio__rail {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 14px 16px;
+  border-right: 1px solid var(--st-line);
+  background: rgba(255, 255, 255, .45);
+}
+.dsht-studio__rail-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 5px 7px;
+  color: var(--st-muted);
+  font-size: 9px;
+  font-weight: 700;
+  letter-spacing: .13em;
+}
+.dsht-studio__rail-label span:last-child { letter-spacing: 0; font-weight: 500; }
+.dsht-studio__step {
+  position: relative;
+  width: 100%;
+  margin-top: 5px;
+  padding: 9px 9px 9px 37px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--st-muted);
+  text-align: left;
+  font-size: 11px;
+  line-height: 1.35;
+  transition: background .16s ease, border-color .16s ease, box-shadow .16s ease, color .16s ease;
+}
+.dsht-studio__step:hover {
+  color: var(--st-soft);
+  background: rgba(255, 255, 255, .58);
+}
+.dsht-studio__step-num {
+  position: absolute;
+  left: 9px;
+  top: 8px;
+  width: 21px;
+  height: 21px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid var(--st-line-strong);
+  background: rgba(255, 255, 255, .68);
+  font-size: 9px;
+  font-weight: 700;
+}
+.dsht-studio__step small {
+  display: block;
+  margin-top: 3px;
+  font-size: 9px;
+  opacity: .85;
+}
+.dsht-studio__step.is-done { color: var(--st-soft); }
+.dsht-studio__step.is-done .dsht-studio__step-num {
+  color: var(--st-teal);
+  border-color: rgba(36, 119, 104, .2);
+  background: var(--st-teal-soft);
+}
+.dsht-studio__step.is-active {
+  color: var(--st-ink);
+  border-color: rgba(40, 103, 168, .18);
+  background: #fff;
+  box-shadow: var(--st-shadow-soft);
+}
+.dsht-studio__step.is-active .dsht-studio__step-num {
+  color: #fff;
+  border-color: transparent;
+  background: var(--st-blue);
+}
+.dsht-studio__divider {
+  height: 1px;
+  margin: 14px 3px 12px;
+  background: var(--st-line);
+}
+.dsht-studio__card-brief {
+  padding: 10px;
+  border: 1px solid var(--st-line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .67);
+}
+.dsht-studio__cover {
+  position: relative;
+  height: 86px;
+  overflow: hidden;
+  border-radius: 9px;
+  border: 1px solid rgba(33, 67, 93, .17);
+  background:
+    radial-gradient(circle at 76% 27%, rgba(255, 244, 210, .88) 0 9%, rgba(255, 244, 210, .16) 10% 21%, transparent 22%),
+    linear-gradient(180deg, #d9e8e8 0%, #96b4bd 46%, #56798b 72%, #324f60 100%);
+}
+.dsht-studio__cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.dsht-studio__cover::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: 40px;
+  background: linear-gradient(180deg, transparent, rgba(15, 39, 51, .84));
+  pointer-events: none;
+}
+.dsht-studio__cover-initial {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: rgba(255, 255, 255, .75);
+  font-family: var(--st-serif);
+  font-size: 36px;
+}
+.dsht-studio__cover-title {
+  position: absolute;
+  left: 10px;
+  right: 10px;
+  bottom: 8px;
+  z-index: 1;
+  color: #fff;
+  font-family: var(--st-serif);
+  font-size: 13px;
+  letter-spacing: .08em;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dsht-studio__card-brief h3 {
+  margin: 9px 0 0;
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.dsht-studio__card-brief p {
+  margin: 3px 0 0;
+  color: var(--st-muted);
+  font-size: 9px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dsht-studio__card-facts {
+  display: grid;
+  gap: 4px;
+  margin-top: 9px;
+  padding-top: 8px;
+  border-top: 1px solid var(--st-line);
+  font-size: 9.5px;
+  color: var(--st-muted);
+}
+.dsht-studio__card-facts div,
+.dsht-studio__kv {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+.dsht-studio__card-facts b,
+.dsht-studio__kv b {
+  color: var(--st-soft);
+  font-weight: 600;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.dsht-studio__kv {
+  padding: 4px 0;
+  color: var(--st-muted);
+  font-size: 9.5px;
+}
+.dsht-studio__kv code {
+  color: var(--st-soft);
+  font-family: var(--st-mono);
+  font-size: 8.8px;
+  overflow-wrap: anywhere;
+}
+.dsht-studio__guide {
+  margin-top: auto;
+  padding: 11px;
+  border-radius: 11px;
+  border: 1px solid rgba(40, 103, 168, .13);
+  background: var(--st-blue-soft);
+  color: var(--st-soft);
+  font-size: 9.5px;
+  line-height: 1.62;
+}
+.dsht-studio__guide b {
+  display: block;
+  margin-bottom: 3px;
+  color: var(--st-blue-deep);
+  font-size: 10px;
+}
+.dsht-studio__workspace {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 20px 24px 16px;
+}
+.dsht-studio__view {
+  display: flex;
+  flex-direction: column;
+  min-height: 100%;
+}
+.dsht-studio__view-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+}
+.dsht-studio__kicker {
+  color: var(--st-blue);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .14em;
+}
+.dsht-studio__view-head h2 {
+  margin: 6px 0 5px;
+  font-family: var(--st-serif);
+  font-size: 27px;
+  font-weight: 550;
+  letter-spacing: .015em;
+  line-height: 1.24;
+}
+.dsht-studio__lead {
+  max-width: 700px;
+  margin: 0;
+  color: var(--st-soft);
+  font-size: 11px;
+  line-height: 1.65;
+}
+.dsht-studio__badge {
+  flex-shrink: 0;
+  padding: 5px 8px;
+  border: 1px solid var(--st-line);
+  border-radius: 8px;
+  color: var(--st-muted);
+  background: rgba(255, 255, 255, .6);
+  font-size: 9px;
+  white-space: nowrap;
+}
+.dsht-studio__progress {
+  display: flex;
+  gap: 6px;
+  margin: 12px 0 11px;
+}
+.dsht-studio__progress span {
+  flex: 1;
+  height: 3px;
+  border-radius: 99px;
+  background: rgba(29, 65, 94, .11);
+}
+.dsht-studio__progress span.is-on {
+  background: linear-gradient(90deg, #4696ab, #705eb6);
+}
+.dsht-studio__alert {
+  margin: 0 0 10px;
+  padding: 9px 11px;
+  border: 1px solid rgba(180, 79, 86, .24);
+  border-radius: 9px;
+  color: #8e353c;
+  background: var(--st-danger-soft);
+  font-size: 10px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.dsht-studio__notice {
+  margin: 0 0 10px;
+  padding: 9px 11px;
+  border: 1px solid rgba(40, 103, 168, .17);
+  border-radius: 9px;
+  color: var(--st-soft);
+  background: var(--st-blue-soft);
+  font-size: 10px;
+  line-height: 1.55;
+}
+.dsht-studio__notice.is-warning {
+  border-color: rgba(177, 130, 66, .23);
+  color: #76572d;
+  background: var(--st-gold-soft);
+}
+.dsht-studio__notice.is-success {
+  border-color: rgba(36, 119, 104, .2);
+  color: var(--st-teal);
+  background: var(--st-teal-soft);
+}
+.dsht-studio__target-panel,
+.dsht-studio__panel,
+.dsht-studio__module-card,
+.dsht-studio__defaults-panel {
+  border: 1px solid var(--st-line);
+  border-radius: 13px;
+  background: var(--st-panel);
+  box-shadow: var(--st-shadow-soft);
+  backdrop-filter: blur(12px);
+}
+.dsht-studio__target-panel {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 12px;
+}
+.dsht-studio__target-icon {
+  width: 34px;
+  height: 34px;
+  flex: 0 0 34px;
+  display: grid;
+  place-items: center;
+  border-radius: 10px;
+  color: #fff;
+  background: linear-gradient(145deg, #2a628f, #6554ab);
+  font-family: var(--st-serif);
+  font-size: 14px;
+  box-shadow: 0 7px 16px rgba(59, 92, 146, .2);
+}
+.dsht-studio__target-copy { flex: 1; min-width: 0; }
+.dsht-studio__target-copy strong {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.dsht-studio__target-copy small {
+  display: block;
+  margin-top: 2px;
+  color: var(--st-muted);
+  font-size: 9px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.dsht-studio__target-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.dsht-studio__chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 7px;
+  border-radius: 99px;
+  font-size: 9px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dsht-studio__chip.is-green { color: var(--st-teal); background: var(--st-teal-soft); }
+.dsht-studio__chip.is-blue { color: var(--st-blue-deep); background: var(--st-blue-soft); }
+.dsht-studio__chip.is-gold { color: var(--st-gold); background: var(--st-gold-soft); }
+.dsht-studio__chip.is-danger { color: var(--st-danger); background: var(--st-danger-soft); }
+.dsht-studio__chip.is-muted { color: var(--st-muted); background: rgba(29, 65, 94, .065); }
+.dsht-studio__boundary {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 7px 10px;
+  border-left: 2px solid #b78a4d;
+  border-radius: 0 8px 8px 0;
+  color: var(--st-soft);
+  background: rgba(151, 102, 38, .06);
+  font-size: 9.5px;
+  line-height: 1.5;
+}
+.dsht-studio__boundary b { color: var(--st-gold); white-space: nowrap; }
+.dsht-studio__module-stack {
+  display: grid;
+  gap: 9px;
+  margin-top: 10px;
+}
+.dsht-studio__module-card { overflow: hidden; }
+.dsht-studio__module-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 11px;
+  border-bottom: 1px solid var(--st-line);
+  background: rgba(255, 255, 255, .38);
+}
+.dsht-studio__module-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  flex-wrap: wrap;
+}
+.dsht-studio__module-name strong { font-size: 11px; font-weight: 700; }
+.dsht-studio__module-name code {
+  color: var(--st-muted);
+  font-family: var(--st-mono);
+  font-size: 9px;
+}
+.dsht-studio__module-kind {
+  padding: 2px 6px;
+  border-radius: 5px;
+  color: var(--st-blue-deep);
+  background: var(--st-blue-soft);
+  font-family: var(--st-mono);
+  font-size: 8px;
+  text-transform: uppercase;
+}
+.dsht-studio__module-kind.is-extension {
+  color: var(--st-gold);
+  background: var(--st-gold-soft);
+}
+.dsht-studio__module-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.dsht-studio__field-table { width: 100%; min-width: 0; }
+.dsht-studio__field-row {
+  display: grid;
+  grid-template-columns: minmax(140px, 1.1fr) minmax(105px, .84fr) minmax(96px, .76fr) 106px;
+  gap: 8px;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 11px;
+  border-bottom: 1px solid rgba(27, 58, 82, .065);
+  color: var(--st-muted);
+  font-size: 9.5px;
+  line-height: 1.4;
+}
+.dsht-studio__field-row:last-child { border-bottom: 0; }
+.dsht-studio__field-row.is-header {
+  min-height: 24px;
+  color: var(--st-faint);
+  background: rgba(28, 62, 89, .025);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .05em;
+}
+.dsht-studio__field-row code {
+  color: var(--st-ink);
+  font-family: var(--st-mono);
+  font-size: 9.5px;
+  overflow-wrap: anywhere;
+}
+.dsht-studio__field-row span { overflow-wrap: anywhere; }
+.dsht-studio__readback {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 9px;
+  font-weight: 600;
+}
+.dsht-studio__readback::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.dsht-studio__readback.is-ok { color: var(--st-teal); }
+.dsht-studio__readback.is-warning { color: var(--st-gold); }
+.dsht-studio__readback.is-muted { color: var(--st-faint); }
+.dsht-studio__module-foot {
+  padding: 6px 11px;
+  border-top: 1px solid var(--st-line);
+  color: var(--st-muted);
+  background: rgba(255, 255, 255, .28);
+  font-size: 9px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.dsht-studio__module-foot code { font-family: var(--st-mono); color: var(--st-soft); }
+.dsht-studio__defaults-panel {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 9px;
+  padding: 9px 11px;
+}
+.dsht-studio__defaults-copy { flex: 1; min-width: 180px; }
+.dsht-studio__defaults-copy strong { display: block; font-size: 10px; }
+.dsht-studio__defaults-copy small {
+  display: block;
+  margin-top: 2px;
+  color: var(--st-muted);
+  font-size: 9px;
+  line-height: 1.45;
+}
+.dsht-studio__default-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 7px;
+  border: 1px solid var(--st-line);
+  border-radius: 7px;
+  color: var(--st-muted);
+  background: rgba(255, 255, 255, .66);
+  font-size: 9px;
+  max-width: 100%;
+}
+.dsht-studio__default-pill code { color: var(--st-ink); font-family: var(--st-mono); overflow-wrap: anywhere; }
+.dsht-studio__default-pill b { color: var(--st-soft); font-weight: 600; overflow-wrap: anywhere; }
+.dsht-studio__panel { margin-top: 9px; padding: 11px 12px; }
+.dsht-studio__panel-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+.dsht-studio__panel-head h3 { margin: 0; font-size: 11px; font-weight: 700; }
+.dsht-studio__panel-head p {
+  margin: 3px 0 0;
+  color: var(--st-muted);
+  font-size: 9px;
+  line-height: 1.45;
+}
+.dsht-studio__form-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+}
+.dsht-studio__form-grid.is-wide { grid-template-columns: 1fr; }
+.dsht-studio__field {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  color: var(--st-soft);
+  font-size: 9.5px;
+}
+.dsht-studio__field > span { color: var(--st-muted); font-weight: 600; }
+.dsht-studio__input,
+.dsht-studio__textarea,
+.dsht-studio__select {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 8px;
+  border: 1px solid var(--st-line-strong);
+  border-radius: 7px;
+  color: var(--st-ink);
+  background: rgba(255, 255, 255, .82);
+  font-size: 10px;
+  line-height: 1.45;
+}
+.dsht-studio__textarea { resize: vertical; min-height: 68px; }
+.dsht-studio__input:disabled,
+.dsht-studio__textarea:disabled,
+.dsht-studio__select:disabled {
+  opacity: .58;
+  cursor: not-allowed;
+}
+.dsht-studio__form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 11px;
+}
+.dsht-studio__source-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dsht-studio__source-list li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 9px;
+  padding: 7px 8px;
+  border: 1px solid var(--st-line);
+  border-radius: 8px;
+  background: rgba(255, 255, 255, .58);
+  font-size: 9.5px;
+}
+.dsht-studio__source-list b { font-weight: 650; overflow-wrap: anywhere; }
+.dsht-studio__source-list span { color: var(--st-muted); white-space: nowrap; }
+.dsht-studio__target-list {
+  display: grid;
+  gap: 7px;
+  margin-top: 8px;
+}
+.dsht-studio__target-choice {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: 100%;
+  padding: 8px 9px;
+  border: 1px solid var(--st-line);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .62);
+  text-align: left;
+}
+.dsht-studio__target-choice.is-selected {
+  border-color: rgba(40, 103, 168, .34);
+  background: rgba(40, 103, 168, .065);
+  box-shadow: inset 0 0 0 1px rgba(40, 103, 168, .12);
+}
+.dsht-studio__target-choice strong { display: block; font-size: 10px; }
+.dsht-studio__target-choice small {
+  display: block;
+  margin-top: 2px;
+  color: var(--st-muted);
+  font-size: 8.7px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.dsht-studio__module-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 8px;
+}
+.dsht-studio__module-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 7px;
+  border: 1px solid var(--st-line);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, .58);
+  color: var(--st-soft);
+  font-size: 9px;
+}
+.dsht-studio__module-toggle input { accent-color: var(--st-blue); }
+.dsht-studio__module-toggle.is-disabled { opacity: .68; }
+.dsht-studio__appearance-strip {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  margin-top: 9px;
+}
+.dsht-studio__slot-card {
+  padding: 9px 10px;
+  border: 1px solid var(--st-line);
+  border-radius: 10px;
+  background: var(--st-panel);
+  box-shadow: var(--st-shadow-soft);
+  min-width: 0;
+}
+.dsht-studio__slot-card small {
+  display: block;
+  color: var(--st-faint);
+  font-size: 7.5px;
+  font-weight: 700;
+  letter-spacing: .1em;
+}
+.dsht-studio__slot-card strong {
+  display: block;
+  margin-top: 4px;
+  font-size: 10px;
+  overflow-wrap: anywhere;
+}
+.dsht-studio__slot-card span {
+  display: block;
+  margin-top: 2px;
+  color: var(--st-teal);
+  font-size: 8.5px;
+}
+.dsht-studio__slot-card span.is-warning { color: var(--st-gold); }
+.dsht-studio__preview-shell {
+  margin-top: 10px;
+  padding: 10px;
+  overflow: hidden;
+  border: 1px solid rgba(201, 180, 143, .28);
+  border-radius: 15px;
+  background: #081116;
+  box-shadow: 0 18px 42px rgba(11, 25, 34, .22);
+}
+.dsht-studio__preview-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 1px 3px 8px;
+  color: #a9bbb9;
+  font-size: 9px;
+}
+.dsht-studio__preview-title {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  color: #ded5c2;
+  font-weight: 650;
+  letter-spacing: .08em;
+}
+.dsht-studio__preview-title i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #d4ae71;
+  box-shadow: 0 0 12px rgba(212, 174, 113, .7);
+}
+.dsht-studio__preview-modes { display: flex; flex-wrap: wrap; gap: 5px; justify-content: flex-end; }
+.dsht-studio__mode-pill {
+  padding: 3px 6px;
+  border: 1px solid rgba(215, 200, 172, .16);
+  border-radius: 6px;
+  color: #91a3a2;
+  font-size: 8px;
+  white-space: nowrap;
+}
+.dsht-studio__mode-pill.is-active {
+  color: #e6c998;
+  border-color: rgba(217, 178, 116, .38);
+  background: rgba(217, 178, 116, .1);
+}
+.dsht-studio__runtime-preview {
+  --rt-bg: #071116;
+  --rt-panel: #0d181d;
+  --rt-ink: #edf2ec;
+  --rt-soft: #dcd7cc;
+  --rt-muted: #8a9d9d;
+  --rt-gold: #d8b276;
+  --rt-line: rgba(219, 205, 176, .15);
+  --rt-card: rgba(255, 255, 255, .045);
+  overflow: hidden;
+  border: 1px solid rgba(215, 197, 163, .16);
+  border-radius: 11px;
+  background: var(--rt-bg);
+  color: var(--rt-ink);
+}
+.dsht-studio__runtime-preview[data-preview-theme="mist"] {
+  --rt-bg: #eef4f6;
+  --rt-panel: #ffffff;
+  --rt-ink: #152531;
+  --rt-soft: #3f5264;
+  --rt-muted: #657a8b;
+  --rt-gold: #876025;
+  --rt-line: rgba(30, 70, 98, .15);
+  --rt-card: rgba(28, 66, 92, .045);
+  border-color: rgba(40, 80, 112, .18);
+}
+.dsht-studio__preview-body {
+  display: grid;
+  grid-template-columns: 42px minmax(0, 1fr) 128px;
+  gap: 10px;
+  min-height: 380px;
+  padding: 10px;
+}
+.dsht-studio__runtime-spine {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 3px 0;
+  border-right: 1px solid var(--rt-line);
+}
+.dsht-studio__runtime-spine strong {
+  max-height: 180px;
+  color: var(--rt-gold);
+  font-family: var(--st-serif);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: .12em;
+  writing-mode: vertical-rl;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dsht-studio__runtime-spine span {
+  width: 8px;
+  height: 8px;
+  flex: 0 0 8px;
+  border: 1px solid color-mix(in srgb, var(--rt-gold) 55%, transparent);
+  border-radius: 50%;
+}
+.dsht-studio__runtime-spine span.is-active { background: var(--rt-gold); }
+.dsht-studio__runtime-spine small {
+  margin-top: auto;
+  color: var(--rt-muted);
+  font-size: 7px;
+  letter-spacing: .09em;
+  writing-mode: vertical-rl;
+}
+.dsht-studio__runtime-page {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  padding: 12px 13px 10px;
+  border: 1px solid var(--rt-line);
+  border-radius: 10px;
+  background: var(--rt-panel);
+}
+.dsht-studio__runtime-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--rt-line);
+}
+.dsht-studio__runtime-location {
+  color: var(--rt-ink);
+  font-family: var(--st-serif);
+  font-size: 16px;
+  overflow-wrap: anywhere;
+}
+.dsht-studio__runtime-meta {
+  margin-top: 2px;
+  color: var(--rt-muted);
+  font-size: 8px;
+  overflow-wrap: anywhere;
+}
+.dsht-studio__runtime-sample {
+  padding: 3px 6px;
+  border: 1px solid color-mix(in srgb, var(--rt-gold) 34%, transparent);
+  border-radius: 5px;
+  color: var(--rt-gold);
+  font-size: 7.5px;
+  white-space: nowrap;
+}
+.dsht-studio__runtime-story {
+  flex: 1;
+  min-height: 0;
+  padding: 10px 2px 8px;
+  color: var(--rt-soft);
+  font-family: var(--st-serif);
+  font-size: 10px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+}
+.dsht-studio__runtime-story p { margin: 0 0 7px; }
+.dsht-studio__runtime-story p:last-child { margin-bottom: 0; }
+.dsht-studio__runtime-system {
+  padding-top: 7px;
+  border-top: 1px solid var(--rt-line);
+  color: var(--rt-muted);
+  font-family: var(--st-sans);
+  font-size: 8px;
+  line-height: 1.5;
+}
+.dsht-studio__runtime-input {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 7px 8px;
+  border: 1px solid var(--rt-line);
+  border-radius: 8px;
+  background: var(--rt-card);
+  color: var(--rt-muted);
+  font-size: 8.5px;
+}
+.dsht-studio__runtime-phone {
+  align-self: center;
+  width: 122px;
+  height: 300px;
+  padding: 4px;
+  border: 2px solid color-mix(in srgb, var(--rt-gold) 35%, transparent);
+  border-radius: 22px;
+  background: #050b0e;
+  box-shadow: 0 14px 28px rgba(0, 0, 0, .3);
+}
+.dsht-studio__runtime-preview[data-preview-theme="mist"] .dsht-studio__runtime-phone {
+  background: #dce6eb;
+  box-shadow: 0 12px 24px rgba(37, 67, 88, .18);
+}
+.dsht-studio__phone-screen {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+  padding: 17px 7px 7px;
+  border-radius: 16px;
+  background: var(--rt-panel);
+}
+.dsht-studio__phone-island {
+  position: absolute;
+  left: 50%;
+  top: 5px;
+  width: 34px;
+  height: 8px;
+  border-radius: 99px;
+  background: #030708;
+  transform: translateX(-50%);
+}
+.dsht-studio__phone-title {
+  color: var(--rt-gold);
+  font-size: 8px;
+  font-weight: 700;
+  letter-spacing: .07em;
+  text-align: center;
+}
+.dsht-studio__phone-card {
+  margin-top: 6px;
+  padding: 6px;
+  border: 1px solid var(--rt-line);
+  border-radius: 7px;
+  background: var(--rt-card);
+  color: var(--rt-muted);
+  font-size: 7.2px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.dsht-studio__phone-card b {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--rt-ink);
+  font-size: 7.5px;
+  font-weight: 650;
+}
+.dsht-studio__phone-card.is-warning { color: var(--rt-gold); }
+.dsht-studio__phone-avatar {
+  width: 100%;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 5px;
+  margin-bottom: 3px;
+  display: block;
+}
+.dsht-studio__phone-version {
+  position: absolute;
+  left: 7px;
+  right: 7px;
+  bottom: 7px;
+  padding-top: 5px;
+  border-top: 1px solid var(--rt-line);
+  color: var(--rt-muted);
+  font-size: 6.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dsht-studio__preview-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 9px;
+  padding: 8px 10px;
+  border: 1px solid var(--st-line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .62);
+}
+.dsht-studio__preview-note p {
+  margin: 0;
+  color: var(--st-muted);
+  font-size: 9px;
+  line-height: 1.5;
+}
+.dsht-studio__preview-note b { color: var(--st-soft); }
+.dsht-studio__preview-note-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex-shrink: 0;
+}
+.dsht-studio__release-list { display: grid; gap: 7px; }
+.dsht-studio__release-item {
+  padding: 9px 10px;
+  border: 1px solid var(--st-line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .64);
+}
+.dsht-studio__release-item.is-active {
+  border-color: rgba(40, 103, 168, .3);
+  background: rgba(40, 103, 168, .055);
+}
+.dsht-studio__release-head {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dsht-studio__release-head strong {
+  font-family: var(--st-mono);
+  font-size: 10.5px;
+}
+.dsht-studio__release-meta {
+  margin-top: 4px;
+  color: var(--st-muted);
+  font-size: 8.8px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.dsht-studio__release-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+.dsht-studio__release-detail {
+  margin-top: 9px;
+  padding: 10px;
+  border: 1px solid var(--st-line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .72);
+}
+.dsht-studio__release-detail h4 { margin: 0 0 6px; font-size: 10.5px; }
+.dsht-studio__diff-list {
+  display: grid;
+  gap: 4px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  color: var(--st-soft);
+  font-size: 9px;
+  line-height: 1.5;
+}
+.dsht-studio__diagnostics {
+  display: grid;
+  gap: 5px;
+  margin: 7px 0 0;
+  padding: 0;
+  list-style: none;
+}
+.dsht-studio__diagnostic {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  padding: 6px 8px;
+  border: 1px solid var(--st-line);
+  border-radius: 7px;
+  background: rgba(255, 255, 255, .58);
+  color: var(--st-soft);
+  font-size: 9px;
+  line-height: 1.45;
+}
+.dsht-studio__diagnostic.is-error {
+  border-color: rgba(180, 79, 86, .22);
+  color: #8e353c;
+  background: var(--st-danger-soft);
+}
+.dsht-studio__inspector {
+  min-width: 0;
+  min-height: 0;
+  overflow: auto;
+  padding: 18px 15px 14px;
+  border-left: 1px solid var(--st-line);
+  background: rgba(255, 255, 255, .56);
+}
+.dsht-studio__inspect-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 9px;
+  margin-bottom: 10px;
+}
+.dsht-studio__inspect-head h2 {
+  margin: 0;
+  font-family: var(--st-serif);
+  font-size: 17px;
+  font-weight: 550;
+}
+.dsht-studio__inspect-head span { color: var(--st-muted); font-size: 9px; }
+.dsht-studio__metrics {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+}
+.dsht-studio__metric {
+  padding: 8px 5px;
+  border: 1px solid var(--st-line);
+  border-radius: 9px;
+  background: rgba(255, 255, 255, .7);
+  text-align: center;
+}
+.dsht-studio__metric b {
+  display: block;
+  color: var(--st-blue-deep);
+  font-size: 14px;
+  line-height: 1.1;
+}
+.dsht-studio__metric span {
+  display: block;
+  margin-top: 2px;
+  color: var(--st-muted);
+  font-size: 8px;
+}
+.dsht-studio__ins-card {
+  margin-top: 8px;
+  padding: 10px 11px;
+  border: 1px solid var(--st-line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .68);
+}
+.dsht-studio__ins-card h3 {
+  margin: 0 0 6px;
+  color: var(--st-soft);
+  font-size: 10px;
+  font-weight: 750;
+  letter-spacing: .03em;
+}
+.dsht-studio__check-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  color: var(--st-muted);
+  font-size: 9px;
+  line-height: 1.4;
+}
+.dsht-studio__check-row span:last-child {
+  color: var(--st-teal);
+  font-weight: 600;
+  text-align: right;
+}
+.dsht-studio__check-row span.is-warning { color: var(--st-gold); }
+.dsht-studio__check-row span.is-danger { color: var(--st-danger); }
+.dsht-studio__warning {
+  margin-top: 8px;
+  padding: 8px 9px;
+  border: 1px solid rgba(177, 130, 66, .22);
+  border-radius: 9px;
+  background: var(--st-gold-soft);
+  color: #76572d;
+  font-size: 9px;
+  line-height: 1.55;
+}
+.dsht-studio__binding-card {
+  margin-top: 8px;
+  padding: 10px 11px;
+  border: 1px solid rgba(40, 103, 168, .17);
+  border-radius: 10px;
+  background: var(--st-blue-soft);
+}
+.dsht-studio__binding-top {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dsht-studio__binding-top span { color: var(--st-muted); font-size: 8.8px; }
+.dsht-studio__binding-top strong {
+  margin-left: auto;
+  color: var(--st-blue-deep);
+  font-family: var(--st-mono);
+  font-size: 12px;
+}
+.dsht-studio__binding-card p {
+  margin: 5px 0 0;
+  color: var(--st-soft);
+  font-size: 8.8px;
+  line-height: 1.5;
+}
+.dsht-studio__binding-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.dsht-studio__actions {
+  display: grid;
+  gap: 6px;
+  margin-top: 10px;
+}
+.dsht-studio__safe-note {
+  margin: 6px 0 0;
+  color: var(--st-muted);
+  font-size: 8.2px;
+  line-height: 1.5;
+  text-align: center;
+}
+.dsht-studio__preview-status {
+  padding: 11px;
+  border: 1px solid rgba(36, 119, 104, .18);
+  border-radius: 11px;
+  background: linear-gradient(145deg, rgba(36, 119, 104, .11), rgba(255, 255, 255, .56));
+}
+.dsht-studio__preview-status h3 {
+  margin: 0;
+  color: var(--st-teal);
+  font-size: 11px;
+}
+.dsht-studio__preview-status p {
+  margin: 3px 0 0;
+  color: var(--st-muted);
+  font-size: 8.8px;
+  line-height: 1.5;
+}
+.dsht-studio__status-list {
+  display: grid;
+  gap: 4px;
+  margin-top: 8px;
+}
+.dsht-studio__status-list span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--st-soft);
+  font-size: 9px;
+}
+.dsht-studio__status-list span::before {
+  content: "✓";
+  width: 14px;
+  height: 14px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  color: var(--st-teal);
+  background: rgba(36, 119, 104, .1);
+  font-size: 8px;
+  font-weight: 700;
+}
+.dsht-studio__slot-check {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 0;
+  border-bottom: 1px solid rgba(27, 58, 82, .06);
+  color: var(--st-muted);
+  font-size: 9px;
+  line-height: 1.4;
+}
+.dsht-studio__slot-check:last-child { border-bottom: 0; }
+.dsht-studio__slot-check b { color: var(--st-soft); font-weight: 600; }
+.dsht-studio__slot-check span { text-align: right; font-weight: 600; }
+.dsht-studio__slot-check span.is-ok { color: var(--st-teal); }
+.dsht-studio__slot-check span.is-warning { color: var(--st-gold); }
+.dsht-studio__slot-check span.is-danger { color: var(--st-danger); }
+.dsht-studio__loading {
+  display: grid;
+  place-items: center;
+  min-height: 50vh;
+  padding: 30px;
+  color: var(--st-muted);
+  font-size: 12px;
+  text-align: center;
+}
+.dsht-studio__loading strong { display: block; margin-bottom: 5px; color: var(--st-ink); font-size: 15px; }
+.dsht-studio__empty {
+  padding: 22px;
+  border: 1px dashed var(--st-line-strong);
+  border-radius: 12px;
+  color: var(--st-muted);
+  background: rgba(255, 255, 255, .45);
+  font-size: 10.5px;
+  line-height: 1.65;
+  text-align: center;
+}
+.dsht-studio__empty strong { display: block; margin-bottom: 4px; color: var(--st-ink); font-size: 12px; }
+.dsht-studio__empty .dsht-studio__btn { margin-top: 10px; }
+.dsht-studio__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 20;
+  display: grid;
+  place-items: center;
+  padding: 18px;
+  background: rgba(14, 27, 38, .42);
+  backdrop-filter: blur(4px);
+}
+.dsht-studio__confirm {
+  width: min(420px, 100%);
+  padding: 16px;
+  border: 1px solid var(--st-line-strong);
+  border-radius: 13px;
+  background: var(--st-paper);
+  color: var(--st-ink);
+  box-shadow: 0 24px 70px rgba(12, 29, 43, .28);
+}
+.dsht-studio__confirm h3 { margin: 0 0 6px; font-family: var(--st-serif); font-size: 18px; font-weight: 550; }
+.dsht-studio__confirm p { margin: 0; color: var(--st-soft); font-size: 10.5px; line-height: 1.65; }
+.dsht-studio__confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 7px;
+  margin-top: 13px;
+}
+.dsht-studio__footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 0 22px;
+  border-top: 1px solid var(--st-line);
+  background: rgba(255, 255, 255, .5);
+  color: var(--st-muted);
+  font-size: 8.5px;
+  letter-spacing: .02em;
+}
+.dsht-studio__sr-only {
+  position: absolute!important;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+@media (max-width: 1240px) {
+  .dsht-studio__shell { grid-template-columns: 214px minmax(0, 1fr) 302px; }
+  .dsht-studio__workspace { padding: 18px 20px 14px; }
+  .dsht-studio__field-row { grid-template-columns: minmax(126px, 1.05fr) minmax(96px, .8fr) minmax(84px, .72fr) 98px; }
+  .dsht-studio__preview-body { grid-template-columns: 38px minmax(0, 1fr) 112px; }
+  .dsht-studio__runtime-phone { width: 108px; height: 278px; }
+}
+@media (max-width: 1100px) {
+  .dsht-studio { height: auto; min-height: 100vh; overflow: visible; }
+  .dsht-studio__app { height: auto; min-height: 100vh; grid-template-rows: auto auto auto; }
+  .dsht-studio__topbar { min-height: 64px; flex-wrap: wrap; padding: 10px 16px; }
+  .dsht-studio__context { display: none; }
+  .dsht-studio__shell { grid-template-columns: 204px minmax(0, 1fr); }
+  .dsht-studio__inspector {
+    grid-column: 1 / -1;
+    border-left: 0;
+    border-top: 1px solid var(--st-line);
+  }
+  .dsht-studio__rail { overflow: visible; }
+  .dsht-studio__workspace { overflow: visible; }
+  .dsht-studio__guide { margin-top: 14px; }
+}
+@media (max-width: 760px) {
+  .dsht-studio__brand p { max-width: 180px; }
+  .dsht-studio__status-pill { display: none; }
+  .dsht-studio__top-actions { width: 100%; flex-wrap: wrap; }
+  .dsht-studio__shell { display: block; }
+  .dsht-studio__rail {
+    border-right: 0;
+    border-bottom: 1px solid var(--st-line);
+    padding: 11px 14px;
+  }
+  .dsht-studio__rail-label, .dsht-studio__divider, .dsht-studio__card-brief, .dsht-studio__guide { display: none; }
+  .dsht-studio__rail-steps { display: flex; flex-wrap: wrap; gap: 5px; }
+  .dsht-studio__step {
+    width: auto;
+    margin: 0;
+    padding: 8px 9px 8px 35px;
+    font-size: 10px;
+  }
+  .dsht-studio__step small { display: none; }
+  .dsht-studio__step-num { top: 7px; left: 8px; }
+  .dsht-studio__workspace { padding: 16px 13px; }
+  .dsht-studio__view-head h2 { font-size: 23px; }
+  .dsht-studio__target-panel,
+  .dsht-studio__panel-head,
+  .dsht-studio__defaults-panel,
+  .dsht-studio__preview-note { flex-wrap: wrap; }
+  .dsht-studio__form-grid { grid-template-columns: 1fr; }
+  .dsht-studio__field-row { display: block; padding: 8px 10px; }
+  .dsht-studio__field-row.is-header { display: none; }
+  .dsht-studio__field-row > * { display: block; margin-top: 2px; }
+  .dsht-studio__field-row > :first-child { margin-top: 0; }
+  .dsht-studio__appearance-strip { grid-template-columns: 1fr; }
+  .dsht-studio__preview-body { grid-template-columns: 32px minmax(0, 1fr); min-height: 360px; }
+  .dsht-studio__runtime-phone { display: none; }
+  .dsht-studio__preview-bar { align-items: flex-start; flex-wrap: wrap; }
+  .dsht-studio__footer { height: auto; min-height: 28px; padding: 7px 14px; flex-wrap: wrap; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dsht-studio * { transition-duration: .01ms !important; scroll-behavior: auto !important; }
+}
+`;
+
+function studioError(code, message, cause) {
+  const error = new Error(message || code, cause === undefined ? undefined : { cause });
+  error.code = code;
+  return error;
+}
+
+function studioPublicError(error, fallbackCode = "PROGRAM_STUDIO_UI_FAILED") {
+  return {
+    code: typeof error?.code === "string" ? error.code : fallbackCode,
+    message: String(error?.message || error || "Studio 操作失败"),
+  };
+}
+
+function studioPlainObject(value) {
+  return Boolean(value) && typeof value === "object" && !Array.isArray(value);
+}
+
+function studioLines(value) {
+  return String(value ?? "")
+    .split(/\r?\n/u)
+    .map(line => line.trim())
+    .filter(Boolean);
+}
+
+function studioLinesFrom(value, fallback) {
+  if (typeof value === "string") return studioLines(value);
+  if (Array.isArray(value)) {
+    return value.map(item => String(item ?? "").trim()).filter(Boolean);
+  }
+  return Array.isArray(fallback) ? fallback.map(item => String(item ?? "")) : [];
+}
+
+function studioDraftFromModel(model) {
+  const body = model?.model ?? {};
+  const template = studioPlainObject(body.defaultTemplate)
+    ? body.defaultTemplate
+    : {
+        protagonist: body.protagonist,
+        scene: body.scene,
+        cast: body.cast,
+        relationships: body.relationships,
+      };
+  return {
+    displayName: template?.protagonist?.displayName ?? "",
+    identity: template?.protagonist?.identity ?? "",
+    location: template?.scene?.location ?? "",
+    time: template?.scene?.time ?? "",
+    situation: template?.scene?.situation ?? "",
+    cast: Array.isArray(template?.cast) ? template.cast.join("\n") : "",
+    relationships: Array.isArray(template?.relationships)
+      ? template.relationships
+          .map(item => item.person + " | " + item.relation)
+          .join("\n")
+      : "",
+    presentationTheme: body?.presentation?.themeId ?? "inherit",
+    presentationBackground: body?.presentation?.background?.kind ?? "none",
+    portraitNames: Array.isArray(body?.presentation?.portraits)
+      ? body.presentation.portraits
+          .map(item => item.characterName)
+          .join("\n")
+      : "",
+    allowedActions: Array.isArray(body.allowedActions)
+      ? body.allowedActions.join("\n")
+      : "",
+    minimumRules: Array.isArray(body.minimumRules)
+      ? body.minimumRules.join("\n")
+      : "",
+    limitations: Array.isArray(body.limitations)
+      ? body.limitations.join("\n")
+      : "",
+    requiredConfirmations: Array.isArray(body.requiredConfirmations)
+      ? body.requiredConfirmations.join("\n")
+      : "",
+  };
+}
+
+function studioBodyFromDraft(model, draft) {
+  const relationships = studioLines(draft?.relationships)
+    .map(line => {
+      const parts = line.split(/\s*[|｜]\s*/u);
+      if (parts.length < 2) return null;
+      const person = parts[0].trim();
+      const relation = parts.slice(1).join(" | ").trim();
+      return person && relation ? { person, relation } : null;
+    })
+    .filter(Boolean);
+  const protagonist = {
+    displayName: String(draft?.displayName ?? "").trim(),
+    identity: String(draft?.identity ?? "").trim(),
+  };
+  const scene = {
+    location: String(draft?.location ?? "").trim(),
+    time: String(draft?.time ?? "").trim(),
+    situation: String(draft?.situation ?? "").trim(),
+  };
+  const cast = studioLines(draft?.cast);
+  const portraitNames = studioLines(draft?.portraitNames).slice(0, 8);
+  const presentation = {
+    schemaVersion: 1,
+    themeId: ["inherit", "deep", "mist"].includes(draft?.presentationTheme)
+      ? draft.presentationTheme
+      : "inherit",
+    background: {
+      kind: ["none", "card-cover"].includes(draft?.presentationBackground)
+        ? draft.presentationBackground
+        : "none",
+    },
+    portraits: portraitNames.map((characterName, index) => ({
+      slotId: "portrait-" + (index + 1),
+      characterName,
+      source: "cast-asset",
+    })),
+  };
+  const hasTemplate = Boolean(
+    protagonist.displayName
+      || protagonist.identity
+      || scene.location
+      || scene.time
+      || scene.situation
+      || cast.length
+      || relationships.length,
+  );
+  return {
+    ...(hasTemplate
+      ? {
+          defaultTemplate: {
+            protagonist,
+            scene,
+            ...(cast.length ? { cast } : {}),
+            ...(relationships.length ? { relationships } : {}),
+          },
+        }
+      : {}),
+    presentation,
+    stateVariables: Array.isArray(model?.model?.stateVariables)
+      ? model.model.stateVariables
+      : [],
+    allowedActions: studioLinesFrom(
+      draft?.allowedActions,
+      model?.model?.allowedActions,
+    ),
+    minimumRules: studioLinesFrom(
+      draft?.minimumRules,
+      model?.model?.minimumRules,
+    ),
+    limitations: studioLinesFrom(
+      draft?.limitations,
+      model?.model?.limitations,
+    ),
+    requiredConfirmations: studioLinesFrom(
+      draft?.requiredConfirmations,
+      model?.model?.requiredConfirmations,
+    ),
+  };
+}
+
+function studioDraftDirty(model, draft) {
+  if (!model || !draft) return false;
+  try {
+    return JSON.stringify(studioBodyFromDraft(model, draft))
+      !== JSON.stringify(studioBodyFromDraft(model, studioDraftFromModel(model)));
+  } catch {
+    return true;
+  }
+}
+
+function studioSafeAssetUrl(value) {
+  return typeof value === "string"
+    && value.length <= 2000
+    && /^\/api\/dsh-tavern\/[A-Za-z0-9._~!$&'()*+,;=:@%/?#-]+$/u.test(value)
+    && !value.includes("..")
+    && !value.includes("\\")
+    ? value
+    : null;
+}
+
+function studioShortDigest(value) {
+  if (typeof value !== "string" || !value) return "—";
+  return value.length > 26 ? value.slice(0, 23) + "…" : value;
+}
+
+function studioCardName(card, data, cardId) {
+  return data?.record?.cardName
+    || card?.name
+    || card?.fileName
+    || data?.record?.model?.cardRef?.cardId
+    || cardId;
+}
+
+function studioSafeFilenamePart(value) {
+  const normalized = String(value ?? "")
+    .replace(/[\\/:*?"<>|\u0000-\u001f]/g, "_")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, 48);
+  return normalized || "config";
+}
+
+function studioConfigFilename(cardName, revision, releaseVersion = null) {
+  return "dsht-program-config-"
+    + studioSafeFilenamePart(cardName)
+    + "-r" + (revision ?? "draft")
+    + (releaseVersion ? "-" + studioSafeFilenamePart(releaseVersion) : "")
+    + ".json";
+}
+
+function studioTextBytes(value) {
+  const text = String(value ?? "");
+  if (typeof TextEncoder !== "undefined") {
+    return new TextEncoder().encode(text).length;
+  }
+  return text.length * 3;
+}
+
+async function studioReadFileText(file) {
+  if (typeof file?.text === "function") {
+    return String(await file.text());
+  }
+  if (typeof FileReader !== "undefined") {
+    return await new Promise((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(String(reader.result ?? ""));
+      reader.onerror = () => reject(
+        reader.error || new Error("无法读取所选配置文件"),
+      );
+      reader.readAsText(file);
+    });
+  }
+  throw studioError(
+    "PROGRAM_STUDIO_CONFIG_READ_UNAVAILABLE",
+    "当前客户端无法读取本地配置文件",
+  );
+}
+
+function studioDownloadConfig(filename, config) {
+  if (typeof document === "undefined"
+    || typeof Blob === "undefined"
+    || typeof URL === "undefined"
+    || typeof URL.createObjectURL !== "function") {
+    return false;
+  }
+  const blob = new Blob(
+    [JSON.stringify(config, null, 2) + "\n"],
+    { type: "application/json" },
+  );
+  const url = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = filename;
+  anchor.rel = "noopener";
+  if (document.body?.appendChild) {
+    document.body.appendChild(anchor);
+    anchor.click();
+    if (typeof anchor.remove === "function") anchor.remove();
+  } else {
+    anchor.click();
+  }
+  if (typeof URL.revokeObjectURL === "function") {
+    setTimeout(() => {
+      try {
+        URL.revokeObjectURL(url);
+      } catch {}
+    }, 0);
+  }
+  return true;
+}
+
+function installStudioStyles() {
+  if (typeof document === "undefined") return () => {};
+  const existing = document.getElementById?.(STUDIO_STYLE_ID);
+  if (existing) return () => {};
+  const style = document.createElement("style");
+  style.id = STUDIO_STYLE_ID;
+  style.textContent = STUDIO_STYLES;
+  (document.head || document.documentElement).appendChild(style);
+  return () => style.remove();
+}
+
+function studioEnabledModules(model) {
+  if (!model?.model) return [];
+  const enabled = new Set(
+    (model.model.modules ?? [])
+      .filter(module => module.enabled === true)
+      .map(module => module.moduleId),
+  );
+  return enabled;
+}
+
+function studioModuleSummaries(model) {
+  const body = model?.model ?? {};
+  const target = body.targetCapability ?? null;
+  const enabled = studioEnabledModules(model);
+  if (target) {
+    return target.modules.map(module => ({
+      moduleId: module.moduleId,
+      moduleVersion: module.moduleVersion,
+      required: module.required === true,
+      targetKind: module.targetKind,
+      enabled: enabled.has(module.moduleId),
+      fields: module.fields,
+      readbackFields: new Set(module.readbackFields),
+    }));
+  }
+  const variables = Array.isArray(body.stateVariables)
+    ? body.stateVariables
+    : [];
+  return (body.modules ?? []).map(module => ({
+    moduleId: module.moduleId,
+    moduleVersion: module.moduleVersion,
+    required: module.moduleId === "scene-core",
+    targetKind: module.moduleId === "scene-core" ? "core" : "extension",
+    enabled: module.enabled === true,
+    fields: variables.map(variable => ({
+      path: variable.path,
+      type: variable.type,
+      required: variable.required,
+    })),
+    readbackFields: new Set(
+      variables
+        .filter(variable => variable.path.startsWith("scene.")
+          && variable.path !== "scene.lastAction")
+        .map(variable => variable.path),
+    ),
+  }));
+}
+
+function studioReadbackCount(model) {
+  return studioModuleSummaries(model)
+    .filter(module => module.enabled)
+    .reduce((count, module) => count + module.fields.filter(field =>
+      module.readbackFields.has(field.path)).length, 0);
+}
+
+function studioFieldConstraints(field) {
+  const parts = [];
+  if (Array.isArray(field.enum) && field.enum.length) {
+    parts.push("可选值 " + field.enum.join(" / "));
+  }
+  if (field.minLength !== undefined || field.maxLength !== undefined) {
+    parts.push(
+      (field.minLength ?? 0)
+      + "–"
+      + (field.maxLength ?? "∞")
+      + " 字符",
+    );
+  }
+  if (field.minimum !== undefined || field.maximum !== undefined) {
+    parts.push(
+      (field.minimum ?? "-∞")
+      + "–"
+      + (field.maximum ?? "∞"),
+    );
+  }
+  if (field.maxItems !== undefined) {
+    parts.push("最多 " + field.maxItems + " 项");
+  }
+  return parts.length ? parts.join(" · ") : "无额外约束";
+}
+
+function studioReleaseModel(detail) {
+  if (!detail?.release || !detail?.artifacts) return null;
+  const artifact = detail.release.payload?.artifacts?.find(item =>
+    item.kind === "model");
+  if (!artifact) return null;
+  return detail.artifacts[artifact.storageKey] ?? null;
+}
+
+function studioCompareModels(currentModel, releaseModel) {
+  if (!releaseModel) return ["Release 中没有可读取的模型 artifact。"];
+  if (!currentModel) return ["当前 Studio 没有活动模型，只展示该 Release 的保存结果。"];
+  const changes = [];
+  if (currentModel.modelDigest === releaseModel.modelDigest) {
+    return ["与当前模型摘要完全一致。"];
+  }
+  if (currentModel.model.targetCapability?.adapterId
+    !== releaseModel.model.targetCapability?.adapterId) {
+    changes.push(
+      "目标能力："
+      + (releaseModel.model.targetCapability?.adapterId ?? "scene-core")
+      + " → "
+      + (currentModel.model.targetCapability?.adapterId ?? "scene-core"),
+    );
+  }
+  const currentModules = new Map((currentModel.model.modules ?? []).map(module => [
+    module.moduleId,
+    module.enabled === true,
+  ]));
+  const releaseModules = new Map((releaseModel.model.modules ?? []).map(module => [
+    module.moduleId,
+    module.enabled === true,
+  ]));
+  for (const [moduleId, enabled] of currentModules) {
+    if (!releaseModules.has(moduleId)) {
+      changes.push("当前模型新增模块：" + moduleId);
+    } else if (releaseModules.get(moduleId) !== enabled) {
+      changes.push(
+        "模块 " + moduleId + "："
+        + (releaseModules.get(moduleId) ? "启用" : "停用")
+        + " → "
+        + (enabled ? "启用" : "停用"),
+      );
+    }
+  }
+  for (const moduleId of releaseModules.keys()) {
+    if (!currentModules.has(moduleId)) {
+      changes.push("当前模型移除模块：" + moduleId);
+    }
+  }
+  const currentVars = new Set(
+    (currentModel.model.stateVariables ?? []).map(variable => variable.path),
+  );
+  const releaseVars = new Set(
+    (releaseModel.model.stateVariables ?? []).map(variable => variable.path),
+  );
+  const added = [...currentVars].filter(path => !releaseVars.has(path));
+  const removed = [...releaseVars].filter(path => !currentVars.has(path));
+  if (added.length) changes.push("新增字段：" + added.slice(0, 4).join("、"));
+  if (removed.length) changes.push("移除字段：" + removed.slice(0, 4).join("、"));
+  if (!changes.length) {
+    changes.push("字段路径和模块数量一致；差异来自模型内容或 Digest。");
+  }
+  changes.push(
+    "模型摘要：" + studioShortDigest(releaseModel.modelDigest)
+    + " → " + studioShortDigest(currentModel.modelDigest),
+  );
+  return changes;
+}
+
+function openProgramStudioWorkspace({
+  tavernUi,
+  React,
+  pluginName,
+  cardId,
+  gameId = null,
+  cards = [],
+  onClose,
+} = {}) {
+  if (!tavernUi || typeof tavernUi.callHost !== "function") {
+    throw new TypeError("Program Studio requires tavernUi.callHost");
+  }
+  if (typeof tavernUi.openOverlay !== "function") {
+    throw studioError(
+      "PROGRAM_STUDIO_OVERLAY_UNAVAILABLE",
+      "当前酒馆版本不支持独立 Studio 工作区",
+    );
+  }
+  if (!React
+    || typeof React.createElement !== "function"
+    || typeof React.useState !== "function"
+    || typeof React.useEffect !== "function") {
+    throw new TypeError("Program Studio requires the DSH-provided React runtime");
+  }
+  if (typeof pluginName !== "string" || !pluginName) {
+    throw new TypeError("Program Studio requires the package name");
+  }
+  if (typeof cardId !== "string" || !cardId.trim()) {
+    throw studioError(
+      "PROGRAM_STUDIO_CARD_ID_INVALID",
+      "Studio 需要非空 cardId",
+    );
+  }
+  if (onClose !== undefined && typeof onClose !== "function") {
+    throw new TypeError("Program Studio onClose must be a function");
+  }
+  let active = true;
+  let overlay = null;
+  const targetGameId = typeof gameId === "string" && gameId.trim()
+    ? gameId.trim()
+    : null;
+  const closeFallback = () => {
+    if (!active) return;
+    if (overlay && typeof overlay.close === "function") {
+      overlay.close();
+      return;
+    }
+    active = false;
+    if (typeof onClose === "function") onClose();
+  };
+  try {
+    overlay = tavernUi.openOverlay({
+      ...(targetGameId ? { gameId: targetGameId } : {}),
+      dismissible: false,
+      render: ({ gameId: renderedGameId, close } = {}) => {
+        if (!active) return null;
+        const closeNow = () => {
+          if (typeof close === "function") close();
+          else closeFallback();
+        };
+        return React.createElement(ProgramStudioWorkspace, {
+          tavernUi,
+          React,
+          pluginName,
+          cardId,
+          gameId: renderedGameId || targetGameId,
+          cards: Array.isArray(cards) ? cards : [],
+          close: closeNow,
+        });
+      },
+      onClose: () => {
+        if (!active) return;
+        active = false;
+        if (typeof onClose === "function") onClose();
+      },
+    });
+  } catch (error) {
+    active = false;
+    throw error;
+  }
+  return {
+    get active() { return active; },
+    close() { closeFallback(); },
+  };
+}
+
+function ProgramStudioWorkspace({
+  tavernUi,
+  React,
+  pluginName,
+  cardId,
+  gameId = null,
+  cards = [],
+  close,
+} = {}) {
+  const h = React.createElement;
+  const handlerName = pluginName + "/studio";
+  const [modelState, setModelState] = React.useState({
+    loading: true,
+    busy: false,
+    data: null,
+    error: null,
+    notice: "",
+  });
+  const [step, setStep] = React.useState(1);
+  const [draft, setDraft] = React.useState(null);
+  const [targets, setTargets] = React.useState({
+    loading: false,
+    data: null,
+    error: null,
+  });
+  const [targetChoice, setTargetChoice] = React.useState(null);
+  const [previewReleaseId, setPreviewReleaseId] = React.useState(null);
+  const [previewState, setPreviewState] = React.useState({
+    loading: false,
+    data: null,
+    error: null,
+  });
+  const [releaseState, setReleaseState] = React.useState({
+    loading: false,
+    releaseId: null,
+    detail: null,
+    error: null,
+  });
+  const [configState, setConfigState] = React.useState({
+    loading: false,
+    preview: null,
+    config: null,
+    error: null,
+  });
+  const [confirmState, setConfirmState] = React.useState(null);
+
+  const data = modelState.data;
+  const record = data?.record ?? null;
+  const model = record?.model ?? null;
+  const card = (Array.isArray(cards) ? cards : []).find(item =>
+    item?.cardId === cardId) ?? null;
+  const cardName = studioCardName(card, data, cardId);
+  const revision = record?.revision ?? 0;
+  const dirty = studioDraftDirty(model, draft);
+  const busy = modelState.busy === true || configState.loading === true;
+  const latestBuild = record?.latestBuild ?? null;
+  const binding = record?.binding ?? null;
+  const releases = Array.isArray(record?.releases) ? record.releases : [];
+  const diagnostics = Array.isArray(data?.diagnostics) ? data.diagnostics : [];
+  const modules = studioModuleSummaries(model);
+  const enabledModules = modules.filter(module => module.enabled);
+  const readbackTotal = studioReadbackCount(model);
+  const currentTarget = model?.model?.targetCapability ?? null;
+  const targetsData = targets.data;
+  const candidates = Array.isArray(targetsData?.candidates)
+    ? targetsData.candidates
+    : [];
+  const selectedCandidate = targetChoice
+    ? candidates.find(candidate => candidate.adapterId === targetChoice.adapterId) ?? null
+    : null;
+  const currentTargetStale = Boolean(
+    currentTarget && targetsData?.selectedTarget?.status === "stale",
+  );
+  const selectedReleaseDetail = releaseState.detail ?? null;
+  const selectedReleaseModel = studioReleaseModel(selectedReleaseDetail);
+  const diffLines = selectedReleaseDetail
+    ? studioCompareModels(model, selectedReleaseModel)
+    : [];
+  const stepInfo = STUDIO_STEPS[step - 1] ?? STUDIO_STEPS[0];
+
+  function setDraftField(key) {
+    return event => {
+      const value = event?.target?.value ?? "";
+      setDraft(previous => ({
+        ...(previous ?? studioDraftFromModel(model)),
+        [key]: value,
+      }));
+    };
+  }
+
+  function reportUiError(message, code = "PROGRAM_STUDIO_UI_VALIDATION") {
+    setModelState(previous => ({
+      ...previous,
+      error: { code, message },
+      notice: "",
+    }));
+  }
+
+  async function loadStudio() {
+    setModelState(previous => ({
+      ...previous,
+      loading: previous.data === null,
+      busy: true,
+      error: null,
+      notice: "",
+    }));
+    try {
+      const next = await tavernUi.callHost(handlerName, {
+        op: "read",
+        cardId,
+      });
+      setModelState({
+        loading: false,
+        busy: false,
+        data: next,
+        error: null,
+        notice: "",
+      });
+      setDraft(next?.record?.model
+        ? studioDraftFromModel(next.record.model)
+        : null);
+      setConfigState({
+        loading: false,
+        preview: null,
+        config: null,
+        error: null,
+      });
+      setTargets({ loading: false, data: null, error: null });
+      setTargetChoice(null);
+      setPreviewReleaseId(null);
+      setPreviewState({ loading: false, data: null, error: null });
+      setReleaseState({
+        loading: false,
+        releaseId: null,
+        detail: null,
+        error: null,
+      });
+    } catch (error) {
+      setModelState(previous => ({
+        ...previous,
+        loading: false,
+        busy: false,
+        error: studioPublicError(error, "读取 Studio 失败"),
+      }));
+    }
+  }
+
+  async function performStudioOperation(
+    operation,
+    payload = {},
+    options = {},
+  ) {
+    setModelState(previous => ({
+      ...previous,
+      busy: true,
+      error: null,
+      notice: "",
+    }));
+    try {
+      const response = await tavernUi.callHost(handlerName, {
+        op: operation,
+        cardId,
+        ...payload,
+      });
+      const nextData = response?.studio ?? response;
+      setModelState(previous => ({
+        ...previous,
+        busy: false,
+        data: nextData?.record ? nextData : previous.data,
+        error: null,
+        notice: options.notice ?? "",
+      }));
+      if (options.resetDraft === true) {
+        setDraft(nextData?.record?.model
+          ? studioDraftFromModel(nextData.record.model)
+          : null);
+      }
+      setConfigState({
+        loading: false,
+        preview: null,
+        config: null,
+        error: null,
+      });
+      return nextData;
+    } catch (error) {
+      setModelState(previous => ({
+        ...previous,
+        busy: false,
+        error: studioPublicError(error, "Studio 操作失败"),
+      }));
+      return null;
+    }
+  }
+
+  function clearConfigImport() {
+    setConfigState({
+      loading: false,
+      preview: null,
+      config: null,
+      error: null,
+    });
+  }
+
+  async function exportStudioConfig(releaseId = null) {
+    if (busy) return null;
+    if (releaseId === null && dirty) {
+      reportUiError(
+        "请先保存当前草稿，再导出当前配置。",
+        "PROGRAM_STUDIO_CONFIG_DIRTY",
+      );
+      return null;
+    }
+    setModelState(previous => ({
+      ...previous,
+      busy: true,
+      error: null,
+      notice: "",
+    }));
+    try {
+      const payload = { op: "export-config", cardId };
+      if (releaseId) payload.releaseId = releaseId;
+      const config = await tavernUi.callHost(handlerName, payload);
+      if (!studioPlainObject(config)) {
+        throw studioError(
+          "PROGRAM_STUDIO_CONFIG_INVALID",
+          "Studio 返回的配置不是有效对象",
+        );
+      }
+      const release = releaseId
+        ? releases.find(item => item.releaseId === releaseId) ?? null
+        : null;
+      const filename = studioConfigFilename(
+        cardName,
+        revision,
+        release?.releaseVersion ?? null,
+      );
+      const downloaded = studioDownloadConfig(filename, config);
+      setModelState(previous => ({
+        ...previous,
+        busy: false,
+        error: null,
+        notice: downloaded
+          ? "已导出 DSHT 配置；不包含卡片、世界书正文、Release 或运行状态"
+          : "配置已通过服务端校验，但当前环境不支持自动下载",
+      }));
+      return config;
+    } catch (error) {
+      setModelState(previous => ({
+        ...previous,
+        busy: false,
+        error: studioPublicError(error, "导出配置失败"),
+        notice: "",
+      }));
+      return null;
+    }
+  }
+
+  function openImportFilePicker() {
+    if (busy || modelState.loading) return;
+    const input = typeof document !== "undefined"
+      ? document.getElementById("dsht-studio-import-file")
+      : null;
+    if (input && typeof input.click === "function") {
+      input.value = "";
+      input.click();
+      return;
+    }
+    setConfigState({
+      loading: false,
+      preview: null,
+      config: null,
+      error: {
+        code: "PROGRAM_STUDIO_CONFIG_READ_UNAVAILABLE",
+        message: "当前环境无法打开配置文件选择器。",
+      },
+    });
+  }
+
+  async function handleConfigFileChange(event) {
+    const file = event?.target?.files?.[0] ?? null;
+    if (event?.target) {
+      try {
+        event.target.value = "";
+      } catch {}
+    }
+    if (!file || busy) return;
+    if (Number.isSafeInteger(file.size)
+      && file.size > STUDIO_CONFIG_MAX_BYTES) {
+      setConfigState({
+        loading: false,
+        preview: null,
+        config: null,
+        error: {
+          code: "PROGRAM_STUDIO_CONFIG_TOO_LARGE",
+          message: "配置文件超过 256 KiB 上限。",
+        },
+      });
+      return;
+    }
+    setConfigState({
+      loading: true,
+      preview: null,
+      config: null,
+      error: null,
+    });
+    try {
+      const text = await studioReadFileText(file);
+      if (studioTextBytes(text) > STUDIO_CONFIG_MAX_BYTES) {
+        throw studioError(
+          "PROGRAM_STUDIO_CONFIG_TOO_LARGE",
+          "配置文件超过 256 KiB 上限。",
+        );
+      }
+      let parsed;
+      try {
+        parsed = JSON.parse(text);
+      } catch (cause) {
+        throw studioError(
+          "PROGRAM_STUDIO_CONFIG_INVALID",
+          "所选文件不是有效的 JSON 配置。",
+          cause,
+        );
+      }
+      const preview = await tavernUi.callHost(handlerName, {
+        op: "preview-config-import",
+        cardId,
+        config: parsed,
+      });
+      setConfigState({
+        loading: false,
+        preview,
+        config: parsed,
+        error: null,
+      });
+    } catch (error) {
+      setConfigState({
+        loading: false,
+        preview: null,
+        config: null,
+        error: studioPublicError(error, "导入配置校验失败"),
+      });
+    }
+  }
+
+  async function applyImportedConfig(config) {
+    if (!config || busy) return null;
+    setConfigState(previous => ({
+      ...previous,
+      loading: true,
+      error: null,
+    }));
+    setModelState(previous => ({
+      ...previous,
+      busy: true,
+      error: null,
+      notice: "",
+    }));
+    try {
+      const response = await tavernUi.callHost(handlerName, {
+        op: "apply-config-import",
+        cardId,
+        expectedRevision: revision,
+        config,
+      });
+      const nextData = response?.studio ?? response;
+      if (!nextData?.record) {
+        throw studioError(
+          "PROGRAM_STUDIO_CONFIG_RESPONSE_INVALID",
+          "Studio 没有返回保存后的模型记录。",
+        );
+      }
+      setModelState({
+        loading: false,
+        busy: false,
+        data: nextData,
+        error: null,
+        notice: "已保存为新的可编辑草稿；未创建宿主对局，也未改动旧 Release 或 Session",
+      });
+      setDraft(nextData?.record?.model
+        ? studioDraftFromModel(nextData.record.model)
+        : null);
+      clearConfigImport();
+      setTargets({ loading: false, data: null, error: null });
+      setTargetChoice(null);
+      setPreviewReleaseId(null);
+      setPreviewState({ loading: false, data: null, error: null });
+      setReleaseState({
+        loading: false,
+        releaseId: null,
+        detail: null,
+        error: null,
+      });
+      setStep(2);
+      return nextData;
+    } catch (error) {
+      setModelState(previous => ({
+        ...previous,
+        busy: false,
+      }));
+      setConfigState(previous => ({
+        ...previous,
+        loading: false,
+        error: studioPublicError(error, "保存导入草稿失败"),
+      }));
+      return null;
+    }
+  }
+
+  function requestSaveImportedConfig() {
+    if (!configState.config || busy) return;
+    if (dirty) {
+      requestConfirm("apply-import", {
+        config: configState.config,
+      }, {
+        title: "覆盖当前未保存修改？",
+        message: "保存导入配置会替换编辑器中的草稿并生成新的 Program Model revision；"
+          + "旧 Release 引用、Binding 指向和已有 Session 不会被改写。",
+        confirmLabel: "保存为新草稿",
+        danger: true,
+      });
+      return;
+    }
+    void applyImportedConfig(configState.config);
+  }
+
+  async function saveDraft() {
+    if (!model || !draft) {
+      reportUiError(
+        "请先在“卡片与来源”中生成 Program Model。",
+        "PROGRAM_STUDIO_MODEL_REQUIRED",
+      );
+      return false;
+    }
+    if (busy) return false;
+    const body = studioBodyFromDraft(model, draft);
+    const result = await performStudioOperation("save", {
+      expectedRevision: revision,
+      body,
+    }, {
+      resetDraft: true,
+      notice: "草稿已保存",
+    });
+    return result !== null;
+  }
+
+  async function generateModel() {
+    if (busy) return null;
+    const result = await performStudioOperation("generate", {
+      expectedRevision: revision,
+    }, {
+      resetDraft: true,
+      notice: "Program Model 已生成",
+    });
+    if (result) {
+      setTargets({ loading: false, data: null, error: null });
+      setTargetChoice(null);
+      setPreviewReleaseId(null);
+      setStep(2);
+    }
+    return result;
+  }
+
+  async function loadTargets() {
+    setTargets(previous => ({ ...previous, loading: true, error: null }));
+    try {
+      const result = await tavernUi.callHost(handlerName, {
+        op: "read-targets",
+        cardId,
+      });
+      setTargets({ loading: false, data: result, error: null });
+    } catch (error) {
+      setTargets({
+        loading: false,
+        data: null,
+        error: studioPublicError(error, "读取目标能力失败"),
+      });
+    }
+  }
+
+  async function applyTarget(adapterId, enabledModuleIds) {
+    if (busy) return null;
+    if (dirty) {
+      reportUiError("请先保存当前草稿，再切换目标能力。");
+      return null;
+    }
+    const payload = {
+      expectedRevision: revision,
+      adapterId,
+    };
+    if (adapterId !== null) {
+      payload.enabledModuleIds = Array.isArray(enabledModuleIds)
+        ? enabledModuleIds
+        : [];
+    }
+    const result = await performStudioOperation("select-target", payload, {
+      resetDraft: true,
+      notice: adapterId === null
+        ? "已切回 scene-core 参考模型"
+        : "目标能力已应用",
+    });
+    if (result) {
+      setTargets({ loading: false, data: null, error: null });
+      setTargetChoice(null);
+    }
+    return result;
+  }
+
+  async function loadPreview(releaseId = previewReleaseId) {
+    setPreviewState({ loading: true, data: null, error: null });
+    try {
+      const payload = { op: "preview", cardId };
+      if (releaseId) payload.releaseId = releaseId;
+      if (typeof gameId === "string" && gameId.trim()) payload.gameId = gameId.trim();
+      const result = await tavernUi.callHost(handlerName, payload);
+      setPreviewState({ loading: false, data: result, error: null });
+    } catch (error) {
+      setPreviewState({
+        loading: false,
+        data: null,
+        error: studioPublicError(error, "试读读取失败"),
+      });
+    }
+  }
+
+  async function loadReleaseDetail(releaseId) {
+    setReleaseState({
+      loading: true,
+      releaseId,
+      detail: null,
+      error: null,
+    });
+    try {
+      const detail = await tavernUi.callHost(handlerName, {
+        op: "read-release",
+        cardId,
+        releaseId,
+      });
+      setReleaseState({
+        loading: false,
+        releaseId,
+        detail,
+        error: null,
+      });
+    } catch (error) {
+      setReleaseState({
+        loading: false,
+        releaseId,
+        detail: null,
+        error: studioPublicError(error, "读取 Release 详情失败"),
+      });
+    }
+  }
+
+  async function buildCurrentModel() {
+    if (busy) return null;
+    if (dirty) {
+      reportUiError("请先保存草稿，再构建当前模型。");
+      return null;
+    }
+    const result = await performStudioOperation("build", {
+      expectedRevision: revision,
+    });
+    if (result) {
+      const status = result.build?.status
+        ?? result.record?.latestBuild?.status
+        ?? "failed";
+      setModelState(previous => ({
+        ...previous,
+        notice: status === "succeeded"
+          ? "构建通过"
+          : "构建失败，请查看诊断",
+      }));
+    }
+    return result;
+  }
+
+  async function publishCurrentBuild() {
+    if (busy) return null;
+    if (dirty) {
+      reportUiError("请先保存草稿，再发布 Release。");
+      return null;
+    }
+    if (!latestBuild
+      || latestBuild.status !== "succeeded"
+      || latestBuild.modelRef?.modelDigest !== model?.modelDigest) {
+      reportUiError("当前没有与已保存模型匹配的成功 Build。");
+      return null;
+    }
+    const result = await performStudioOperation("publish", {
+      expectedRevision: revision,
+      buildId: latestBuild.buildId,
+    }, {
+      notice: "已发布新的不可变 Release",
+    });
+    if (result?.release?.releaseVersion) {
+      setModelState(previous => ({
+        ...previous,
+        notice: "已发布 Release " + result.release.releaseVersion,
+      }));
+    }
+    return result;
+  }
+
+  async function selectReleaseBinding(releaseId) {
+    if (busy) return null;
+    return performStudioOperation("select-binding", {
+      expectedRevision: revision,
+      releaseId,
+    }, {
+      notice: "已设为下一局默认 Release；现有 Session 不受影响",
+    });
+  }
+
+  function requestConfirm(kind, payload, copy) {
+    setConfirmState({
+      kind,
+      ...(payload ?? {}),
+      ...copy,
+    });
+  }
+
+  function requestClose() {
+    if (dirty) {
+      requestConfirm("close", {}, {
+        title: "关闭 Studio？",
+        message: "当前有未保存的修改。关闭后，本次未保存内容不会保留。",
+        confirmLabel: "放弃修改并关闭",
+        danger: true,
+      });
+      return;
+    }
+    if (typeof close === "function") close();
+  }
+
+  async function confirmExecute() {
+    const action = confirmState;
+    if (!action) return;
+    setConfirmState(null);
+    if (action.kind === "close") {
+      if (typeof close === "function") close();
+      return;
+    }
+    if (action.kind === "apply-import") {
+      await applyImportedConfig(action.config);
+      return;
+    }
+    if (action.kind === "regenerate") {
+      await generateModel();
+      return;
+    }
+    if (action.kind === "reset-scene") {
+      await applyTarget(null, []);
+      return;
+    }
+    if (action.kind === "archive") {
+      const result = await performStudioOperation("archive-release", {
+        expectedRevision: revision,
+        releaseId: action.releaseId,
+      }, {
+        notice: "Release 已归档；旧 Session 仍可读取",
+      });
+      if (result) {
+        setReleaseState(previous => previous.releaseId === action.releaseId
+          ? { loading: false, releaseId: null, detail: null, error: null }
+          : previous);
+      }
+      return;
+    }
+    if (action.kind === "revoke") {
+      const result = await performStudioOperation("revoke-release", {
+        expectedRevision: revision,
+        releaseId: action.releaseId,
+      }, {
+        notice: "Release 已撤回；锁定该版本的旧 Session 将失败关闭",
+      });
+      if (result) {
+        setReleaseState(previous => previous.releaseId === action.releaseId
+          ? { loading: false, releaseId: null, detail: null, error: null }
+          : previous);
+      }
+    }
+  }
+
+  function goStep(next) {
+    setModelState(previous => ({
+      ...previous,
+      error: null,
+      notice: "",
+    }));
+    setStep(next);
+  }
+
+  function selectTargetCandidate(candidate) {
+    setTargetChoice(previous => {
+      if (previous?.adapterId === candidate.adapterId) return previous;
+      const required = Array.isArray(candidate.requiredModuleIds)
+        ? candidate.requiredModuleIds
+        : candidate.modules.filter(module => module.required).map(module => module.moduleId);
+      return {
+        adapterId: candidate.adapterId,
+        enabledModuleIds: [...required],
+      };
+    });
+  }
+
+  function toggleTargetModule(moduleId, checked) {
+    setTargetChoice(previous => {
+      if (!previous) return previous;
+      const candidate = candidates.find(item =>
+        item.adapterId === previous.adapterId);
+      if (!candidate) return previous;
+      const required = new Set(
+        Array.isArray(candidate.requiredModuleIds)
+          ? candidate.requiredModuleIds
+          : candidate.modules.filter(module => module.required).map(module => module.moduleId),
+      );
+      const enabled = new Set(previous.enabledModuleIds ?? []);
+      if (checked) enabled.add(moduleId);
+      else enabled.delete(moduleId);
+      for (const id of required) enabled.add(id);
+      return {
+        ...previous,
+        enabledModuleIds: candidate.modules
+          .map(module => module.moduleId)
+          .filter(id => enabled.has(id)),
+      };
+    });
+  }
+
+  async function applySelectedTarget() {
+    if (!targetChoice?.adapterId || !selectedCandidate) return;
+    await applyTarget(targetChoice.adapterId, targetChoice.enabledModuleIds);
+  }
+
+  function openDraftPreview() {
+    setPreviewReleaseId(null);
+    if (step === 4) void loadPreview(null);
+    else setStep(4);
+  }
+
+  function openReleasePreview(releaseId) {
+    setPreviewReleaseId(releaseId);
+    setStep(4);
+  }
+
+  async function handleTopPrimary() {
+    if (busy) return;
+    if (step === 1) {
+      if (!model) {
+        await generateModel();
+        return;
+      }
+      goStep(2);
+      return;
+    }
+    if (step >= 2 && step <= 4) {
+      if (dirty) {
+        const saved = await saveDraft();
+        if (!saved) return;
+        if (step === 3) {
+          setTargets({ loading: false, data: null, error: null });
+        }
+      }
+      goStep(step + 1);
+      return;
+    }
+    if (dirty) {
+      await saveDraft();
+      return;
+    }
+    if (latestBuild?.status === "succeeded"
+      && latestBuild.modelRef?.modelDigest === model?.modelDigest) {
+      await publishCurrentBuild();
+    } else {
+      await buildCurrentModel();
+    }
+  }
+
+  function topPrimaryLabel() {
+    if (step === 1) return model ? "下一步：程序模型" : "读取并生成模型";
+    if (step === 2) return dirty ? "保存并下一步" : "下一步：模块与字段";
+    if (step === 3) return dirty ? "保存并下一步" : "下一步：外观与试读";
+    if (step === 4) return dirty ? "保存并下一步" : "下一步：构建与发布";
+    if (dirty) return "保存草稿";
+    return latestBuild?.status === "succeeded"
+      && latestBuild.modelRef?.modelDigest === model?.modelDigest
+      ? "发布为 Release"
+      : "构建当前模型";
+  }
+
+  React.useEffect(() => installStudioStyles(), []);
+
+  React.useEffect(() => {
+    void loadStudio();
+  }, [cardId]);
+
+  React.useEffect(() => {
+    if (step === 3
+      && model
+      && !targets.data
+      && !targets.loading
+      && !targets.error) {
+      void loadTargets();
+    }
+  }, [step, cardId, revision, targets.data]);
+
+  React.useEffect(() => {
+    if (!targets.data) return;
+    setTargetChoice(previous => {
+      if (previous
+        && candidates.some(candidate =>
+          candidate.adapterId === previous.adapterId)) {
+        return previous;
+      }
+      if (currentTarget) {
+        const match = candidates.find(candidate =>
+          candidate.adapterId === currentTarget.adapterId
+          && candidate.capabilityDigest === currentTarget.capabilityDigest);
+        if (match) {
+          return {
+            adapterId: match.adapterId,
+            enabledModuleIds: (model?.model?.modules ?? [])
+              .filter(module => module.enabled === true)
+              .map(module => module.moduleId),
+          };
+        }
+      }
+      if (candidates.length === 1) {
+        const candidate = candidates[0];
+        return {
+          adapterId: candidate.adapterId,
+          enabledModuleIds: [
+            ...(Array.isArray(candidate.requiredModuleIds)
+              ? candidate.requiredModuleIds
+              : candidate.modules
+                  .filter(module => module.required)
+                  .map(module => module.moduleId)),
+          ],
+        };
+      }
+      return previous;
+    });
+  }, [targets.data, model?.modelDigest]);
+
+  React.useEffect(() => {
+    if (step === 4 && record) {
+      void loadPreview(previewReleaseId);
+    }
+  }, [
+    step,
+    previewReleaseId,
+    cardId,
+    revision,
+    data?.cardRevision,
+  ]);
+
+  React.useEffect(() => {
+    if (typeof document === "undefined") return undefined;
+    const onKeyDown = event => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        if (confirmState) {
+          setConfirmState(null);
+        } else if (dirty) {
+          requestClose();
+        } else if (typeof close === "function") {
+          close();
+        }
+        return;
+      }
+      if (event.key !== "Tab") return;
+      const selector = confirmState
+        ? ".dsht-studio__confirm"
+        : "#dsht-program-studio";
+      const scope = document.querySelector(selector);
+      if (!scope) return;
+      const focusables = Array.from(scope.querySelectorAll(
+        "button:not([disabled]), input:not([disabled]), textarea:not([disabled]), "
+        + "select:not([disabled]), a[href], [tabindex]:not([tabindex='-1'])",
+      )).filter(node => node.hidden !== true);
+      if (!focusables.length) return;
+      const first = focusables[0];
+      const last = focusables[focusables.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown, true);
+    return () => document.removeEventListener("keydown", onKeyDown, true);
+  }, [confirmState, dirty]);
+
+  React.useEffect(() => {
+    if (typeof document === "undefined") return;
+    const target = document.getElementById("dsht-studio-close");
+    if (target && typeof target.focus === "function") target.focus();
+  }, []);
+
+  React.useEffect(() => {
+    if (!confirmState || typeof document === "undefined") return;
+    const target = document.getElementById("dsht-studio-confirm-cancel")
+      || document.getElementById("dsht-studio-confirm-ok");
+    if (target && typeof target.focus === "function") target.focus();
+  }, [confirmState]);
+
+  function renderProgress() {
+    return h("div", {
+      className: "dsht-studio__progress",
+      "aria-hidden": "true",
+    }, STUDIO_STEPS.map(item => h("span", {
+      key: item.number,
+      className: item.number <= step ? "is-on" : "",
+    })));
+  }
+
+  function renderViewHead(kicker, title, lead, badge) {
+    return h("div", { className: "dsht-studio__view-head" },
+      h("div", null,
+        h("div", { className: "dsht-studio__kicker" }, kicker),
+        h("h2", null, title),
+        h("p", { className: "dsht-studio__lead" }, lead),
+      ),
+      badge ? h("span", { className: "dsht-studio__badge" }, badge) : null,
+    );
+  }
+
+  function renderNotice() {
+    const nodes = [];
+    if (modelState.error) {
+      nodes.push(h("p", {
+        key: "error",
+        className: "dsht-studio__alert",
+        role: "alert",
+      }, modelState.error.message));
+    }
+    if (modelState.notice) {
+      nodes.push(h("p", {
+        key: "notice",
+        className: "dsht-studio__notice is-success",
+        role: "status",
+      }, modelState.notice));
+    }
+    return nodes.length ? nodes : null;
+  }
+
+  function renderCover() {
+    const imageUrl = studioSafeAssetUrl(card?.imageUrl);
+    return h("div", { className: "dsht-studio__cover" },
+      imageUrl
+        ? h("img", { src: imageUrl, alt: "" })
+        : h("span", {
+            className: "dsht-studio__cover-initial",
+            "aria-hidden": "true",
+          }, String(cardName).trim().slice(0, 1) || "稿"),
+      h("span", { className: "dsht-studio__cover-title" }, cardName),
+    );
+  }
+
+  function renderCardFacts() {
+    const targetLabel = currentTarget
+      ? currentTarget.adapterId
+      : model
+        ? "scene-core 参考"
+        : "—";
+    return h("div", { className: "dsht-studio__card-facts" },
+      h("div", null,
+        h("span", null, "卡片 revision"),
+        h("b", null, data?.cardRevision ?? "—"),
+      ),
+      h("div", null,
+        h("span", null, "Studio revision"),
+        h("b", null, record ? revision : "—"),
+      ),
+      h("div", null,
+        h("span", null, "模型版本"),
+        h("b", null, model ? "rev " + model.modelRevision : "未生成"),
+      ),
+      h("div", null,
+        h("span", null, "目标能力"),
+        h("b", null, targetLabel),
+      ),
+      h("div", null,
+        h("span", null, "下一局默认"),
+        h("b", null, binding?.releaseRef?.releaseVersion ?? "未绑定"),
+      ),
+    );
+  }
+
+  function renderRail() {
+    return h("aside", { className: "dsht-studio__rail" },
+      h("div", { className: "dsht-studio__rail-label" },
+        h("span", null, "PROGRAM DOSSIER"),
+        h("span", null, "5 个阶段"),
+      ),
+      h("div", { className: "dsht-studio__rail-steps" },
+        STUDIO_STEPS.map(item => {
+          const done = item.number < step
+            || (item.number === 1 && Boolean(model) && step > 1);
+          return h("button", {
+            key: item.number,
+            type: "button",
+            className: "dsht-studio__step"
+              + (item.number === step ? " is-active" : "")
+              + (done ? " is-done" : ""),
+            "aria-current": item.number === step ? "step" : undefined,
+            "data-studio-step": item.number,
+            onClick: () => goStep(item.number),
+          },
+            h("span", {
+              className: "dsht-studio__step-num",
+              "aria-hidden": "true",
+            }, done ? "✓" : item.number),
+            item.label,
+            h("small", null, item.hint),
+          );
+        }),
+      ),
+      h("div", { className: "dsht-studio__divider" }),
+      h("div", { className: "dsht-studio__card-brief" },
+        renderCover(),
+        h("h3", null, cardName),
+        h("p", null, "卡片 · " + cardId),
+        renderCardFacts(),
+      ),
+      h("div", { className: "dsht-studio__guide" },
+        h("b", null, "适配层边界"),
+        "Studio 只编排宿主引擎需要的模块、字段契约、默认值与受控外观；不执行规则，不复制卡片正文，也不覆盖已有 Session。",
+      ),
+    );
+  }
+
+  function renderConfigFileInput() {
+    return h("input", {
+      id: "dsht-studio-import-file",
+      type: "file",
+      accept: ".json,application/json",
+      className: "dsht-studio__file-input",
+      tabIndex: -1,
+      "aria-hidden": "true",
+      "data-studio-import-file": "true",
+      disabled: busy || modelState.loading,
+      onChange: event => {
+        void handleConfigFileChange(event);
+      },
+    });
+  }
+
+  function renderConfigImportPanel() {
+    if (!configState.loading && !configState.error && !configState.preview) {
+      return null;
+    }
+    const preview = configState.preview;
+    const summary = studioPlainObject(preview?.summary)
+      ? preview.summary
+      : {};
+    const target = studioPlainObject(summary.target) ? summary.target : null;
+    const moduleIds = Array.isArray(summary.enabledModuleIds)
+      ? summary.enabledModuleIds.filter(item => typeof item === "string")
+      : [];
+    const diagnostics = Array.isArray(preview?.diagnostics)
+      ? preview.diagnostics
+      : [];
+    return h("section", {
+      className: "dsht-studio__panel dsht-studio__config-import",
+      "data-studio-config-import": configState.loading
+        ? "loading"
+        : configState.error
+          ? "error"
+          : "preview",
+    },
+      h("div", { className: "dsht-studio__panel-head" },
+        h("div", null,
+          h("h3", null, "导入配置预览"),
+          h("p", null,
+            "文件只在这里做只读校验；点击“保存为新草稿”前，不会改写当前 Studio 记录。",
+          ),
+        ),
+        h("span", { className: "dsht-studio__chip is-gold" }, "未写入"),
+      ),
+      configState.loading
+        ? h("p", { className: "dsht-studio__lead" },
+            "正在核对卡片 revision、来源 Digest、模块与目标能力…",
+          )
+        : null,
+      configState.error
+        ? h("p", {
+            className: "dsht-studio__alert",
+            role: "alert",
+          }, configState.error.message)
+        : null,
+      preview
+        ? h("div", null,
+            h("div", { className: "dsht-studio__kv" },
+              h("span", null, "卡片与 revision"),
+              h("b", null,
+                (preview.cardId ?? cardId)
+                + " · rev " + (preview.cardRevision ?? "—"),
+              ),
+            ),
+            h("div", { className: "dsht-studio__kv" },
+              h("span", null, "当前 Studio revision"),
+              h("b", null, preview.recordRevision ?? revision),
+            ),
+            h("div", { className: "dsht-studio__kv" },
+              h("span", null, "来源集合"),
+              h("b", null,
+                (Array.isArray(summary.sources) ? summary.sources.length : 0)
+                + " 个 · " + studioShortDigest(summary.sourceDigest),
+              ),
+            ),
+            h("div", { className: "dsht-studio__kv" },
+              h("span", null, "Engine Profile"),
+              h("b", null,
+                summary.engineProfileRef?.profileId
+                  ? summary.engineProfileRef.profileId
+                    + "@" + summary.engineProfileRef.profileVersion
+                  : "—",
+              ),
+            ),
+            h("div", { className: "dsht-studio__kv" },
+              h("span", null, "目标能力"),
+              h("b", null, target
+                ? target.adapterId + "@" + target.adapterVersion
+                : "scene-core 参考",
+              ),
+            ),
+            h("div", { className: "dsht-studio__kv" },
+              h("span", null, "启用模块"),
+              h("b", null, moduleIds.join(" / ") || "未声明"),
+            ),
+            h("div", { className: "dsht-studio__kv" },
+              h("span", null, "模型摘要"),
+              h("b", null,
+                (summary.stateVariableCount ?? 0) + " 个变量 · "
+                + (summary.allowedActionCount ?? 0) + " 条行动",
+              ),
+            ),
+            h("p", {
+              className: "dsht-studio__notice"
+                + (preview.buildReady ? " is-success" : " is-warning"),
+            }, preview.buildReady
+              ? "结构与目标能力兼容，保存后可直接继续编辑或构建。"
+              : "结构与目标能力兼容，但当前草稿还未满足构建条件；保存后可继续补全。",
+            ),
+            diagnostics.length
+              ? h("ul", { className: "dsht-studio__diagnostics" },
+                  diagnostics.map(item => h("li", {
+                    key: item.code + ":" + item.message,
+                    className: "dsht-studio__diagnostic"
+                      + (item.severity === "error" ? " is-error" : ""),
+                  },
+                    h("strong", null, item.severity),
+                    h("span", null, item.message),
+                  )),
+                )
+              : null,
+            h("p", { className: "dsht-studio__safe-note" },
+              "保存导入配置不会创建宿主对局、不会自动 Build/Publish/Bind，"
+                + "也不会改写旧 Release 指向、UsageLedger 或已有 Session。",
+            ),
+            h("div", { className: "dsht-studio__form-actions" },
+              h("button", {
+                type: "button",
+                className: "dsht-studio__btn is-primary",
+                disabled: busy || !configState.config,
+                onClick: requestSaveImportedConfig,
+              }, busy ? "处理中…" : "保存为新草稿"),
+              h("button", {
+                type: "button",
+                className: "dsht-studio__btn",
+                disabled: busy,
+                onClick: clearConfigImport,
+              }, "取消导入"),
+            ),
+          )
+        : null,
+      configState.error
+        ? h("div", { className: "dsht-studio__form-actions" },
+            h("button", {
+              type: "button",
+              className: "dsht-studio__btn",
+              onClick: clearConfigImport,
+            }, "关闭提示"),
+          )
+        : null,
+    );
+  }
+
+  function renderSourcesStep() {
+    if (!model) {
+      return h("div", null,
+        h("div", { className: "dsht-studio__empty" },
+          h("strong", null, "这张卡还没有 Program Model"),
+          h("span", null,
+            "生成会读取当前卡与受限世界书引用，建立卡片级程序定义；"
+            + "不选中某一局开场，也不复制整张卡或世界书正文。",
+          ),
+          h("div", { className: "dsht-studio__form-actions" },
+            h("button", {
+              type: "button",
+              className: "dsht-studio__btn is-primary",
+              disabled: busy || modelState.loading,
+              onClick: () => void generateModel(),
+            }, busy ? "正在读取…" : "读取卡片并生成模型"),
+            h("button", {
+              type: "button",
+              className: "dsht-studio__btn",
+              disabled: busy || modelState.loading,
+              onClick: openImportFilePicker,
+            }, "导入配置"),
+          ),
+        ),
+        renderConfigFileInput(),
+        renderConfigImportPanel(),
+      );
+    }
+    const sources = Array.isArray(model.sourceSetRef?.sources)
+      ? model.sourceSetRef.sources
+      : [];
+    const limitations = Array.isArray(model.model?.limitations)
+      ? model.model.limitations
+      : [];
+    return h("div", null,
+      renderViewHead(
+        "01 / 卡片与来源",
+        "先确认这张卡，以及 Studio 读取了什么。",
+        "来源只保留卡片与受限世界书的有界引用和摘要；真实正文仍由宿主持有。修改模型不会改写原卡。",
+        "示意信息来自真实 Studio 记录",
+      ),
+      renderProgress(),
+      h("div", { className: "dsht-studio__panel" },
+        h("div", { className: "dsht-studio__panel-head" },
+          h("div", null,
+            h("h3", null, cardName),
+            h("p", null, "卡片 ID：" + cardId),
+          ),
+          h("span", {
+            className: "dsht-studio__chip " + (data?.stale?.model
+              ? "is-gold"
+              : "is-green"),
+          }, data?.stale?.model ? "卡片已更新" : "来源匹配"),
+        ),
+        h("div", { className: "dsht-studio__kv" },
+          h("span", null, "当前卡片 revision"),
+          h("b", null, data?.cardRevision ?? "—"),
+        ),
+        h("div", { className: "dsht-studio__kv" },
+          h("span", null, "模型 revision / Digest"),
+          h("b", null, "rev " + model.modelRevision + " · " + studioShortDigest(model.modelDigest)),
+        ),
+        h("div", { className: "dsht-studio__kv" },
+          h("span", null, "模型范围"),
+          h("b", null, data?.record?.modelScope === "program" ? "Program Model v2" : "旧版场景模型"),
+        ),
+        data?.stale?.model
+          ? h("p", { className: "dsht-studio__warning" },
+              "卡片 revision 已变化。请重新生成或复核字段后再构建和发布。",
+            )
+          : null,
+        h("div", { className: "dsht-studio__form-actions" },
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn is-primary",
+            disabled: busy || modelState.loading,
+            onClick: () => goStep(2),
+          }, "下一步：程序模型"),
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn",
+            disabled: busy || modelState.loading,
+            onClick: () => requestConfirm("regenerate", {}, {
+              title: "重新生成程序模型？",
+              message: "会重新读取卡片与来源并覆盖当前草稿模型；已发布 Release 不变，未保存修改会丢失。",
+              confirmLabel: "重新生成",
+              danger: true,
+            }),
+          }, "重新读取卡片并生成"),
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn",
+            disabled: busy || modelState.loading,
+            onClick: openImportFilePicker,
+          }, "导入配置"),
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn",
+            disabled: busy || modelState.loading || !model,
+            onClick: () => void exportStudioConfig(),
+          }, "导出当前配置"),
+        ),
+        renderConfigFileInput(),
+        renderConfigImportPanel(),
+      ),
+      h("div", { className: "dsht-studio__panel" },
+        h("div", { className: "dsht-studio__panel-head" },
+          h("div", null,
+            h("h3", null, "来源集合"),
+            h("p", null, "规则版本：" + (model.sourceSetRef?.ruleVersion ?? "—")),
+          ),
+          h("span", { className: "dsht-studio__chip is-blue" }, sources.length + " 个来源"),
+        ),
+        h("ul", { className: "dsht-studio__source-list" },
+          sources.map(source => h("li", { key: source.sourceId },
+            h("b", null, source.name),
+            h("span", null,
+              (source.kind === "card" ? "卡片" : "世界书")
+              + " · " + source.entryCount + " 条 · " + studioShortDigest(source.digest),
+            ),
+          )),
+        ),
+      ),
+      limitations.length
+        ? h("div", { className: "dsht-studio__panel" },
+            h("div", { className: "dsht-studio__panel-head" },
+              h("div", null,
+                h("h3", null, "已知限制"),
+                h("p", null, "限制会随模型进入 Build 与 Release，供发布前复核。"),
+              ),
+            ),
+            h("ul", { className: "dsht-studio__source-list" },
+              limitations.map(text => h("li", { key: text },
+                h("b", null, text),
+              )),
+            ),
+          )
+        : null,
+    );
+  }
+
+  function renderModelStep() {
+    if (!model || !draft) {
+      return h("div", { className: "dsht-studio__empty" },
+        h("strong", null, "还没有可编辑的 Program Model"),
+        h("span", null, "先在“卡片与来源”中读取卡片并生成模型。"),
+        h("button", {
+          type: "button",
+          className: "dsht-studio__btn is-primary",
+          onClick: () => goStep(1),
+        }, "去卡片与来源"),
+      );
+    }
+    const field = (label, key, multiline = false, rows = 3, maxLength = 240) =>
+      h("label", { className: "dsht-studio__field" },
+        h("span", null, label),
+        multiline
+          ? h("textarea", {
+              className: "dsht-studio__textarea",
+              rows,
+              maxLength,
+              value: draft?.[key] ?? "",
+              disabled: busy,
+              onChange: setDraftField(key),
+            })
+          : h("input", {
+              className: "dsht-studio__input",
+              type: "text",
+              maxLength,
+              value: draft?.[key] ?? "",
+              disabled: busy,
+              onChange: setDraftField(key),
+            }),
+      );
+    return h("div", null,
+      renderViewHead(
+        "02 / 程序模型",
+        "把卡片事实整理成可审核的模型草稿。",
+        "这里编辑可选默认模板、允许行动、最小规则和限制。真实对局的人物、地点、时间与关系仍由 Opening 按局保存和冻结。",
+        dirty ? "有未保存修改" : "已与 Studio 草稿同步",
+      ),
+      renderProgress(),
+      data?.stale?.model
+        ? h("p", { className: "dsht-studio__notice is-warning" },
+            "卡片 revision 已变化；当前模型需要重新生成或复核后才能构建。",
+          )
+        : null,
+      h("div", { className: "dsht-studio__panel" },
+        h("div", { className: "dsht-studio__panel-head" },
+          h("div", null,
+            h("h3", null, "卡片级默认模板（可选）"),
+            h("p", null, "仅用于 Opening 空缺字段预填，不覆盖已保存的单局，也不反向改写 Studio。"),
+          ),
+          h("span", { className: "dsht-studio__chip is-muted" }, "Card defaults"),
+        ),
+        h("div", { className: "dsht-studio__form-grid" },
+          field("默认玩家称呼", "displayName"),
+          field("默认身份 / 职业", "identity"),
+          field("默认开场地点", "location"),
+          field("默认时间 / 时点", "time"),
+        ),
+        h("div", { className: "dsht-studio__form-grid is-wide", style: { marginTop: "9px" } },
+          field("默认开场情境", "situation", true, 4, 1200),
+          field("默认在场人物（每行一个）", "cast", true, 3, 16000),
+          field("默认初始关系（每行：人物 | 关系）", "relationships", true, 3, 16000),
+        ),
+      ),
+      h("div", { className: "dsht-studio__panel" },
+        h("div", { className: "dsht-studio__panel-head" },
+          h("div", null,
+            h("h3", null, "行动、规则与限制"),
+            h("p", null, "这些都是声明性契约文本，由目标引擎或 Runtime 解读；Studio 不执行规则或公式。"),
+          ),
+        ),
+        h("div", { className: "dsht-studio__form-grid is-wide" },
+          field("允许行动（每行一个，最多 64 条）", "allowedActions", true, 4, 16000),
+          field("最小规则（每行一条，最多 64 条）", "minimumRules", true, 3, 16000),
+          field("已知限制（每行一条，最多 64 条）", "limitations", true, 3, 16000),
+          field("必须确认项（每行一条，最多 64 条）", "requiredConfirmations", true, 3, 16000),
+        ),
+        h("div", { className: "dsht-studio__form-actions" },
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn is-primary",
+            disabled: !dirty || busy,
+            onClick: () => void saveDraft(),
+          }, busy ? "保存中…" : "保存草稿"),
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn",
+            disabled: !dirty || busy,
+            onClick: () => setDraft(studioDraftFromModel(model)),
+          }, "放弃未保存修改"),
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn",
+            disabled: busy,
+            onClick: () => goStep(3),
+          }, "查看模块与字段"),
+        ),
+      ),
+      h("div", { className: "dsht-studio__panel" },
+        h("div", { className: "dsht-studio__panel-head" },
+          h("div", null,
+            h("h3", null, "只读模型摘要"),
+            h("p", null, "模块和状态变量由目标能力与服务器派生，不能通过普通保存篡改。"),
+          ),
+        ),
+        h("div", { className: "dsht-studio__kv" },
+          h("span", null, "模型 Digest"),
+          h("b", null, studioShortDigest(model.modelDigest)),
+        ),
+        h("div", { className: "dsht-studio__kv" },
+          h("span", null, "启用模块"),
+          h("b", null, enabledModules.map(module => module.moduleId).join(" / ") || "未声明"),
+        ),
+        h("div", { className: "dsht-studio__kv" },
+          h("span", null, "状态变量数"),
+          h("b", null, (model.model?.stateVariables ?? []).length + " 个"),
+        ),
+      ),
+    );
+  }
+
+  function renderTargetChooser() {
+    if (!model) return null;
+    if (targets.loading) {
+      return h("div", { className: "dsht-studio__panel" },
+        h("p", { className: "dsht-studio__lead" }, "正在解析当前卡可用的目标 Adapter…"),
+      );
+    }
+    if (targets.error) {
+      return h("div", { className: "dsht-studio__panel" },
+        h("p", { className: "dsht-studio__alert", role: "alert" }, targets.error.message),
+        h("button", {
+          type: "button",
+          className: "dsht-studio__btn",
+          onClick: () => void loadTargets(),
+        }, "重新解析目标能力"),
+      );
+    }
+    if (!targetsData) return null;
+    if (targetsData.status === "unavailable") {
+      return h("div", { className: "dsht-studio__panel" },
+        h("div", { className: "dsht-studio__target-panel", style: { background: "transparent", boxShadow: "none", padding: 0, border: 0 } },
+          h("span", { className: "dsht-studio__target-icon", "aria-hidden": "true" }, "!"),
+          h("div", { className: "dsht-studio__target-copy" },
+            h("strong", null, "目标能力 · unavailable"),
+            h("small", null, targetsData.reason || "没有可用的显式目标 Adapter。"),
+          ),
+          h("div", { className: "dsht-studio__target-actions" },
+            h("span", { className: "dsht-studio__chip is-danger" }, "unavailable"),
+          ),
+        ),
+        h("div", { className: "dsht-studio__boundary" },
+          h("b", null, "边界"),
+          h("span", null, "没有显式 Adapter 时不会把普通卡伪装成程序式 Runtime；scene-core 只作为参考 Consumer。"),
+        ),
+        currentTarget
+          ? h("div", null,
+              h("p", { className: "dsht-studio__warning" },
+                "当前模型还保留一份旧的目标能力快照，但它在当前组装中不可用；重新构建会被失败关闭。",
+              ),
+              h("button", {
+                type: "button",
+                className: "dsht-studio__btn is-small",
+                disabled: busy || dirty,
+                onClick: () => requestConfirm("reset-scene", {}, {
+                  title: "切回 scene-core 参考模型？",
+                  message: "会移除旧目标快照并重置状态变量；已发布 Release 与已有 Session 不受影响。",
+                  confirmLabel: "切回 scene-core",
+                  danger: false,
+                }),
+              }, "切回 scene-core 参考模型"),
+            )
+          : null,
+      );
+    }
+    if (candidates.length === 0) {
+      return h("div", { className: "dsht-studio__panel" },
+        h("div", { className: "dsht-studio__panel-head" },
+          h("div", null,
+            h("h3", null, "当前只使用 scene-core 参考模型"),
+            h("p", null, targetsData.reason || "没有注册的目标能力支持当前卡。"),
+          ),
+          h("span", { className: "dsht-studio__chip is-blue" }, "参考 Consumer"),
+        ),
+      );
+    }
+    return h("div", { className: "dsht-studio__panel" },
+      h("div", { className: "dsht-studio__panel-head" },
+        h("div", null,
+          h("h3", null, "目标能力 · 显式选择 Adapter"),
+          h("p", null, "字段 Schema 与读回声明来自显式注册的 Adapter；Studio 只选择启用哪些声明模块，不修改 Adapter 契约。"),
+        ),
+        h("span", { className: "dsht-studio__chip is-blue" }, candidates.length + " 个候选"),
+      ),
+      currentTarget && targetsData.selectedTarget
+        ? h("p", {
+            className: "dsht-studio__notice"
+              + (targetsData.selectedTarget.status === "stale" ? " is-warning" : " is-success"),
+          }, targetsData.selectedTarget.status === "current"
+            ? "当前模型已绑定目标：" + currentTarget.adapterId + " · " + studioShortDigest(currentTarget.capabilityDigest)
+            : "当前模型的目标快照已失效：" + (targetsData.selectedTarget.reason || "请重新选择。"),
+          )
+        : null,
+      h("div", { className: "dsht-studio__target-list" },
+        candidates.map(candidate => h("button", {
+          key: candidate.adapterId + ":" + candidate.capabilityDigest,
+          type: "button",
+          className: "dsht-studio__target-choice"
+            + (targetChoice?.adapterId === candidate.adapterId ? " is-selected" : ""),
+          "aria-pressed": targetChoice?.adapterId === candidate.adapterId ? "true" : "false",
+          onClick: () => selectTargetCandidate(candidate),
+        },
+          h("span", { className: "dsht-studio__target-icon", "aria-hidden": "true" }, "T"),
+          h("span", { style: { minWidth: 0, flex: 1 } },
+            h("strong", null,
+              candidate.adapterId + " · " + candidate.engineFamily + " / " + candidate.gameMode,
+            ),
+            h("small", null,
+              candidate.variableSchemaId + "@" + candidate.variableSchemaVersion
+              + " · " + candidate.modules.length + " 个模块 · "
+              + studioShortDigest(candidate.capabilityDigest),
+            ),
+          ),
+        )),
+      ),
+      selectedCandidate
+        ? h("div", { className: "dsht-studio__module-toggles" },
+            selectedCandidate.modules.map(module => {
+              const checked = (targetChoice?.enabledModuleIds ?? [])
+                .includes(module.moduleId);
+              const required = module.required === true;
+              return h("label", {
+                key: module.moduleId,
+                className: "dsht-studio__module-toggle"
+                  + (required ? " is-disabled" : ""),
+              },
+                h("input", {
+                  type: "checkbox",
+                  checked,
+                  disabled: busy || required,
+                  onChange: event => toggleTargetModule(
+                    module.moduleId,
+                    event.target.checked,
+                  ),
+                }),
+                module.moduleId,
+                required ? " · 必需" : " · 可选",
+                " · " + module.fieldCount + " 字段",
+              );
+            }),
+          )
+        : null,
+      h("div", { className: "dsht-studio__form-actions" },
+        h("button", {
+          type: "button",
+          className: "dsht-studio__btn is-primary",
+          disabled: busy || dirty || !selectedCandidate,
+          onClick: () => void applySelectedTarget(),
+        }, busy ? "应用中…" : "应用目标能力"),
+        currentTarget
+          ? h("button", {
+              type: "button",
+              className: "dsht-studio__btn",
+              disabled: busy || dirty,
+              onClick: () => requestConfirm("reset-scene", {}, {
+                title: "切回 scene-core 参考模型？",
+                message: "会移除目标能力快照并重置状态变量；已发布 Release 与已有 Session 不受影响。",
+                confirmLabel: "切回 scene-core",
+                danger: false,
+              }),
+            }, "切回 scene-core")
+          : null,
+      ),
+      dirty
+        ? h("p", { className: "dsht-studio__notice is-warning", style: { marginTop: "8px", marginBottom: 0 } },
+            "当前有未保存修改。请先保存草稿，再切换目标能力，避免覆盖你的编辑。",
+          )
+        : null,
+    );
+  }
+
+  function renderModuleCards() {
+    if (!model) return null;
+    if (!modules.length) {
+      return h("div", { className: "dsht-studio__empty" },
+        h("strong", null, "当前模型没有声明模块"),
+        h("span", null, "重新生成模型或选择显式目标能力后，模块与字段会显示在这里。"),
+      );
+    }
+    return h("div", { className: "dsht-studio__module-stack" },
+      modules.map(module => {
+        const enabled = module.enabled;
+        const readbackCount = module.fields.filter(field =>
+          module.readbackFields.has(field.path)).length;
+        return h("article", {
+          key: module.moduleId,
+          className: "dsht-studio__module-card",
+        },
+          h("div", { className: "dsht-studio__module-head" },
+            h("div", { className: "dsht-studio__module-name" },
+              h("span", {
+                className: "dsht-studio__module-kind"
+                  + (module.targetKind === "extension" ? " is-extension" : ""),
+              }, module.targetKind),
+              h("strong", null, module.moduleId),
+              h("code", null, module.moduleVersion + (module.required ? " · required" : " · optional")),
+            ),
+            h("div", { className: "dsht-studio__module-tools" },
+              h("span", { className: "dsht-studio__chip " + (enabled ? "is-blue" : "is-muted") },
+                enabled ? "已启用" : "未启用",
+              ),
+              h("span", { className: "dsht-studio__chip is-green" },
+                readbackCount + " 个读回",
+              ),
+            ),
+          ),
+          h("div", { className: "dsht-studio__field-table" },
+            h("div", { className: "dsht-studio__field-row is-header" },
+              h("span", null, "字段"),
+              h("span", null, "类型 / 约束"),
+              h("span", null, "初始值来源"),
+              h("span", null, "读回声明"),
+            ),
+            module.fields.map(field => {
+              const readback = module.readbackFields.has(field.path);
+              const constraints = studioFieldConstraints(field);
+              return h("div", {
+                key: field.path,
+                className: "dsht-studio__field-row",
+              },
+                h("code", null, field.path),
+                h("span", null,
+                  field.type
+                  + (field.required ? " · 必填" : " · 可选")
+                  + (constraints !== "无额外约束" ? " · " + constraints : ""),
+                ),
+                h("span", null,
+                  module.targetKind === "core" ? "Opening 冻结 / 卡片默认" : "Opening 冻结",
+                ),
+                h("span", {
+                  className: "dsht-studio__readback "
+                    + (readback ? "is-ok" : "is-warning"),
+                }, readback ? "读回已声明" : "未声明读回"),
+              );
+            }),
+          ),
+          h("div", { className: "dsht-studio__module-foot" },
+            enabled
+              ? readbackCount + " / " + module.fields.length
+                + " 字段声明读回；未声明字段在 Runtime 中保持 unavailable，不猜测内容。"
+              : "模块未启用；字段暂不进入状态变量。",
+          ),
+        );
+      }),
+    );
+  }
+
+  function renderModulesStep() {
+    if (!model) {
+      return h("div", { className: "dsht-studio__empty" },
+        h("strong", null, "还没有可配置的模块"),
+        h("span", null, "先在“卡片与来源”中生成 Program Model。"),
+        h("button", {
+          type: "button",
+          className: "dsht-studio__btn is-primary",
+          onClick: () => goStep(1),
+        }, "去卡片与来源"),
+      );
+    }
+    const template = model.model?.defaultTemplate ?? {};
+    const templateScene = template.scene ?? {};
+    const templateProtagonist = template.protagonist ?? {};
+    return h("div", null,
+      renderViewHead(
+        "03 / 模块与字段",
+        "先写清目标引擎能接收的字段。",
+        "Studio 只编排模块选择、变量 Schema、初始值来源和读回声明。规则结算与运行逻辑归目标 GameMode 或 Adapter，不在插件内执行。",
+        currentTarget
+          ? "目标：" + currentTarget.adapterId
+          : "参考 Consumer：scene-core",
+      ),
+      renderProgress(),
+      renderTargetChooser(),
+      currentTargetStale
+        ? h("p", { className: "dsht-studio__notice is-warning" },
+            "当前目标能力快照与最新解析不一致；请重新选择并应用，否则构建将失败关闭。",
+          )
+        : null,
+      h("div", { className: "dsht-studio__boundary" },
+        h("b", null, "只读契约"),
+        h("span", null,
+          "字段路径、类型、约束与读回声明由目标 Adapter 声明；Studio 不改写 Adapter Schema。具体单局初始值在 Opening 中填写并冻结。",
+        ),
+      ),
+      renderModuleCards(),
+      h("div", { className: "dsht-studio__defaults-panel" },
+        h("div", { className: "dsht-studio__defaults-copy" },
+          h("strong", null, "卡片级默认模板（可选）"),
+          h("small", null,
+            "只包含共同场景字段；目标模块字段的本局初始值由 Opening 冻结，不在这里覆盖。",
+          ),
+        ),
+        templateProtagonist.displayName
+          ? h("span", { className: "dsht-studio__default-pill" },
+              h("code", null, "玩家"),
+              h("b", null, templateProtagonist.displayName),
+            )
+          : null,
+        templateScene.location
+          ? h("span", { className: "dsht-studio__default-pill" },
+              h("code", null, "地点"),
+              h("b", null, templateScene.location),
+            )
+          : null,
+        templateScene.time
+          ? h("span", { className: "dsht-studio__default-pill" },
+              h("code", null, "时间"),
+              h("b", null, templateScene.time),
+            )
+          : null,
+        h("button", {
+          type: "button",
+          className: "dsht-studio__mini-btn",
+          onClick: () => goStep(2),
+        }, "编辑默认模板"),
+      ),
+    );
+  }
+
+  function renderSlotsStrip() {
+    const presentation = previewState.data?.presentation ?? null;
+    const previewData = previewState.data;
+    const themeLabel = presentation
+      ? ({ inherit: "跟随界面", deep: "深海", mist: "晨雾" }[presentation.themeId]
+          ?? presentation.themeId)
+      : previewData?.available
+        ? "跟随界面"
+        : "待试读";
+    const bg = presentation?.background ?? null;
+    const bgLabel = bg
+      ? bg.kind === "none"
+        ? "未启用"
+        : bg.status === "available"
+          ? "宿主卡片封面 · 可用"
+          : "宿主卡片封面 · unavailable"
+      : previewData?.available
+        ? "未启用"
+        : "待试读";
+    const bgWarning = Boolean(bg && bg.kind !== "none" && bg.status !== "available");
+    const portraits = Array.isArray(presentation?.portraits)
+      ? presentation.portraits
+      : [];
+    const portraitAvailable = portraits.filter(item => item.status === "available").length;
+    const portraitLabel = portraits.length
+      ? portraitAvailable + " / " + portraits.length + " 可用"
+      : previewData?.available
+        ? "未声明"
+        : "待试读";
+    return h("div", { className: "dsht-studio__appearance-strip" },
+      h("div", { className: "dsht-studio__slot-card" },
+        h("small", null, "THEME"),
+        h("strong", null, themeLabel),
+        h("span", null, "受控主题 · 可切换"),
+      ),
+      h("div", { className: "dsht-studio__slot-card" },
+        h("small", null, "BACKGROUND"),
+        h("strong", null, bgLabel),
+        h("span", { className: bgWarning ? "is-warning" : "" },
+          bgWarning ? "缺失时保持 unavailable" : "只接受宿主内部资产",
+        ),
+      ),
+      h("div", { className: "dsht-studio__slot-card" },
+        h("small", null, "PORTRAITS"),
+        h("strong", null, portraitLabel),
+        h("span", { className: portraitAvailable < portraits.length ? "is-warning" : "" },
+          portraits.length ? "最多 8 个立绘槽位" : "未声明不伪造人物",
+        ),
+      ),
+    );
+  }
+
+  function renderPreviewStage() {
+    if (previewState.loading) {
+      return h("div", { className: "dsht-studio__panel" },
+        h("p", { className: "dsht-studio__lead" }, "正在读取只读试读投影…"),
+      );
+    }
+    if (previewState.error) {
+      return h("div", { className: "dsht-studio__panel" },
+        h("p", { className: "dsht-studio__alert", role: "alert" }, previewState.error.message),
+        h("button", {
+          type: "button",
+          className: "dsht-studio__btn",
+          onClick: () => void loadPreview(previewReleaseId),
+        }, "重新试读"),
+      );
+    }
+    const preview = previewState.data;
+    if (!preview) {
+      return h("div", { className: "dsht-studio__empty" },
+        h("strong", null, "尚未载入试读"),
+        h("span", null, "进入本步骤后会读取已保存模型；未保存修改不会进入试读。"),
+        h("button", {
+          type: "button",
+          className: "dsht-studio__btn is-primary",
+          onClick: () => void loadPreview(previewReleaseId),
+        }, "读取试读投影"),
+      );
+    }
+    if (!preview.available) {
+      return h("div", { className: "dsht-studio__empty" },
+        h("strong", null, "还不能试读"),
+        h("span", null,
+          preview.reason === "PROGRAM_STUDIO_MODEL_REQUIRED"
+            ? "请先在“卡片与来源”中生成模型并保存草稿。"
+            : (preview.reason || "试读暂不可用。"),
+        ),
+        h("button", {
+          type: "button",
+          className: "dsht-studio__btn is-primary",
+          onClick: () => goStep(1),
+        }, "去卡片与来源"),
+      );
+    }
+    const presentation = preview.presentation ?? null;
+    const previewTheme = presentation?.themeId === "mist" ? "mist" : "deep";
+    const safeBg = presentation?.background?.status === "available"
+      ? studioSafeAssetUrl(presentation.background.url)
+      : null;
+    const stageStyle = safeBg
+      ? {
+          backgroundImage: "linear-gradient("
+            + (previewTheme === "mist"
+              ? "160deg, rgba(247,250,250,.70), rgba(228,239,241,.86)"
+              : "160deg, rgba(7,17,22,.67), rgba(7,17,22,.91)")
+            + "), url(\"" + safeBg + "\")",
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+        }
+      : undefined;
+    const template = preview.defaultTemplate ?? {};
+    const scene = template.scene ?? {};
+    const protagonist = template.protagonist ?? {};
+    const cast = Array.isArray(template.cast) ? template.cast : [];
+    const modules = Array.isArray(preview.modules) ? preview.modules : [];
+    const enabled = modules.filter(module => module.enabled);
+    const firstModule = enabled[0] ?? modules[0] ?? null;
+    const stateFields = firstModule?.fields?.slice(0, 3) ?? [];
+    const portraits = Array.isArray(presentation?.portraits)
+      ? presentation.portraits
+      : [];
+    const firstPortrait = portraits[0] ?? null;
+    const portraitUrl = firstPortrait?.status === "available"
+      ? studioSafeAssetUrl(firstPortrait.url)
+      : null;
+    const execution = preview.execution ?? {};
+    const executionLabel = execution.kind === "scene-core-reference"
+      ? "scene-core 参考 Consumer"
+      : execution.status === "unavailable"
+        ? "目标 Adapter · unavailable"
+        : "目标 Adapter · 契约预览";
+    const executionClass = execution.kind === "scene-core-reference"
+      ? "is-blue"
+      : execution.status === "unavailable"
+        ? "is-danger"
+        : "is-gold";
+    return h("div", null,
+      h("div", { className: "dsht-studio__preview-shell" },
+        h("div", { className: "dsht-studio__preview-bar" },
+          h("div", { className: "dsht-studio__preview-title" },
+            h("i", { "aria-hidden": "true" }),
+            "RUNTIME 试读 · 只读投影",
+          ),
+          h("div", { className: "dsht-studio__preview-modes" },
+            h("span", { className: "dsht-studio__mode-pill is-active" }, "书页模式"),
+            h("span", { className: "dsht-studio__mode-pill" }, "不写入 Session"),
+            h("span", { className: "dsht-studio__mode-pill" },
+              preview.source === "release"
+                ? "Release " + preview.release.releaseVersion
+                : "已保存草稿",
+            ),
+          ),
+        ),
+        h("div", {
+          className: "dsht-studio__runtime-preview",
+          "data-preview-theme": previewTheme,
+          style: stageStyle,
+        },
+          h("div", { className: "dsht-studio__preview-body" },
+            h("div", { className: "dsht-studio__runtime-spine" },
+              h("strong", null, String(cardName).slice(0, 12) || "卷首"),
+              h("span", { className: "is-active" }),
+              h("span"),
+              h("span"),
+              h("small", null, "PREVIEW ONLY"),
+            ),
+            h("div", { className: "dsht-studio__runtime-page" },
+              h("div", { className: "dsht-studio__runtime-head" },
+                h("div", null,
+                  h("div", { className: "dsht-studio__runtime-location" },
+                    scene.location || "开场地点待确认",
+                  ),
+                  h("div", { className: "dsht-studio__runtime-meta" },
+                    (scene.time || "时间待确认")
+                    + " · " + executionLabel
+                    + " · 尚未创建 Session",
+                  ),
+                ),
+                h("span", { className: "dsht-studio__runtime-sample" }, "只读试读"),
+              ),
+              h("div", { className: "dsht-studio__runtime-story" },
+                scene.situation
+                  ? h("p", null, scene.situation)
+                  : h("p", null,
+                      "当前模型没有默认场景摘要。真实开场正文由 Opening 冻结后提供；这里只验证 Runtime 的排版、受控主题与状态槽位。",
+                    ),
+                protagonist.displayName
+                  ? h("p", null, "默认玩家：" + protagonist.displayName
+                    + (protagonist.identity ? " · " + protagonist.identity : ""))
+                  : null,
+                cast.length
+                  ? h("p", null, "默认在场人物：" + cast.slice(0, 4).join("、"))
+                  : null,
+                h("div", { className: "dsht-studio__runtime-system" },
+                  "状态：试读模式 · 未创建 Session · 未写入 Runtime sidecar · 未调用模型",
+                ),
+              ),
+              h("div", { className: "dsht-studio__runtime-input" },
+                h("span", null, "行动输入区（试读模式，不会提交）"),
+                h("button", {
+                  type: "button",
+                  className: "dsht-studio__mini-btn",
+                  disabled: true,
+                  "aria-disabled": "true",
+                }, "推进故事"),
+              ),
+              h("div", { className: "dsht-studio__runtime-system", style: { marginTop: "7px", borderTop: 0, textAlign: "right" } },
+                "预览只消费已保存模型与受控槽位；不生成新状态",
+              ),
+            ),
+            h("div", { className: "dsht-studio__runtime-phone" },
+              h("div", { className: "dsht-studio__phone-screen" },
+                h("span", { className: "dsht-studio__phone-island" }),
+                h("div", { className: "dsht-studio__phone-title" }, "局内工作台"),
+                h("div", { className: "dsht-studio__phone-card" },
+                  h("b", null, "当前场景"),
+                  (scene.location || "地点待确认")
+                  + " · " + (scene.time || "时间待确认"),
+                ),
+                h("div", { className: "dsht-studio__phone-card" },
+                  h("b", null, "状态字段"),
+                  stateFields.length
+                    ? stateFields.map(field =>
+                        field.path + (field.readback ? " · 读回" : " · 未声明读回")
+                      ).join(" · ")
+                    : "未声明状态字段",
+                ),
+                h("div", { className: "dsht-studio__phone-card" },
+                  h("b", null, "人物"),
+                  portraitUrl
+                    ? h("img", {
+                        className: "dsht-studio__phone-avatar",
+                        src: portraitUrl,
+                        alt: "",
+                      })
+                    : null,
+                  firstPortrait
+                    ? firstPortrait.characterName + " · "
+                      + (firstPortrait.status === "available" ? "立绘可用" : "unavailable")
+                    : "未声明立绘槽位",
+                ),
+                h("div", { className: "dsht-studio__phone-card is-warning" },
+                  h("b", null, "终端通讯"),
+                  "试读不注入通讯投影；保持空态，不伪造消息",
+                ),
+                h("div", { className: "dsht-studio__phone-version" },
+                  executionLabel,
+                  h("br"),
+                  studioShortDigest(preview.modelRef?.modelDigest),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      h("div", { className: "dsht-studio__preview-note" },
+        h("p", null,
+          h("b", null, "视觉分层："),
+          execution.kind === "scene-core-reference"
+            ? "Runtime 书卷感只作用于试读窗；真实正文由 Opening 冻结。Studio 外壳保持浅色。"
+            : "这是目标 Adapter 的契约预览；Studio 不执行目标规则，真实对局由对应 GameMode / Adapter 承接。",
+        ),
+        h("div", { className: "dsht-studio__preview-note-actions" },
+          previewReleaseId
+            ? h("button", {
+                type: "button",
+                className: "dsht-studio__mini-btn",
+                onClick: openDraftPreview,
+              }, "改回当前草稿")
+            : null,
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn is-small",
+            onClick: () => goStep(5),
+          }, "进入构建与发布 →"),
+        ),
+      ),
+    );
+  }
+
+  function renderAppearanceStep() {
+    if (!model || !draft) {
+      return h("div", { className: "dsht-studio__empty" },
+        h("strong", null, "还没有可试读的模型"),
+        h("span", null, "先在“卡片与来源”中生成 Program Model。"),
+        h("button", {
+          type: "button",
+          className: "dsht-studio__btn is-primary",
+          onClick: () => goStep(1),
+        }, "去卡片与来源"),
+      );
+    }
+    return h("div", null,
+      renderViewHead(
+        "04 / 外观与试读",
+        "在发布前，看见它真正游玩时的样子。",
+        "试读读取已保存模型的受控主题、背景与立绘槽位；它不创建真实 Session、不调用模型，也不写入 Runtime sidecar。",
+        dirty ? "试读使用已保存版本" : "只读试读",
+      ),
+      renderProgress(),
+      dirty
+        ? h("p", { className: "dsht-studio__notice is-warning" },
+            "当前有未保存修改；试读仍显示上一次保存的版本。保存草稿后再刷新试读。",
+          )
+        : null,
+      previewReleaseId
+        ? h("p", { className: "dsht-studio__notice" },
+            "正在试读历史 Release。你可以先查看它，再切回当前草稿；历史版本不会被修改。",
+          )
+        : null,
+      h("div", { className: "dsht-studio__panel" },
+        h("div", { className: "dsht-studio__panel-head" },
+          h("div", null,
+            h("h3", null, "受控外观槽位"),
+            h("p", null,
+              "只接受白名单主题、宿主卡片封面和宿主 cast-asset 立绘槽位；不接受任意 HTML、CSS、脚本或 URL。",
+            ),
+          ),
+          h("span", { className: "dsht-studio__chip is-muted" }, "受控字段"),
+        ),
+        h("div", { className: "dsht-studio__form-grid" },
+          h("label", { className: "dsht-studio__field" },
+            h("span", null, "主题"),
+            h("select", {
+              className: "dsht-studio__select",
+              value: draft.presentationTheme ?? "inherit",
+              disabled: busy,
+              onChange: setDraftField("presentationTheme"),
+            },
+              h("option", { value: "inherit" }, "跟随当前界面"),
+              h("option", { value: "deep" }, "深海"),
+              h("option", { value: "mist" }, "晨雾"),
+            ),
+          ),
+          h("label", { className: "dsht-studio__field" },
+            h("span", null, "背景槽位"),
+            h("select", {
+              className: "dsht-studio__select",
+              value: draft.presentationBackground ?? "none",
+              disabled: busy,
+              onChange: setDraftField("presentationBackground"),
+            },
+              h("option", { value: "none" }, "不使用"),
+              h("option", { value: "card-cover" }, "宿主卡片封面"),
+            ),
+          ),
+        ),
+        h("div", { className: "dsht-studio__form-grid is-wide", style: { marginTop: "9px" } },
+          h("label", { className: "dsht-studio__field" },
+            h("span", null, "立绘槽位（每行一个角色名，最多 8 个）"),
+            h("textarea", {
+              className: "dsht-studio__textarea",
+              rows: 3,
+              value: draft.portraitNames ?? "",
+              disabled: busy,
+              onChange: setDraftField("portraitNames"),
+            }),
+          ),
+        ),
+        h("div", { className: "dsht-studio__form-actions" },
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn is-primary",
+            disabled: !dirty || busy,
+            onClick: () => void saveDraft(),
+          }, busy ? "保存中…" : "保存草稿"),
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn",
+            disabled: busy,
+            onClick: () => void loadPreview(previewReleaseId),
+          }, "刷新试读"),
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn",
+            disabled: busy,
+            onClick: () => goStep(3),
+          }, "返回模块与字段"),
+        ),
+      ),
+      renderSlotsStrip(),
+      renderPreviewStage(),
+    );
+  }
+
+  function renderLifecycleChip(status) {
+    const labels = {
+      published: "已发布",
+      archived: "已归档",
+      revoked: "已撤回",
+    };
+    const tone = status === "published"
+      ? "is-green"
+      : status === "archived"
+        ? "is-gold"
+        : "is-danger";
+    return h("span", { className: "dsht-studio__chip " + tone },
+      labels[status] ?? status,
+    );
+  }
+
+  function renderReleaseDetail() {
+    if (!releaseState.releaseId) return null;
+    if (releaseState.loading) {
+      return h("div", { className: "dsht-studio__release-detail" },
+        h("p", { className: "dsht-studio__lead" }, "正在读取 Release 详情…"),
+      );
+    }
+    if (releaseState.error) {
+      return h("div", { className: "dsht-studio__release-detail" },
+        h("p", { className: "dsht-studio__alert", role: "alert" }, releaseState.error.message),
+        h("button", {
+          type: "button",
+          className: "dsht-studio__btn is-small",
+          onClick: () => setReleaseState({
+            loading: false,
+            releaseId: null,
+            detail: null,
+            error: null,
+          }),
+        }, "关闭详情"),
+      );
+    }
+    const detail = releaseState.detail;
+    if (!detail) return null;
+    const mass = detail.release?.modelRef ?? {};
+    return h("div", { className: "dsht-studio__release-detail" },
+      h("div", { className: "dsht-studio__panel-head" },
+        h("div", null,
+          h("h4", null, "Release " + detail.release.releaseVersion + " 详情"),
+          h("p", null, "Release Digest：" + studioShortDigest(detail.release.releaseDigest)),
+        ),
+        h("button", {
+          type: "button",
+          className: "dsht-studio__mini-btn",
+          onClick: () => setReleaseState({
+            loading: false,
+            releaseId: null,
+            detail: null,
+            error: null,
+          }),
+        }, "关闭"),
+      ),
+      h("div", { className: "dsht-studio__kv" },
+        h("span", null, "模型引用"),
+        h("b", null, "rev " + mass.modelRevision + " · " + studioShortDigest(mass.modelDigest)),
+      ),
+      h("div", { className: "dsht-studio__kv" },
+        h("span", null, "Artifact 数量"),
+        h("b", null, Object.keys(detail.artifacts ?? {}).length + " 个"),
+      ),
+      h("div", { className: "dsht-studio__kv" },
+        h("span", null, "生命周期"),
+        h("b", null, detail.release.lifecycleStatus),
+      ),
+      h("h4", { style: { marginTop: "10px", marginBottom: "3px" } }, "与当前模型的差异"),
+      h("ul", { className: "dsht-studio__diff-list" },
+        diffLines.map(line => h("li", { key: line }, line)),
+      ),
+      h("div", { className: "dsht-studio__form-actions" },
+        h("button", {
+          type: "button",
+          className: "dsht-studio__btn is-small",
+          onClick: () => openReleasePreview(detail.release.releaseId),
+        }, "试读此版本"),
+        h("button", {
+          type: "button",
+          className: "dsht-studio__btn is-small",
+          disabled: busy,
+          onClick: () => void exportStudioConfig(detail.release.releaseId),
+        }, "导出此版本配置"),
+      ),
+    );
+  }
+
+  function renderReleaseStep() {
+    if (!model) {
+      return h("div", { className: "dsht-studio__empty" },
+        h("strong", null, "还没有可构建的模型"),
+        h("span", null, "先在“卡片与来源”中生成 Program Model。"),
+        h("button", {
+          type: "button",
+          className: "dsht-studio__btn is-primary",
+          onClick: () => goStep(1),
+        }, "去卡片与来源"),
+      );
+    }
+    const buildMatches = Boolean(
+      latestBuild
+      && latestBuild.modelRef?.modelDigest === model.modelDigest,
+    );
+    const canPublish = buildMatches
+      && latestBuild.status === "succeeded"
+      && !dirty
+      && !busy;
+    const sortedReleases = releases.slice().reverse();
+    const boundReleaseId = binding?.releaseRef?.releaseId ?? null;
+    return h("div", null,
+      renderViewHead(
+        "05 / 构建与发布",
+        "先审阅构建，再决定哪一版用于下一局。",
+        "Release 不可变；发布新 Release 不会自动切换 Binding。旧 Session 永久锁定旧 Release，回滚只影响之后的新局。",
+        releases.length + " 个 Release",
+      ),
+      renderProgress(),
+      dirty
+        ? h("p", { className: "dsht-studio__notice is-warning" },
+            "当前有未保存修改；构建和发布前需要先保存草稿。",
+          )
+        : null,
+      h("div", { className: "dsht-studio__panel" },
+        h("div", { className: "dsht-studio__panel-head" },
+          h("div", null,
+            h("h3", null, "构建当前模型"),
+            h("p", null, "确定性编译与最小固定模拟；不调用模型，不写宿主卡或世界书。"),
+          ),
+          h("span", {
+            className: "dsht-studio__chip "
+              + (latestBuild?.status === "succeeded" && buildMatches
+                ? "is-green"
+                : latestBuild?.status === "failed"
+                  ? "is-danger"
+                  : "is-muted"),
+          }, latestBuild
+            ? (buildMatches ? latestBuild.status : "构建已过期")
+            : "尚未构建"),
+        ),
+        h("div", { className: "dsht-studio__kv" },
+          h("span", null, "当前模型"),
+          h("b", null, "rev " + model.modelRevision + " · " + studioShortDigest(model.modelDigest)),
+        ),
+        h("div", { className: "dsht-studio__kv" },
+          h("span", null, "最新 Build"),
+          h("b", null, latestBuild
+            ? latestBuild.buildId + " · " + studioShortDigest(latestBuild.buildDigest)
+            : "尚未构建"),
+        ),
+        diagnostics.length
+          ? h("ul", { className: "dsht-studio__diagnostics" },
+              diagnostics.map(item => h("li", {
+                key: item.code + ":" + item.message,
+                className: "dsht-studio__diagnostic"
+                  + (item.severity === "error" ? " is-error" : ""),
+              },
+                h("strong", null, item.severity),
+                h("span", null, item.message),
+              )),
+            )
+          : null,
+        h("div", { className: "dsht-studio__form-actions" },
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn",
+            disabled: !dirty || busy,
+            onClick: () => void saveDraft(),
+          }, busy ? "保存中…" : "保存草稿"),
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn",
+            disabled: busy || dirty || modelState.loading,
+            onClick: () => void buildCurrentModel(),
+          }, busy ? "处理中…" : "构建当前模型"),
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn is-primary",
+            disabled: !canPublish,
+            onClick: () => void publishCurrentBuild(),
+          }, busy ? "发布中…" : "发布为 Release"),
+        ),
+      ),
+      h("div", { className: "dsht-studio__binding-card" },
+        h("div", { className: "dsht-studio__binding-top" },
+          h("span", null, "下一局默认版本"),
+          h("strong", null, binding?.releaseRef?.releaseVersion ?? "未绑定"),
+          binding
+            ? h("span", {
+                className: "dsht-studio__chip "
+                  + (binding.status === "active"
+                    ? "is-blue"
+                    : binding.status === "blocked"
+                      ? "is-danger"
+                      : "is-gold"),
+              }, binding.status)
+            : h("span", { className: "dsht-studio__chip is-muted" }, "unbound"),
+        ),
+        h("p", null,
+          "发布不会改动现有 Session。若要把某个版本用于新局，必须显式设为下一局默认；回滚也只影响之后的新局。",
+        ),
+      ),
+      h("div", { className: "dsht-studio__panel" },
+        h("div", { className: "dsht-studio__panel-head" },
+          h("div", null,
+            h("h3", null, "Release 版本记录"),
+            h("p", null, "归档保留旧 Session 可读；撤回会让锁定该版本的旧 Session 失败关闭。"),
+          ),
+          h("span", { className: "dsht-studio__chip is-muted" }, "不可变 Release"),
+        ),
+        sortedReleases.length
+          ? h("div", { className: "dsht-studio__release-list" },
+              sortedReleases.map(release => {
+                const isBound = boundReleaseId === release.releaseId;
+                const usage = data?.usageSummary?.[release.releaseId] ?? null;
+                return h("div", {
+                  key: release.releaseId,
+                  className: "dsht-studio__release-item"
+                    + (isBound ? " is-active" : ""),
+                },
+                  h("div", { className: "dsht-studio__release-head" },
+                    h("strong", null, release.releaseVersion),
+                    renderLifecycleChip(release.lifecycleStatus),
+                    isBound
+                      ? h("span", { className: "dsht-studio__chip is-blue" }, "当前 Binding")
+                      : null,
+                  ),
+                  h("div", { className: "dsht-studio__release-meta" },
+                    "Digest " + studioShortDigest(release.releaseDigest)
+                    + " · 卡 revision " + release.cardRef?.cardRevision
+                    + " · 保护引用 " + (usage ? usage.protected : "未知"),
+                  ),
+                  h("div", { className: "dsht-studio__release-actions" },
+                    h("button", {
+                      type: "button",
+                      className: "dsht-studio__mini-btn",
+                      disabled: busy,
+                      onClick: () => void loadReleaseDetail(release.releaseId),
+                    }, "查看详情"),
+                    h("button", {
+                      type: "button",
+                      className: "dsht-studio__mini-btn",
+                      disabled: busy,
+                      onClick: () => openReleasePreview(release.releaseId),
+                    }, "试读此版本"),
+                    release.lifecycleStatus === "published"
+                      ? h("button", {
+                          type: "button",
+                          className: "dsht-studio__mini-btn",
+                          disabled: busy || (isBound && binding?.status === "active"),
+                          onClick: () => void selectReleaseBinding(release.releaseId),
+                        }, "设为下一局默认")
+                      : null,
+                    release.lifecycleStatus !== "revoked"
+                      ? h("button", {
+                          type: "button",
+                          className: "dsht-studio__mini-btn",
+                          disabled: busy,
+                          onClick: () => requestConfirm("archive", {
+                            releaseId: release.releaseId,
+                          }, {
+                            title: "归档 Release " + release.releaseVersion + "？",
+                            message: "归档后旧 Session 仍可读取，但该版本不能继续用于新局；Digest 保持不变。",
+                            confirmLabel: "归档",
+                            danger: false,
+                          }),
+                        }, "归档")
+                      : null,
+                    release.lifecycleStatus !== "revoked"
+                      ? h("button", {
+                          type: "button",
+                          className: "dsht-studio__mini-btn",
+                          disabled: busy,
+                          onClick: () => requestConfirm("revoke", {
+                            releaseId: release.releaseId,
+                          }, {
+                            title: "撤回 Release " + release.releaseVersion + "？",
+                            message: "撤回后锁定该版本的旧 Session 会失败关闭；数据保留，但该版本不能再用于新局。",
+                            confirmLabel: "撤回",
+                            danger: true,
+                          }),
+                        }, "撤回")
+                      : null,
+                  ),
+                );
+              }),
+            )
+          : h("div", { className: "dsht-studio__empty" },
+              h("strong", null, "还没有 Release"),
+              h("span", null, "先构建当前模型，再发布为不可变 Release。"),
+            ),
+        renderReleaseDetail(),
+      ),
+    );
+  }
+
+  function renderWorkspace() {
+    if (modelState.loading && !data) {
+      return h("div", { className: "dsht-studio__loading", role: "status" },
+        h("div", null,
+          h("strong", null, "正在读取卡片级 Studio"),
+          "只读取 Program Model、Release 元数据和目标能力；不读取或复制完整卡正文。",
+        ),
+      );
+    }
+    if (modelState.error && !data) {
+      return h("div", { className: "dsht-studio__empty" },
+        h("strong", null, "无法读取 Studio"),
+        h("span", null, modelState.error.message),
+        h("button", {
+          type: "button",
+          className: "dsht-studio__btn is-primary",
+          onClick: () => void loadStudio(),
+        }, "重试"),
+      );
+    }
+    if (step === 1) return renderSourcesStep();
+    if (step === 2) return renderModelStep();
+    if (step === 3) return renderModulesStep();
+    if (step === 4) return renderAppearanceStep();
+    return renderReleaseStep();
+  }
+
+  function checkRow(label, value, tone) {
+    return h("div", { className: "dsht-studio__check-row" },
+      h("span", null, label),
+      h("span", { className: tone ? "is-" + tone : "" }, value),
+    );
+  }
+
+  function renderInspector() {
+    if (modelState.loading && !data) {
+      return h("div", { className: "dsht-studio__ins-card" },
+        h("h3", null, "正在读取"),
+        h("p", { className: "dsht-studio__lead" }, "等待 Studio 投影…"),
+      );
+    }
+    if (step === 4) {
+      const preview = previewState.data;
+      const execution = preview?.execution ?? null;
+      const presentation = preview?.presentation ?? null;
+      const warnings = Array.isArray(preview?.warnings) ? preview.warnings : [];
+      const themeLabel = presentation
+        ? ({ inherit: "跟随界面", deep: "深海", mist: "晨雾" }[presentation.themeId]
+            ?? presentation.themeId)
+        : preview?.available
+          ? "跟随界面"
+          : "未解析";
+      const bgStatus = presentation?.background
+        ? presentation.background.kind === "none"
+          ? "未启用"
+          : presentation.background.status
+        : preview?.available
+          ? "未启用"
+          : "未解析";
+      const portraits = Array.isArray(presentation?.portraits)
+        ? presentation.portraits
+        : [];
+      const availablePortraits = portraits.filter(item => item.status === "available").length;
+      return h("div", null,
+        h("div", { className: "dsht-studio__inspect-head" },
+          h("h2", null, "试读检查"),
+          h("span", null, previewState.loading ? "读取中" : "隔离模式"),
+        ),
+        h("div", { className: "dsht-studio__preview-status" },
+          h("h3", null, previewState.loading
+            ? "正在生成只读试读"
+            : preview?.available
+              ? "不会写入真实 Session"
+              : "试读不可用"),
+          h("p", null, "试读只消费已保存模型；关闭后不留下运行记录。"),
+          preview?.available
+            ? h("div", { className: "dsht-studio__status-list" },
+                h("span", null, "未创建 Session"),
+                h("span", null, "未写入 Runtime sidecar"),
+                h("span", null, "未调用模型，也不生成 Receipt"),
+              )
+            : null,
+        ),
+        preview?.available
+          ? h("div", { className: "dsht-studio__ins-card" },
+              h("h3", null, "预览来源"),
+              h("div", { className: "dsht-studio__kv" },
+                h("span", null, "来源"),
+                h("b", null, preview.source === "release"
+                  ? "Release " + preview.release.releaseVersion
+                  : "当前草稿"),
+              ),
+              h("div", { className: "dsht-studio__kv" },
+                h("span", null, "模型"),
+                h("b", null, "rev " + preview.modelRef.modelRevision),
+              ),
+              h("div", { className: "dsht-studio__kv" },
+                h("span", null, "执行层"),
+                h("b", null,
+                  execution?.kind === "scene-core-reference"
+                    ? "scene-core 参考 Consumer"
+                    : execution?.status === "unavailable"
+                      ? "目标 Adapter · unavailable"
+                      : "目标 Adapter · 契约预览",
+                ),
+              ),
+              h("div", { className: "dsht-studio__kv" },
+                h("span", null, "Digest"),
+                h("code", null, studioShortDigest(preview.modelRef.modelDigest)),
+              ),
+            )
+          : null,
+        preview?.available
+          ? h("div", { className: "dsht-studio__ins-card" },
+              h("h3", null, "受控槽位检查"),
+              h("div", { className: "dsht-studio__slot-check" },
+                h("b", null, "主题"),
+                h("span", { className: "is-ok" }, themeLabel),
+              ),
+              h("div", { className: "dsht-studio__slot-check" },
+                h("b", null, "背景"),
+                h("span", { className: bgStatus === "available" ? "is-ok" : bgStatus === "unavailable" ? "is-warning" : "" }, bgStatus),
+              ),
+              h("div", { className: "dsht-studio__slot-check" },
+                h("b", null, "立绘"),
+                h("span", { className: availablePortraits < portraits.length ? "is-warning" : portraits.length ? "is-ok" : "" },
+                  portraits.length ? availablePortraits + " / " + portraits.length + " 可用" : "未声明",
+                ),
+              ),
+              h("div", { className: "dsht-studio__slot-check" },
+                h("b", null, "终端通讯"),
+                h("span", { className: "is-warning" }, "试读不注入"),
+              ),
+              h("div", { className: "dsht-studio__slot-check" },
+                h("b", null, "可执行 HTML"),
+                h("span", { className: "is-ok" }, "已拒绝"),
+              ),
+            )
+          : null,
+        warnings.length
+          ? h("div", { className: "dsht-studio__warning" },
+              warnings.map(item => h("div", { key: item.code }, item.message)),
+            )
+          : null,
+        h("div", { className: "dsht-studio__actions" },
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn is-primary",
+            disabled: busy,
+            onClick: () => goStep(5),
+          }, "进入构建与发布 →"),
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn",
+            disabled: busy || previewState.loading,
+            onClick: () => void loadPreview(previewReleaseId),
+          }, "刷新试读"),
+        ),
+        h("p", { className: "dsht-studio__safe-note" },
+          "试读不改写模型、不占用 UsageLedger。",
+        ),
+      );
+    }
+    if (step === 5) {
+      const blocked = diagnostics.filter(item => item.severity === "error").length;
+      const totalProtected = releases.reduce((sum, release) => {
+        const usage = data?.usageSummary?.[release.releaseId];
+        return sum + (usage?.protected ?? 0);
+      }, 0);
+      const buildMatches = Boolean(
+        latestBuild
+        && latestBuild.modelRef?.modelDigest === model?.modelDigest,
+      );
+      return h("div", null,
+        h("div", { className: "dsht-studio__inspect-head" },
+          h("h2", null, "发布检查"),
+          h("span", null, "rev " + revision),
+        ),
+        h("div", { className: "dsht-studio__metrics" },
+          h("div", { className: "dsht-studio__metric" },
+            h("b", null, releases.length),
+            h("span", null, "Release"),
+          ),
+          h("div", { className: "dsht-studio__metric" },
+            h("b", null, totalProtected),
+            h("span", null, "保护引用"),
+          ),
+          h("div", { className: "dsht-studio__metric" },
+            h("b", null, blocked),
+            h("span", null, "阻断项"),
+          ),
+        ),
+        h("div", { className: "dsht-studio__ins-card" },
+          h("h3", null, "发布前检查"),
+          checkRow("草稿状态", dirty ? "未保存" : "已同步", dirty ? "warning" : "ok"),
+          checkRow("模型与卡片 revision", data?.stale?.model ? "需要复核" : "匹配", data?.stale?.model ? "danger" : "ok"),
+          checkRow("最新构建", buildMatches && latestBuild.status === "succeeded" ? "通过" : latestBuild ? "需要重建" : "尚未构建", buildMatches && latestBuild.status === "succeeded" ? "ok" : "warning"),
+          checkRow("Binding", binding?.status === "active" ? "生效中" : binding?.status ?? "未绑定", binding?.status === "blocked" ? "danger" : binding?.status === "active" ? "ok" : "warning"),
+        ),
+        currentTarget
+          ? h("div", { className: "dsht-studio__warning" },
+              targetsData?.selectedTarget?.status === "current"
+                ? "目标能力快照已通过当前卡解析校验。"
+                : "目标能力快照需要在“模块与字段”重新解析后才能构建；旧 Release 不变。",
+            )
+          : null,
+        h("div", { className: "dsht-studio__actions" },
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn is-primary",
+            disabled: busy || (!dirty && latestBuild?.status === "succeeded" && buildMatches),
+            onClick: () => dirty ? void saveDraft() : void buildCurrentModel(),
+          }, dirty ? "保存草稿" : "构建当前模型"),
+          h("button", {
+            type: "button",
+            className: "dsht-studio__btn",
+            disabled: busy,
+            onClick: requestClose,
+          }, "完成并关闭"),
+        ),
+        h("p", { className: "dsht-studio__safe-note" },
+          "Release 不可变；归档/撤回不会篡改 Digest。",
+        ),
+      );
+    }
+    const errorCount = diagnostics.filter(item => item.severity === "error").length;
+    const boundUsage = binding?.releaseRef
+      ? data?.usageSummary?.[binding.releaseRef.releaseId] ?? null
+      : null;
+    const targetStatus = currentTarget
+      ? targetsData?.selectedTarget?.status === "current"
+        ? "已复核"
+        : targetsData?.selectedTarget?.status === "stale"
+          ? "已过期"
+          : "待复核"
+      : "参考 Consumer";
+    return h("div", null,
+      h("div", { className: "dsht-studio__inspect-head" },
+        h("h2", null, "审阅与发布"),
+        h("span", null, "rev " + revision),
+      ),
+      h("div", { className: "dsht-studio__metrics" },
+        h("div", { className: "dsht-studio__metric" },
+          h("b", null, enabledModules.length),
+          h("span", null, "启用模块"),
+        ),
+        h("div", { className: "dsht-studio__metric" },
+          h("b", null, model ? readbackTotal : 0),
+          h("span", null, "读回字段"),
+        ),
+        h("div", { className: "dsht-studio__metric" },
+          h("b", null, errorCount),
+          h("span", null, "阻断项"),
+        ),
+      ),
+      h("div", { className: "dsht-studio__ins-card" },
+        h("h3", null, "当前草稿"),
+        h("div", { className: "dsht-studio__kv" },
+          h("span", null, "卡片 revision"),
+          h("b", null, data?.cardRevision ?? "—"),
+        ),
+        h("div", { className: "dsht-studio__kv" },
+          h("span", null, "模型版本"),
+          h("b", null, model ? "rev " + model.modelRevision : "未生成"),
+        ),
+        h("div", { className: "dsht-studio__kv" },
+          h("span", null, "模型 Digest"),
+          h("code", null, studioShortDigest(model?.modelDigest)),
+        ),
+        h("div", { className: "dsht-studio__kv" },
+          h("span", null, "目标能力"),
+          h("b", null, currentTarget ? currentTarget.adapterId : "scene-core 参考"),
+        ),
+      ),
+      h("div", { className: "dsht-studio__ins-card" },
+        h("h3", null, "发布前检查"),
+        checkRow("草稿同步", dirty ? "有未保存修改" : model ? "已同步" : "尚未生成", dirty ? "warning" : model ? "ok" : "warning"),
+        checkRow("卡片 revision", data?.stale?.model ? "需要复核" : model ? "匹配" : "—", data?.stale?.model ? "danger" : "ok"),
+        checkRow("目标能力", targetStatus, currentTargetStale ? "danger" : "ok"),
+        checkRow("Binding", binding?.status === "active" ? "生效中" : binding?.status ?? "未绑定", binding?.status === "blocked" ? "danger" : binding?.status === "active" ? "ok" : "warning"),
+      ),
+      dirty
+        ? h("div", { className: "dsht-studio__warning" },
+            "当前有未保存修改。保存后会生成新的 Studio revision，但不会改变已发布 Release 或旧 Session。",
+          )
+        : null,
+      data?.stale?.model
+        ? h("div", { className: "dsht-studio__warning" },
+            "卡片已更新，当前模型需要复核；发布前应重新生成或确认来源。",
+          )
+        : null,
+      binding?.releaseRef
+        ? h("div", { className: "dsht-studio__binding-card" },
+            h("div", { className: "dsht-studio__binding-top" },
+              h("span", null, "下一局默认版本"),
+              h("strong", null, binding.releaseRef.releaseVersion),
+              h("span", { className: "dsht-studio__chip is-blue" }, binding.status),
+            ),
+            h("p", null,
+              "受保护引用 " + (boundUsage?.protected ?? "未知")
+              + " 个；旧 Session 永久锁定其 Release，回滚只影响之后的新局。",
+            ),
+            h("div", { className: "dsht-studio__binding-actions" },
+              h("button", {
+                type: "button",
+                className: "dsht-studio__mini-btn",
+                onClick: () => goStep(5),
+              }, "查看版本记录"),
+            ),
+          )
+        : h("div", { className: "dsht-studio__ins-card" },
+            h("h3", null, "Binding"),
+            h("p", { className: "dsht-studio__lead" }, "尚未选择下一局默认 Release。发布不会自动绑定。"),
+          ),
+      h("div", { className: "dsht-studio__actions" },
+        h("button", {
+          type: "button",
+          className: "dsht-studio__btn is-primary",
+          disabled: busy || (step === 1 && !model),
+          onClick: () => void handleTopPrimary(),
+        }, topPrimaryLabel()),
+        h("button", {
+          type: "button",
+          className: "dsht-studio__btn",
+          disabled: !dirty || busy,
+          onClick: () => void saveDraft(),
+        }, busy ? "处理中…" : "仅保存草稿"),
+      ),
+      h("p", { className: "dsht-studio__safe-note" },
+        "发布不会改动现有 Session；未声明字段保持 unavailable。",
+      ),
+    );
+  }
+
+  const statusLabel = modelState.busy
+    ? "处理中…"
+    : dirty
+      ? "有未保存修改"
+      : model
+        ? "已与草稿同步 · rev " + revision
+        : "尚未生成模型";
+
+  return h("section", {
+    className: "dsht-studio",
+    id: "dsht-program-studio",
+    role: "dialog",
+    "aria-modal": "true",
+    "aria-labelledby": "dsht-studio-title",
+    "data-program-studio": cardId,
+    "data-studio-step": step,
+    "aria-busy": busy || modelState.loading ? "true" : undefined,
+  },
+    h("div", { className: "dsht-studio__app" },
+      h("header", { className: "dsht-studio__topbar" },
+        h("div", { className: "dsht-studio__brand" },
+          h("span", {
+            className: "dsht-studio__brand-mark",
+            "aria-hidden": "true",
+          }, "稿"),
+          h("div", { className: "dsht-studio__brand-copy" },
+            h("h1", { id: "dsht-studio-title" }, "Program Studio"),
+            h("p", null, cardName + " · 独立工作区"),
+          ),
+          h("span", { className: "dsht-studio__context" },
+            String(step).padStart(2, "0") + " / " + stepInfo.label,
+          ),
+        ),
+        h("div", { className: "dsht-studio__top-actions" },
+          h("span", {
+            className: "dsht-studio__status-pill" + (dirty ? " is-dirty" : ""),
+            role: "status",
+          }, statusLabel),
+          h("button", {
+            type: "button",
+            className: "dsht-studio__top-btn"
+              + (step === 4 ? " is-active" : ""),
+            onClick: openDraftPreview,
+          }, "Runtime 试读"),
+          h("button", {
+            type: "button",
+            className: "dsht-studio__top-btn is-primary",
+            disabled: busy || (step > 1 && !model),
+            onClick: () => void handleTopPrimary(),
+          }, topPrimaryLabel()),
+          h("button", {
+            type: "button",
+            id: "dsht-studio-close",
+            className: "dsht-studio__top-btn",
+            onClick: requestClose,
+          }, "关闭 Studio"),
+        ),
+      ),
+      h("main", { className: "dsht-studio__shell" },
+        renderRail(),
+        h("section", { className: "dsht-studio__workspace" },
+          renderNotice(),
+          renderWorkspace(),
+        ),
+        h("aside", { className: "dsht-studio__inspector" },
+          renderInspector(),
+        ),
+      ),
+      h("footer", { className: "dsht-studio__footer" },
+        h("span", null, "DSHT Program Card / Studio · 浅色适配工作区 · 技术预览"),
+        h("span", null, "卡片只读 · Release 不可变 · 试读不写 Session"),
+      ),
+    ),
+    confirmState
+      ? h("div", {
+          className: "dsht-studio__backdrop",
+          role: "presentation",
+          onClick: () => setConfirmState(null),
+        },
+          h("section", {
+            className: "dsht-studio__confirm",
+            role: "alertdialog",
+            "aria-modal": "true",
+            "aria-labelledby": "dsht-studio-confirm-title",
+            onClick: event => event.stopPropagation(),
+          },
+            h("h3", { id: "dsht-studio-confirm-title" }, confirmState.title),
+            h("p", null, confirmState.message),
+            h("div", { className: "dsht-studio__confirm-actions" },
+              h("button", {
+                type: "button",
+                id: "dsht-studio-confirm-cancel",
+                className: "dsht-studio__btn",
+                onClick: () => setConfirmState(null),
+              }, "取消"),
+              h("button", {
+                type: "button",
+                id: "dsht-studio-confirm-ok",
+                className: "dsht-studio__btn "
+                  + (confirmState.danger ? "is-danger" : "is-primary"),
+                onClick: () => void confirmExecute(),
+              }, confirmState.confirmLabel),
+            ),
+          ),
+        )
+      : null,
+  );
+}
 function clientError(code, message, cause) {
   const error = new Error(message || code, cause === undefined ? undefined : { cause });
   error.code = code;
@@ -31,7 +5018,7 @@ const CARD_STATE_LABELS = Object.freeze({
   incompatible: "能力声明不兼容",
 });
 
-function studioDraftFromModel(model) {
+function legacyStudioDraftFromModel(model) {
   const body = model?.model ?? {};
   const template = isPlainObject(body.defaultTemplate)
     ? body.defaultTemplate
@@ -55,18 +5042,25 @@ function studioDraftFromModel(model) {
           .map(item => item.person + " | " + item.relation)
           .join("\n")
       : "",
+    presentationTheme: body?.presentation?.themeId ?? "inherit",
+    presentationBackground: body?.presentation?.background?.kind ?? "none",
+    portraitNames: Array.isArray(body?.presentation?.portraits)
+      ? body.presentation.portraits
+          .map(item => item.characterName)
+          .join("\n")
+      : "",
   };
 }
 
-function studioLines(value) {
+function legacyStudioLines(value) {
   return String(value ?? "")
     .split(/\r?\n/u)
     .map(line => line.trim())
     .filter(Boolean);
 }
 
-function studioBodyFromDraft(model, draft) {
-  const relationships = studioLines(draft?.relationships)
+function legacyStudioBodyFromDraft(model, draft) {
+  const relationships = legacyStudioLines(draft?.relationships)
     .map(line => {
       const parts = line.split(/\s*[|｜]\s*/u);
       if (parts.length < 2) return null;
@@ -84,7 +5078,27 @@ function studioBodyFromDraft(model, draft) {
     time: String(draft?.time ?? "").trim(),
     situation: String(draft?.situation ?? "").trim(),
   };
-  const cast = studioLines(draft?.cast);
+  const cast = legacyStudioLines(draft?.cast);
+  const portraitNames = legacyStudioLines(draft?.portraitNames).slice(0, 8);
+  const presentation = {
+    schemaVersion: 1,
+    themeId: ["inherit", "deep", "mist"].includes(draft?.presentationTheme)
+      ? draft.presentationTheme
+      : "inherit",
+    background: {
+      kind: ["none", "card-cover"].includes(draft?.presentationBackground)
+        ? draft.presentationBackground
+        : "none",
+    },
+    portraits: portraitNames.map((characterName, index) => ({
+      slotId: "portrait-" + (index + 1),
+      characterName,
+      source: "cast-asset",
+    })),
+  };
+  const hasPresentation = presentation.themeId !== "inherit"
+    || presentation.background.kind !== "none"
+    || presentation.portraits.length > 0;
   const hasTemplate = Boolean(
     protagonist.displayName
       || protagonist.identity
@@ -105,6 +5119,7 @@ function studioBodyFromDraft(model, draft) {
           },
         }
       : {}),
+    ...(hasPresentation ? { presentation } : {}),
     stateVariables: model?.model?.stateVariables ?? [],
     allowedActions: model?.model?.allowedActions ?? [],
     minimumRules: model?.model?.minimumRules ?? [],
@@ -181,6 +5196,7 @@ function registerOpeningSetupGateClient({
   }
   const h = React.createElement;
   const handlerName = pluginName + "/opening-settings";
+  const runtimeHandlerName = pluginName + "/scene-runtime";
   const panelId = "opening-setup";
   const broadcastChannelName = handlerName + "-changed";
   const listeners = new Set();
@@ -189,6 +5205,7 @@ function registerOpeningSetupGateClient({
   let lastKnownGameId = null;
   let broadcastChannel = null;
   let disposed = false;
+  let activeStudioOverlay = null;
   let observedGameId = null;
   let viewWatchTimer = null;
   let state = Object.freeze({
@@ -309,6 +5326,29 @@ function registerOpeningSetupGateClient({
       );
     }
     return entry;
+  }
+
+  async function readActiveRuntime(gameId) {
+    try {
+      const value = await tavernUi.callHost(runtimeHandlerName, {
+        op: "sceneRuntime.read",
+        gameId,
+      });
+      if (!value
+        || typeof value !== "object"
+        || value.schemaVersion !== 1
+        || value.gameId !== gameId
+        || value.available !== true
+        || !value.session
+        || typeof value.session !== "object"
+        || value.session.gameId !== gameId
+        || !Number.isSafeInteger(value.session.revision)) {
+        return null;
+      }
+      return value.session;
+    } catch {
+      return null;
+    }
   }
 
   function watchCurrentGameChange() {
@@ -448,6 +5488,8 @@ function registerOpeningSetupGateClient({
       modeOptions: [],
       supported: false,
       analysisAvailable: false,
+      runtimeSession: null,
+      runtimeKind: "none",
       notice: "",
       error: null,
     });
@@ -455,7 +5497,9 @@ function registerOpeningSetupGateClient({
 
     React.useEffect(() => {
       let active = true;
+      let inspectRequest = 0;
       async function inspect() {
+        const requestId = ++inspectRequest;
         if (disposed
           || state.openingSetupEnabled !== true
           || state.active !== true
@@ -470,6 +5514,8 @@ function registerOpeningSetupGateClient({
               modeOptions: [],
               supported: false,
               analysisAvailable: false,
+              runtimeSession: null,
+              runtimeKind: "none",
               notice: "",
               error: null,
             });
@@ -481,7 +5527,12 @@ function registerOpeningSetupGateClient({
         }
         try {
           const entry = await readOpeningEntry(gameId);
-          if (!active) return;
+          const hostRuntimeActive = entry?.runtimeState === "host-game-mode";
+          const runtimeSession = entry?.entryVisible === true
+            && !hostRuntimeActive
+            ? await readActiveRuntime(gameId)
+            : null;
+          if (!active || requestId !== inspectRequest) return;
           if (!entry || entry.entryVisible !== true) {
             if (featureDispose && activatedGameId === gameId) disposeGameplayView();
             setEntryState({
@@ -492,6 +5543,8 @@ function registerOpeningSetupGateClient({
               modeOptions: entry?.modeOptions ?? [],
               supported: entry?.supported === true,
               analysisAvailable: entry?.analysisAvailable === true,
+              runtimeSession: null,
+              runtimeKind: "none",
               notice: entry?.decisionStale === true
                 ? "人物卡已更新，原开局决定已失效；请重新选择本局开局方式。"
                 : "",
@@ -508,13 +5561,21 @@ function registerOpeningSetupGateClient({
             modeOptions: entry.modeOptions,
             supported: entry.supported === true,
             analysisAvailable: entry.analysisAvailable === true,
+            runtimeSession,
+            runtimeKind: hostRuntimeActive
+              ? "host-game-mode"
+              : runtimeSession
+                ? "own-runtime"
+                : entry.runtimeState === "own-runtime"
+                  ? "own-runtime"
+                  : "none",
             notice: entry.decisionStale === true
               ? "人物卡已更新，原开局决定已失效；请重新选择本局开局方式。"
               : "",
             error: null,
           });
         } catch (error) {
-          if (!active) return;
+          if (!active || requestId !== inspectRequest) return;
           if (featureDispose && activatedGameId === gameId) disposeGameplayView();
           setEntryState({
             visible: false,
@@ -524,6 +5585,8 @@ function registerOpeningSetupGateClient({
             modeOptions: [],
             supported: false,
             analysisAvailable: false,
+            runtimeSession: null,
+            runtimeKind: "none",
             notice: "",
             error: settingsError(error),
           });
@@ -540,7 +5603,10 @@ function registerOpeningSetupGateClient({
     if (!entryState.visible || disposed) return null;
     const disabled = opening || state.busy;
     const decisionMode = entryState.decision?.mode;
-    const resumeLabel = "继续开局设定";
+    const hostRuntimeActive = entryState.runtimeKind === "host-game-mode";
+    const runtimeActive = Boolean(entryState.runtimeSession)
+      || hostRuntimeActive;
+    const resumeLabel = runtimeActive ? "继续游玩" : "继续开局设定";
 
     function openWorkspace() {
       if (disabled) return;
@@ -558,7 +5624,12 @@ function registerOpeningSetupGateClient({
     return h("section", {
       className: "dsht-opening-native-entry",
       "data-opening-setup-native-entry": "ready",
-      "data-opening-setup-entry-state": entryState.decision ? "resume" : "choose",
+      "data-opening-setup-entry-state": runtimeActive
+        ? "runtime"
+        : entryState.decision
+          ? "resume"
+          : "choose",
+      "data-opening-runtime-entry": runtimeActive ? "true" : undefined,
       "aria-label": "通用开局入口",
       style: {
         width: "100%",
@@ -611,8 +5682,12 @@ function registerOpeningSetupGateClient({
               whiteSpace: "nowrap",
             },
           }, entryState.cardName
-            ? "《" + entryState.cardName + "》的开局工作台"
-            : "当前人物卡的开局工作台"),
+            ? runtimeActive
+              ? "《" + entryState.cardName + "》的当前故事"
+              : "《" + entryState.cardName + "》的开局工作台"
+            : runtimeActive
+              ? "当前人物卡的当前故事"
+              : "当前人物卡的开局工作台"),
           h("span", {
             style: {
               display: "block",
@@ -621,9 +5696,13 @@ function registerOpeningSetupGateClient({
               fontSize: "10.5px",
               lineHeight: 1.5,
             },
-          }, entryState.decision
-            ? "从上次离开的阶段继续。所有步骤都在同一个工作台里。"
-            : "选择开局方式、读取资料并编排起始包，不会自动开始游戏。"),
+          }, runtimeActive
+            ? hostRuntimeActive
+              ? "本局已由宿主 GameMode 接收并读回冻结起始包。继续打开当前对局，不重新进入开局设定。"
+              : "本局已有冻结起始包和 Runtime。继续回到当前楼层，不重新进入开局设定。"
+            : entryState.decision
+              ? "从上次离开的阶段继续。所有步骤都在同一个工作台里。"
+              : "选择开局方式、读取资料并编排起始包，不会自动开始游戏。"),
           entryState.error
             ? h("span", {
                 role: "alert",
@@ -665,7 +5744,7 @@ function registerOpeningSetupGateClient({
           },
         }, opening
           ? "正在打开…"
-          : entryState.decision
+          : runtimeActive || entryState.decision
             ? resumeLabel
             : "进入开局设定"),
       ),
@@ -675,6 +5754,7 @@ function registerOpeningSetupGateClient({
   function OpeningSetupPanel() {
     const [snapshot, setSnapshot] = React.useState(state);
     const [unlinkConfirmId, setUnlinkConfirmId] = React.useState("");
+    const [studioOpenError, setStudioOpenError] = React.useState(null);
     const [studio, setStudio] = React.useState({
       cardId: "",
       loading: false,
@@ -689,38 +5769,29 @@ function registerOpeningSetupGateClient({
       return unsubscribe;
     }, []);
 
-    async function openStudio(cardId) {
-      setStudio({
-        cardId,
-        loading: true,
-        busy: false,
-        data: null,
-        error: null,
-      });
-      setStudioDraft(null);
+    function openStudio(cardId) {
+      setStudioOpenError(null);
       try {
-        const data = await tavernUi.callHost(pluginName + "/studio", {
-          op: "read",
+        if (activeStudioOverlay && activeStudioOverlay.active !== false) {
+          const previous = activeStudioOverlay;
+          activeStudioOverlay = null;
+          previous.close();
+        }
+        let handle = null;
+        handle = openProgramStudioWorkspace({
+          tavernUi,
+          React,
+          pluginName,
           cardId,
+          gameId: currentGameIdValue(),
+          cards: state.cards,
+          onClose: () => {
+            if (activeStudioOverlay === handle) activeStudioOverlay = null;
+          },
         });
-        setStudio({
-          cardId,
-          loading: false,
-          busy: false,
-          data,
-          error: null,
-        });
-        setStudioDraft(data?.record?.model
-          ? studioDraftFromModel(data.record.model)
-          : null);
+        activeStudioOverlay = handle;
       } catch (error) {
-        setStudio({
-          cardId,
-          loading: false,
-          busy: false,
-          data: null,
-          error: settingsError(error),
-        });
+        setStudioOpenError(settingsError(error));
       }
     }
 
@@ -753,7 +5824,7 @@ function registerOpeningSetupGateClient({
           error: null,
         }));
         setStudioDraft(data?.record?.model
-          ? studioDraftFromModel(data.record.model)
+          ? legacyStudioDraftFromModel(data.record.model)
           : null);
       } catch (error) {
         setStudio(previous => ({
@@ -770,7 +5841,7 @@ function registerOpeningSetupGateClient({
     const studioReleases = studio.data?.record?.releases ?? [];
     const studioDiagnostics = studio.data?.diagnostics ?? [];
     const studioCard = snapshot.cards.find(card => card.cardId === studio.cardId);
-    const draft = studioDraft ?? (studioModel ? studioDraftFromModel(studioModel) : null);
+    const draft = studioDraft ?? (studioModel ? legacyStudioDraftFromModel(studioModel) : null);
     const studioField = (label, key, multiline = false) => h("label", {
       style: {
         display: "grid",
@@ -860,7 +5931,7 @@ function registerOpeningSetupGateClient({
               title: snapshot.studioAvailable === false
                 ? snapshot.studioError?.message || "当前宿主无法打开 Studio"
                 : "打开程序版本 Studio",
-              onClick: () => void openStudio(card.cardId),
+              onClick: () => openStudio(card.cardId),
             }, "Studio"),
             h("button", {
               type: "button",
@@ -992,6 +6063,10 @@ function registerOpeningSetupGateClient({
           ? h("p", { role: "alert", style: { color: "#b54a3a" } },
               snapshot.cardsError.message,
             )
+          : studioOpenError
+            ? h("p", { role: "alert", style: { color: "#b54a3a" } },
+                studioOpenError.message,
+              )
             : cardRows.length > 0
               ? cardRows
               : h("p", { style: { opacity: 0.68 } },
@@ -1233,6 +6308,79 @@ function registerOpeningSetupGateClient({
                                 studioField("默认在场人物（每行一个）", "cast", true),
                                 studioField("默认初始关系（每行：人物 | 关系）", "relationships", true),
                               ),
+                              h("details", {
+                                style: {
+                                  padding: "8px 10px",
+                                  border: "1px solid color-mix(in srgb, currentColor 14%, transparent)",
+                                  borderRadius: "10px",
+                                },
+                              },
+                                h("summary", {
+                                  style: { cursor: "pointer", fontSize: "11.5px" },
+                                }, "受控外观槽位（主题 / 背景 / 立绘）"),
+                                h("p", {
+                                  style: {
+                                    margin: "8px 0",
+                                    fontSize: "11px",
+                                    lineHeight: 1.6,
+                                    opacity: .78,
+                                  },
+                                },
+                                  "这里只保存产品白名单中的槽位，不接受卡片 HTML、CSS、"
+                                  + "脚本或任意 URL。背景与立绘由宿主资产按当前对局解析；"
+                                  + "宿主没有对应资产时保持 unavailable。",
+                                ),
+                                h("div", {
+                                  style: {
+                                    display: "grid",
+                                    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                                    gap: "10px",
+                                  },
+                                },
+                                  h("label", {
+                                    style: {
+                                      display: "grid",
+                                      gap: "4px",
+                                      fontSize: "11px",
+                                    },
+                                  },
+                                    h("span", { style: { opacity: .72 } }, "受控主题"),
+                                    h("select", {
+                                      value: draft?.presentationTheme ?? "inherit",
+                                      disabled: studio.busy,
+                                      onChange: event => setStudioDraft(previous => ({
+                                        ...(previous ?? draft ?? {}),
+                                        presentationTheme: event.target.value,
+                                      })),
+                                    },
+                                      h("option", { value: "inherit" }, "跟随当前界面"),
+                                      h("option", { value: "deep" }, "深海"),
+                                      h("option", { value: "mist" }, "晨雾"),
+                                    ),
+                                  ),
+                                  h("label", {
+                                    style: {
+                                      display: "grid",
+                                      gap: "4px",
+                                      fontSize: "11px",
+                                    },
+                                  },
+                                    h("span", { style: { opacity: .72 } }, "背景槽位"),
+                                    h("select", {
+                                      value: draft?.presentationBackground ?? "none",
+                                      disabled: studio.busy,
+                                      onChange: event => setStudioDraft(previous => ({
+                                        ...(previous ?? draft ?? {}),
+                                        presentationBackground: event.target.value,
+                                      })),
+                                    },
+                                      h("option", { value: "none" }, "不使用"),
+                                      h("option", { value: "card-cover" }, "宿主卡片封面"),
+                                    ),
+                                  ),
+                                ),
+                                studioField("立绘槽位（每行一个角色名，最多 8 个）", "portraitNames", true),
+                              ),
                               h("div", {
                                 style: { display: "flex", gap: "8px", flexWrap: "wrap" },
                               },
@@ -1241,7 +6389,7 @@ function registerOpeningSetupGateClient({
                                   disabled: studio.busy,
                                   onClick: () => void runStudio("save", {
                                     expectedRevision: studio.data.record.revision,
-                                    body: studioBodyFromDraft(studioModel, draft),
+                                    body: legacyStudioBodyFromDraft(studioModel, draft),
                                   }),
                                 }, "保存模型"),
                                 h("button", {
@@ -1325,10 +6473,68 @@ function registerOpeningSetupGateClient({
                               },
                                 studioReleases.slice().reverse().map(release => h("li", {
                                   key: release.releaseId,
+                                  "data-release-id": release.releaseId,
+                                  style: {
+                                    display: "grid",
+                                    gap: "5px",
+                                    marginBottom: "8px",
+                                  },
                                 },
-                                  release.releaseVersion
-                                  + " · " + release.releaseDigest.slice(0, 23)
-                                  + " · " + release.lifecycleStatus,
+                                  h("span", null,
+                                    release.releaseVersion
+                                    + " · " + release.releaseDigest.slice(0, 23)
+                                    + " · " + release.lifecycleStatus
+                                    + (studioBinding?.releaseRef?.releaseId
+                                      === release.releaseId
+                                      ? " · 当前默认"
+                                      : ""),
+                                  ),
+                                  release.lifecycleStatus === "published"
+                                    ? h("div", {
+                                        style: {
+                                          display: "flex",
+                                          gap: "6px",
+                                          flexWrap: "wrap",
+                                        },
+                                      },
+                                        h("button", {
+                                          type: "button",
+                                          disabled: studio.busy,
+                                          onClick: () => void runStudio(
+                                            "select-binding",
+                                            {
+                                              expectedRevision:
+                                                studio.data.record.revision,
+                                              releaseId: release.releaseId,
+                                            },
+                                          ),
+                                        }, "设为下一局默认"),
+                                        h("button", {
+                                          type: "button",
+                                          disabled: studio.busy,
+                                          onClick: () => void runStudio(
+                                            "archive-release",
+                                            {
+                                              expectedRevision:
+                                                studio.data.record.revision,
+                                              releaseId: release.releaseId,
+                                            },
+                                          ),
+                                        }, "归档"),
+                                        h("button", {
+                                          type: "button",
+                                          disabled: studio.busy,
+                                          onClick: () => void runStudio(
+                                            "revoke-release",
+                                            {
+                                              expectedRevision:
+                                                studio.data.record.revision,
+                                              releaseId: release.releaseId,
+                                            },
+                                          ),
+                                        }, "撤回"),
+                                      )
+                                    : null,
                                 )),
                               ),
                             )
@@ -1551,6 +6757,10 @@ function registerOpeningSetupGateClient({
     disposeStatusSection();
     disposePanel();
     disposeGameplayView();
+    if (activeStudioOverlay && typeof activeStudioOverlay.close === "function") {
+      try { activeStudioOverlay.close(); } catch {}
+      activeStudioOverlay = null;
+    }
     listeners.clear();
   };
 }
@@ -2102,8 +7312,720 @@ const FLOW_STYLES = `
   from { opacity: 0; transform: translateY(8px); }
   to { opacity: 1; transform: translateY(0); }
 }
+.dsht-runtime {
+  overflow: hidden;
+  --runtime-paper: rgba(16, 24, 34, .88);
+  --runtime-paper-strong: rgba(20, 29, 40, .96);
+  --runtime-paper-soft: rgba(255, 255, 255, .045);
+  --runtime-ink: #eef3f0;
+  --runtime-ink-soft: #c9d4cf;
+  --runtime-muted: #96a69f;
+  --runtime-line: rgba(223, 235, 228, .14);
+  --runtime-line-strong: rgba(223, 235, 228, .26);
+  --runtime-gold: #c9aa72;
+  --runtime-gold-soft: rgba(201, 170, 114, .12);
+  background: #081015;
+  color-scheme: dark;
+}
+.dsht-runtime::after {
+  background: linear-gradient(180deg, rgba(3, 7, 10, .08), transparent 24%, transparent 78%, rgba(2, 6, 8, .46) 100%);
+}
+.dsht-runtime__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 72% 66% at 50% 0%, rgba(78, 116, 119, .16), transparent 68%),
+    linear-gradient(155deg, #121d21 0%, #0b1318 56%, #070c10 100%);
+}
+.dsht-runtime__backdrop::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  opacity: .34;
+  background:
+    repeating-linear-gradient(94deg, transparent 0 88px, rgba(255, 255, 255, .018) 90px 91px),
+    linear-gradient(150deg, transparent 0 55%, rgba(238, 218, 177, .04) 55.2% 55.5%, transparent 55.7%);
+}
+.dsht-runtime__backdrop::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background: radial-gradient(ellipse 112% 92% at 50% 46%, transparent 42%, rgba(2, 6, 8, .62) 100%);
+}
+.dsht-runtime__stage-art {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  opacity: 0;
+  transition: opacity 240ms ease;
+  background:
+    radial-gradient(ellipse 52% 58% at 50% 26%, rgba(238, 199, 122, .2), transparent 62%),
+    radial-gradient(ellipse 42% 50% at 18% 34%, rgba(70, 133, 141, .2), transparent 72%),
+    radial-gradient(ellipse 38% 46% at 84% 28%, rgba(185, 106, 94, .13), transparent 74%),
+    linear-gradient(160deg, #162327 0%, #0d171b 46%, #070c0f 100%);
+}
+.dsht-runtime__stage-art::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(112deg, transparent 0 32%, rgba(255, 232, 188, .055) 32.2% 32.7%, transparent 33%),
+    repeating-linear-gradient(92deg, transparent 0 100px, rgba(255, 255, 255, .022) 102px 103px);
+}
+.dsht-runtime__stage-art::after {
+  content: "";
+  position: absolute;
+  inset: 44% -14% -24% -14%;
+  border-radius: 50% 50% 0 0;
+  background:
+    radial-gradient(ellipse at 50% 0, rgba(226, 194, 135, .18), transparent 56%),
+    repeating-radial-gradient(ellipse at 50% 0, transparent 0 24px, rgba(233, 214, 177, .035) 25px 26px);
+  transform: perspective(900px) rotateX(65deg);
+  transform-origin: center top;
+}
+.dsht-runtime[data-runtime-view-mode="stage"] .dsht-runtime__stage-art {
+  opacity: 1;
+}
+.dsht-runtime__shell {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+}
+.dsht-runtime__topbar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+  min-height: 64px;
+  padding: 10px clamp(16px, 2.8vw, 32px);
+  border-bottom: 1px solid rgba(255, 255, 255, .09);
+  background: linear-gradient(180deg, rgba(6, 11, 14, .8), rgba(6, 11, 14, .34));
+  backdrop-filter: blur(18px) saturate(120%);
+  -webkit-backdrop-filter: blur(18px) saturate(120%);
+}
+.dsht-runtime__brand {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  min-width: 0;
+}
+.dsht-runtime__sigil {
+  width: 34px;
+  height: 34px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 1px solid color-mix(in srgb, var(--runtime-gold) 54%, transparent);
+  border-radius: 50%;
+  color: var(--runtime-gold);
+  background: var(--runtime-gold-soft);
+  font: 600 14px/1 Georgia, serif;
+}
+.dsht-runtime__brand strong {
+  display: block;
+  overflow: hidden;
+  color: var(--runtime-ink);
+  font: 650 12.5px/1.35 Inter, "Noto Sans SC", sans-serif;
+  letter-spacing: .1em;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsht-runtime__brand small {
+  display: block;
+  margin-top: 3px;
+  color: var(--runtime-muted);
+  font-size: 10px;
+  letter-spacing: .08em;
+}
+.dsht-runtime__toolbar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+.dsht-runtime__mode-switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--runtime-line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .03);
+}
+.dsht-runtime__mode-button {
+  min-height: 44px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--runtime-muted);
+  background: transparent;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dsht-runtime__mode-button:hover {
+  color: var(--runtime-ink);
+}
+.dsht-runtime__mode-button[aria-pressed="true"] {
+  color: #ecd9b2;
+  background: var(--runtime-gold-soft);
+  box-shadow: inset 0 0 0 1px rgba(201, 170, 114, .34);
+}
+.dsht-runtime__tool,
+.dsht-runtime__quiet {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--runtime-line);
+  border-radius: 9px;
+  color: var(--runtime-ink-soft);
+  background: rgba(255, 255, 255, .035);
+  font-size: 11.5px;
+  white-space: nowrap;
+}
+.dsht-runtime__tool:hover,
+.dsht-runtime__quiet:hover {
+  border-color: var(--runtime-line-strong);
+  color: var(--runtime-ink);
+  background: rgba(255, 255, 255, .07);
+}
+.dsht-runtime__tool[aria-expanded="true"] {
+  border-color: rgba(201, 170, 114, .42);
+  color: #f1e5c9;
+  background: var(--runtime-gold-soft);
+}
+.dsht-runtime__workspace {
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  padding: 16px clamp(14px, 2.8vw, 30px) 20px;
+  transition: grid-template-columns 180ms ease;
+}
+.dsht-runtime__workspace[data-console-open="true"] {
+  grid-template-columns: minmax(0, 1fr) minmax(340px, 380px);
+}
+.dsht-runtime__main {
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+}
+.dsht-runtime__page {
+  width: 100%;
+  max-width: 940px;
+  min-width: 0;
+  min-height: 0;
+  margin: 0 auto;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  border: 1px solid rgba(214, 195, 158, .18);
+  border-radius: 16px;
+  background:
+    linear-gradient(180deg, rgba(23, 32, 36, .96), rgba(13, 21, 26, .97));
+  box-shadow: 0 24px 72px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .055);
+  transition: background 180ms ease, border-color 180ms ease, box-shadow 180ms ease;
+}
+.dsht-runtime[data-runtime-view-mode="stage"] .dsht-runtime__page {
+  border-color: rgba(255, 255, 255, .17);
+  background:
+    linear-gradient(180deg, rgba(15, 24, 27, .78), rgba(7, 13, 17, .9));
+  box-shadow: 0 30px 90px rgba(0, 0, 0, .46), inset 0 1px 0 rgba(255, 255, 255, .08);
+  backdrop-filter: blur(22px) saturate(112%);
+  -webkit-backdrop-filter: blur(22px) saturate(112%);
+}
+.dsht-runtime__page-head {
+  padding: 20px clamp(18px, 3.2vw, 34px) 0;
+  border-bottom: 1px solid var(--runtime-line);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .035), transparent);
+}
+.dsht-runtime__page-title-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+}
+.dsht-runtime__page-title {
+  min-width: 0;
+}
+.dsht-runtime__page-kicker {
+  display: block;
+  color: var(--runtime-gold);
+  font-size: 9.5px;
+  font-weight: 750;
+  letter-spacing: .2em;
+  text-transform: uppercase;
+}
+.dsht-runtime__page-title h1 {
+  margin: 7px 0 6px;
+  color: #fff7e7;
+  font: 560 clamp(24px, 2.5vw, 34px)/1.18 "Noto Serif SC", "Songti SC", Georgia, serif;
+  letter-spacing: -.015em;
+}
+.dsht-runtime__page-situation {
+  max-width: 68ch;
+  margin: 0;
+  color: rgba(230, 238, 233, .72);
+  font-size: 12.5px;
+  line-height: 1.65;
+}
+.dsht-runtime__page-state {
+  flex: none;
+  padding-top: 4px;
+  color: var(--runtime-muted);
+  font-size: 10px;
+  letter-spacing: .08em;
+  white-space: nowrap;
+}
+.dsht-runtime__meta {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0;
+  margin: 16px 0 0;
+  padding: 12px 0 14px;
+  border-top: 1px solid var(--runtime-line);
+}
+.dsht-runtime__meta-item {
+  min-width: 0;
+  padding: 0 14px;
+  border-left: 1px solid var(--runtime-line);
+}
+.dsht-runtime__meta-item:first-child {
+  padding-left: 0;
+  border-left: 0;
+}
+.dsht-runtime__meta-item dt {
+  margin: 0 0 3px;
+  color: var(--runtime-muted);
+  font-size: 9px;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+}
+.dsht-runtime__meta-item dd {
+  margin: 0;
+  overflow: hidden;
+  color: var(--runtime-ink-soft);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsht-runtime__reading {
+  min-height: 0;
+  overflow: auto;
+  padding: 0 clamp(16px, 3.4vw, 38px) 24px;
+  scrollbar-color: rgba(201, 170, 114, .32) transparent;
+  scrollbar-width: thin;
+}
+.dsht-runtime__story {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+.dsht-runtime__floor {
+  position: relative;
+  padding: 22px 0 24px 20px;
+  border-bottom: 1px solid var(--runtime-line);
+}
+.dsht-runtime__floor:last-child { border-bottom: 0; }
+.dsht-runtime__floor::before {
+  content: "";
+  position: absolute;
+  top: 28px;
+  bottom: 0;
+  left: 0;
+  width: 1px;
+  background: linear-gradient(180deg, var(--runtime-gold), transparent);
+  opacity: .46;
+}
+.dsht-runtime__floor::after {
+  content: "";
+  position: absolute;
+  top: 23px;
+  left: -3.5px;
+  width: 7px;
+  height: 7px;
+  border: 1px solid var(--runtime-gold);
+  border-radius: 50%;
+  background: #121c21;
+}
+.dsht-runtime__floor-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--runtime-muted);
+  font-size: 10px;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+}
+.dsht-runtime__floor-meta strong {
+  color: var(--runtime-gold);
+  font-weight: 700;
+}
+.dsht-runtime__floor-action {
+  margin: 10px 0 0;
+  padding: 9px 12px;
+  border-left: 2px solid rgba(201, 170, 114, .38);
+  border-radius: 0 8px 8px 0;
+  color: var(--runtime-ink-soft);
+  background: rgba(255, 255, 255, .03);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+.dsht-runtime__floor-copy {
+  margin: 13px 0 0;
+  color: #eae6dc;
+  font: 400 15px/1.95 "Noto Serif SC", "Songti SC", Georgia, serif;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dsht-runtime__changes {
+  margin-top: 12px;
+  color: var(--runtime-muted);
+  font-size: 10.5px;
+}
+.dsht-runtime__changes summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.dsht-runtime__changes div {
+  padding: 8px 10px;
+  border: 1px dashed var(--runtime-line);
+  color: var(--runtime-ink-soft);
+  line-height: 1.6;
+}
+.dsht-runtime__composer {
+  padding: 14px clamp(16px, 3.4vw, 38px) 15px;
+  border-top: 1px solid var(--runtime-line);
+  background: rgba(8, 13, 17, .74);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+}
+.dsht-runtime__composer-inner {
+  width: 100%;
+  max-width: 760px;
+  margin: 0 auto;
+}
+.dsht-runtime__composer-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 9px;
+  align-items: end;
+}
+.dsht-runtime__input {
+  width: 100%;
+  min-height: 74px;
+  max-height: 180px;
+  resize: vertical;
+  padding: 12px 13px;
+  border: 1px solid var(--runtime-line);
+  border-radius: 10px;
+  color: var(--runtime-ink);
+  background: rgba(4, 8, 10, .4);
+  line-height: 1.6;
+}
+.dsht-runtime__input::placeholder { color: #7e8c87; }
+.dsht-runtime__submit {
+  min-width: 112px;
+  min-height: 48px;
+  padding: 0 16px;
+  border: 1px solid color-mix(in srgb, var(--runtime-gold) 52%, transparent);
+  border-radius: 10px;
+  color: #17130c;
+  background: linear-gradient(135deg, #d3b67e, #b99357);
+  font-weight: 750;
+}
+.dsht-runtime__submit:disabled {
+  cursor: wait;
+  opacity: .52;
+}
+.dsht-runtime__composer-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 8px 1px 0;
+  color: var(--runtime-muted);
+  font-size: 9.5px;
+}
+.dsht-runtime__error {
+  margin: 0 16px 12px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 137, 147, .32);
+  border-radius: 9px;
+  color: #ffc3c8;
+  background: rgba(255, 137, 147, .08);
+  font-size: 11px;
+  line-height: 1.55;
+}
+.dsht-runtime__composer .dsht-runtime__error {
+  margin: 10px 0 0;
+}
+.dsht-runtime__loading {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  display: grid;
+  place-items: center;
+  padding: 30px;
+  text-align: center;
+}
+.dsht-runtime__loading strong {
+  display: block;
+  color: #f0eadc;
+  font: 560 24px/1.4 "Noto Serif SC", "Songti SC", Georgia, serif;
+}
+.dsht-runtime__loading p {
+  max-width: 480px;
+  margin: 8px auto 0;
+  color: var(--runtime-muted);
+  line-height: 1.65;
+}
+.dsht-runtime__console-scrim {
+  display: none;
+}
+.dsht-runtime__console {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr);
+  overflow: hidden;
+  border: 1px solid rgba(214, 195, 158, .2);
+  border-radius: 14px;
+  background:
+    linear-gradient(180deg, rgba(28, 37, 40, .97), rgba(13, 21, 26, .98));
+  box-shadow: 0 22px 60px rgba(0, 0, 0, .32), inset 0 1px 0 rgba(255, 255, 255, .05);
+}
+.dsht-runtime__console-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 16px 14px;
+  border-bottom: 1px solid var(--runtime-line);
+  background: linear-gradient(180deg, rgba(255, 255, 255, .035), transparent);
+}
+.dsht-runtime__console-kicker {
+  display: block;
+  color: var(--runtime-gold);
+  font-size: 9px;
+  font-weight: 750;
+  letter-spacing: .18em;
+}
+.dsht-runtime__console-head h2 {
+  margin: 4px 0 0;
+  color: #f2ebdc;
+  font: 560 18px/1.3 "Noto Serif SC", "Songti SC", Georgia, serif;
+}
+.dsht-runtime__console-sub {
+  margin: 4px 0 0;
+  color: var(--runtime-muted);
+  font-size: 10.5px;
+  line-height: 1.45;
+}
+.dsht-runtime__panel-close {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  border: 1px solid var(--runtime-line);
+  border-radius: 50%;
+  color: var(--runtime-ink-soft);
+  background: transparent;
+  font-size: 18px;
+  line-height: 1;
+}
+.dsht-runtime__panel-close:hover {
+  border-color: var(--runtime-line-strong);
+  color: var(--runtime-ink);
+  background: rgba(255, 255, 255, .05);
+}
+.dsht-runtime__console-tabs {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 4px;
+  padding: 8px;
+  border-bottom: 1px solid var(--runtime-line);
+}
+.dsht-runtime__console-tab {
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  border-radius: 8px;
+  color: var(--runtime-muted);
+  background: transparent;
+  font-size: 11px;
+  font-weight: 600;
+}
+.dsht-runtime__console-tab:hover {
+  color: var(--runtime-ink);
+  background: rgba(255, 255, 255, .045);
+}
+.dsht-runtime__console-tab[aria-pressed="true"] {
+  color: #f0e2c5;
+  background: var(--runtime-gold-soft);
+  box-shadow: inset 0 0 0 1px rgba(201, 170, 114, .32);
+}
+.dsht-runtime__console-body {
+  min-height: 0;
+  overflow: auto;
+  padding: 0 16px 18px;
+  scrollbar-color: rgba(201, 170, 114, .28) transparent;
+  scrollbar-width: thin;
+}
+.dsht-runtime__console-section {
+  padding: 15px 0;
+  border-bottom: 1px solid var(--runtime-line);
+}
+.dsht-runtime__console-section:last-child {
+  border-bottom: 0;
+}
+.dsht-runtime__console-title {
+  margin: 0 0 10px;
+  color: var(--runtime-ink);
+  font-size: 11px;
+  font-weight: 650;
+  letter-spacing: .08em;
+}
+.dsht-runtime__fact-list {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+.dsht-runtime__fact-list > div {
+  display: grid;
+  grid-template-columns: 88px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.dsht-runtime__fact-list dt {
+  color: var(--runtime-muted);
+  font-size: 10.5px;
+  line-height: 1.5;
+}
+.dsht-runtime__fact-list dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--runtime-ink-soft);
+  font-size: 11.5px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.dsht-runtime__fact-list--variables dt {
+  color: #aebcba;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 10px;
+}
+.dsht-runtime__tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dsht-runtime__tag-list span {
+  padding: 5px 8px;
+  border: 1px solid var(--runtime-line);
+  border-radius: 7px;
+  color: var(--runtime-ink-soft);
+  background: rgba(255, 255, 255, .035);
+  font-size: 10.5px;
+  line-height: 1.3;
+}
+.dsht-runtime__console-copy {
+  margin: 0;
+  color: var(--runtime-muted);
+  font-size: 11px;
+  line-height: 1.7;
+}
+.dsht-runtime__console-note {
+  margin: 10px 0 0;
+  padding: 9px 10px;
+  border-left: 2px solid rgba(201, 170, 114, .4);
+  color: var(--runtime-ink-soft);
+  background: rgba(255, 255, 255, .03);
+  font-size: 10.5px;
+  line-height: 1.65;
+}
+@media (max-width: 960px) {
+  .dsht-runtime__workspace[data-console-open="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dsht-runtime__console-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 19;
+    padding: 0;
+    border: 0;
+    background: rgba(2, 6, 8, .62);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    cursor: default;
+  }
+  .dsht-runtime__console {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 20;
+    width: min(420px, 100%);
+    border-radius: 0;
+    box-shadow: -24px 0 60px rgba(0, 0, 0, .36);
+  }
+}
+@media (max-width: 860px) {
+  .dsht-runtime { overflow: auto; }
+  .dsht-runtime__shell { min-height: 100%; height: auto; }
+  .dsht-runtime__topbar {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 10px;
+    padding: 10px 12px;
+  }
+  .dsht-runtime__toolbar { justify-content: flex-start; }
+  .dsht-runtime__workspace { padding: 8px 8px 12px; }
+  .dsht-runtime__page {
+    min-height: calc(100dvh - 152px);
+    border-radius: 11px;
+  }
+  .dsht-runtime__page-head { padding: 16px 14px 0; }
+  .dsht-runtime__page-title-row {
+    flex-direction: column;
+    gap: 6px;
+  }
+  .dsht-runtime__page-title h1 { font-size: 24px; }
+  .dsht-runtime__meta {
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 12px;
+  }
+  .dsht-runtime__meta-item {
+    padding: 0;
+    border-left: 0;
+  }
+  .dsht-runtime__reading { padding: 0 14px 18px; }
+  .dsht-runtime__floor { padding: 18px 0 20px 14px; }
+  .dsht-runtime__floor-copy { font-size: 14px; line-height: 1.85; }
+  .dsht-runtime__composer { padding: 12px 12px 14px; }
+  .dsht-runtime__composer-row { grid-template-columns: 1fr; }
+  .dsht-runtime__submit { width: 100%; }
+  .dsht-runtime__composer-foot { display: none; }
+  .dsht-runtime__console { width: 100%; }
+  .dsht-runtime__fact-list > div {
+    grid-template-columns: 80px minmax(0, 1fr);
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .dsht-flow__stage { animation: none; }
+  .dsht-runtime__stage-art,
+  .dsht-runtime__page,
+  .dsht-runtime__workspace { transition: none; }
 }
 .dsht-flow__hero { max-width: 880px; margin-bottom: clamp(18px, 2.8vw, 28px); }
 .dsht-flow__kicker {
@@ -3603,6 +9525,1430 @@ const FLOW_STYLES = `
   .dsht-flow__stage { animation: none; }
   .dsht-flow__mode-card:hover:not(:disabled) { transform: none; }
   .dsht-flow__aurora span { animation: none; }
+  .dsht-flow__stage,
+  .dsht-runtime * { animation: none; transition: none; }
+}
+.dsht-runtime {
+  --runtime-rail-width: 438px;
+  --runtime-bg: #091114;
+  --runtime-bg-soft: #102025;
+  --runtime-panel: #0d181c;
+  --runtime-panel-strong: #101e22;
+  --runtime-ink: #f1eadc;
+  --runtime-ink-soft: #d3d7cf;
+  --runtime-muted: #a3b4af;
+  --runtime-faint: #8c9f9a;
+  --runtime-gold: #d4ae72;
+  --runtime-gold-soft: rgba(212, 174, 114, .13);
+  --runtime-line: rgba(238, 231, 218, .11);
+  --runtime-line-strong: rgba(238, 231, 218, .19);
+  height: 100%;
+  min-height: 100%;
+  overflow: hidden;
+  background:
+    radial-gradient(ellipse 66% 82% at 48% 24%, rgba(110, 122, 97, .13), transparent 70%),
+    radial-gradient(ellipse 62% 70% at 88% 10%, rgba(207, 164, 96, .12), transparent 64%),
+    linear-gradient(142deg, #101e22 0%, #0b161a 52%, #080f12 100%);
+  color-scheme: dark;
+  isolation: isolate;
+}
+.dsht-runtime[data-presentation-theme="mist"] {
+  --runtime-bg: #edf4f7;
+  --runtime-bg-soft: #f7fafc;
+  --runtime-panel: #f7fbfd;
+  --runtime-panel-strong: #ffffff;
+  --runtime-ink: #172432;
+  --runtime-ink-soft: #3d4e61;
+  --runtime-muted: #5f7184;
+  --runtime-faint: #76879a;
+  --runtime-gold: #8f6426;
+  --runtime-gold-soft: rgba(143, 100, 38, .1);
+  --runtime-line: rgba(30, 68, 100, .16);
+  --runtime-line-strong: rgba(30, 68, 100, .29);
+  background: #edf4f7;
+  color-scheme: light;
+}
+.dsht-runtime[data-presentation-theme="mist"]::after {
+  background: radial-gradient(ellipse 100% 94% at 52% 42%, transparent 52%, rgba(114, 142, 163, .13) 100%);
+}
+.dsht-runtime[data-presentation-theme="mist"] .dsht-runtime__backdrop {
+  background:
+    radial-gradient(ellipse 66% 82% at 48% 24%, rgba(91, 166, 176, .2), transparent 70%),
+    radial-gradient(ellipse 62% 70% at 88% 10%, rgba(181, 139, 202, .16), transparent 64%),
+    linear-gradient(142deg, #edf5f8 0%, #fbf7fb 56%, #eaf2f1 100%);
+}
+.dsht-runtime[data-presentation-theme="mist"] .dsht-runtime__spine {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .76), rgba(255, 255, 255, .48));
+}
+.dsht-runtime[data-presentation-theme="mist"] .dsht-runtime__topbar,
+.dsht-runtime[data-presentation-theme="mist"] .dsht-runtime__composer {
+  background: linear-gradient(180deg, rgba(255, 255, 255, .76), rgba(255, 255, 255, .38));
+}
+.dsht-runtime[data-presentation-theme="mist"] .dsht-runtime__console {
+  background: linear-gradient(180deg, rgba(250, 253, 255, .97), rgba(239, 247, 250, .98));
+}
+.dsht-runtime[data-presentation-theme="mist"] .dsht-runtime__composer-row {
+  background: rgba(255, 255, 255, .72);
+}
+.dsht-runtime[data-presentation-theme="mist"] .dsht-runtime__tool:hover,
+.dsht-runtime[data-presentation-theme="mist"] .dsht-runtime__quiet:hover,
+.dsht-runtime[data-presentation-theme="mist"] .dsht-runtime__mode-button[aria-pressed="true"],
+.dsht-runtime[data-presentation-theme="mist"] .dsht-runtime__tool[aria-expanded="true"] {
+  color: var(--runtime-ink);
+}
+.dsht-runtime[data-presentation-theme="mist"] .dsht-runtime__input {
+  color: var(--runtime-ink);
+}
+.dsht-runtime[data-presentation-theme="mist"] .dsht-runtime__input::placeholder,
+.dsht-runtime[data-presentation-theme="mist"] .dsht-runtime__composer-foot {
+  color: var(--runtime-muted);
+}
+.dsht-runtime::after {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+  background:
+    repeating-linear-gradient(92deg, transparent 0 112px, rgba(255, 255, 255, .016) 114px 115px),
+    radial-gradient(ellipse 100% 94% at 52% 42%, transparent 40%, rgba(2, 6, 8, .46) 100%);
+}
+.dsht-runtime__backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  pointer-events: none;
+  background:
+    radial-gradient(ellipse 66% 82% at 48% 24%, rgba(110, 122, 97, .13), transparent 70%),
+    radial-gradient(ellipse 62% 70% at 88% 10%, rgba(207, 164, 96, .12), transparent 64%),
+    linear-gradient(142deg, #101e22 0%, #0b161a 52%, #080f12 100%);
+}
+.dsht-runtime__backdrop::before,
+.dsht-runtime__backdrop::after {
+  content: none;
+}
+.dsht-runtime__stage-art {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  opacity: .34;
+  background: none;
+  transition: opacity 260ms ease;
+}
+.dsht-runtime__stage-art::before,
+.dsht-runtime__stage-art::after {
+  content: none;
+}
+.dsht-runtime__stage-image {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  opacity: .24;
+  filter: saturate(.72) contrast(1.03);
+}
+.dsht-runtime[data-runtime-view-mode="stage"] .dsht-runtime__stage-art {
+  opacity: 1;
+}
+.dsht-runtime__stage-window {
+  position: absolute;
+  top: -4%;
+  right: 4%;
+  width: 240px;
+  height: 360px;
+  border: 14px solid rgba(4, 10, 12, .55);
+  border-radius: 12px 12px 0 0;
+  background:
+    linear-gradient(90deg, transparent 48%, rgba(4, 10, 12, .42) 49% 51%, transparent 52%),
+    linear-gradient(180deg, rgba(227, 189, 123, .42), rgba(45, 102, 112, .26));
+  box-shadow: 0 0 120px rgba(222, 184, 118, .27), inset 0 0 60px rgba(229, 196, 137, .26);
+  transform: perspective(840px) rotateY(-11deg);
+}
+.dsht-runtime__stage-window::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: repeating-linear-gradient(95deg, transparent 0 28px, rgba(5, 11, 14, .27) 29px 31px);
+}
+.dsht-runtime__stage-beam {
+  position: absolute;
+  top: 0;
+  right: 17%;
+  width: 380px;
+  height: 100%;
+  background: linear-gradient(132deg, rgba(229, 195, 136, .16), transparent 64%);
+  transform: skewX(-13deg);
+  filter: blur(2px);
+}
+.dsht-runtime__stage-floor {
+  position: absolute;
+  left: -6%;
+  right: 22%;
+  bottom: -31%;
+  height: 58%;
+  border-radius: 50% 50% 0 0;
+  background:
+    radial-gradient(ellipse at 50% 0, rgba(211, 176, 118, .13), transparent 58%),
+    repeating-radial-gradient(ellipse at 50% 0, transparent 0 29px, rgba(255, 255, 255, .026) 30px 31px);
+  transform: perspective(800px) rotateX(58deg);
+}
+.dsht-runtime__shell {
+  position: relative;
+  z-index: 2;
+  width: 100%;
+  max-width: none;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: 72px minmax(0, 1fr);
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+.dsht-runtime__spine {
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 20px;
+  padding: 20px 0 16px;
+  border-right: 1px solid var(--runtime-line);
+  background: linear-gradient(180deg, rgba(11, 20, 23, .74), rgba(5, 10, 12, .46));
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.dsht-runtime__spine::-webkit-scrollbar {
+  display: none;
+}
+.dsht-runtime__seal {
+  width: 38px;
+  height: 38px;
+  display: grid;
+  place-items: center;
+  flex: none;
+  border: 1px solid rgba(212, 174, 114, .45);
+  border-radius: 50%;
+  color: #f0d8ad;
+  background: var(--runtime-gold-soft);
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-size: 17px;
+}
+.dsht-runtime__spine-turn {
+  color: var(--runtime-gold);
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-size: 14px;
+  font-weight: 600;
+  letter-spacing: .13em;
+  writing-mode: vertical-rl;
+}
+.dsht-runtime__spine-nav {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+.dsht-runtime__spine-nav button {
+  width: 44px;
+  height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  color: #91a39f;
+  background: transparent;
+  font-size: 16px;
+}
+.dsht-runtime__spine-nav button:hover {
+  color: #f1dbb4;
+  background: rgba(212, 174, 114, .15);
+  box-shadow: inset 0 0 0 1px rgba(212, 174, 114, .34);
+}
+.dsht-runtime__workspace {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 0;
+  padding: 0;
+  overflow: hidden;
+  transition: grid-template-columns 180ms ease;
+}
+.dsht-runtime__workspace[data-console-open="true"] {
+  grid-template-columns: minmax(0, 1fr) 12px var(--runtime-rail-width);
+}
+.dsht-runtime__main {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  overflow: hidden;
+}
+.dsht-runtime__topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  min-height: 64px;
+  padding: 9px clamp(20px, 3vw, 38px);
+  border-bottom: 1px solid var(--runtime-line);
+  background: linear-gradient(180deg, rgba(7, 13, 16, .76), rgba(7, 13, 16, .2));
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.dsht-runtime__brand {
+  min-width: 0;
+  display: block;
+}
+.dsht-runtime__brand strong {
+  display: block;
+  overflow: hidden;
+  color: var(--runtime-ink);
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-size: 15px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsht-runtime__brand small {
+  display: block;
+  margin-top: 2px;
+  color: var(--runtime-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.dsht-runtime__toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  flex: none;
+}
+.dsht-runtime__mode-switch {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px;
+  border: 1px solid var(--runtime-line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .025);
+}
+.dsht-runtime__mode-button {
+  min-height: 38px;
+  padding: 0 11px;
+  border: 0;
+  border-radius: 7px;
+  color: var(--runtime-muted);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.dsht-runtime__mode-button:hover {
+  color: var(--runtime-ink);
+}
+.dsht-runtime__mode-button[aria-pressed="true"] {
+  color: #f0d9b0;
+  background: var(--runtime-gold-soft);
+  box-shadow: inset 0 0 0 1px rgba(212, 174, 114, .28);
+}
+.dsht-runtime__tool,
+.dsht-runtime__quiet {
+  min-height: 44px;
+  padding: 0 12px;
+  border: 1px solid var(--runtime-line);
+  border-radius: 9px;
+  color: var(--runtime-ink-soft);
+  background: rgba(255, 255, 255, .035);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.dsht-runtime__tool:hover,
+.dsht-runtime__quiet:hover {
+  border-color: var(--runtime-line-strong);
+  background: rgba(255, 255, 255, .075);
+  color: #fff;
+}
+.dsht-runtime__tool[aria-expanded="true"] {
+  border-color: rgba(212, 174, 114, .34);
+  color: #f1dcb7;
+  background: var(--runtime-gold-soft);
+}
+.dsht-runtime__reading {
+  min-height: 0;
+  overflow: auto;
+  padding: 28px clamp(24px, 5vw, 78px) 12px;
+  scrollbar-color: rgba(212, 174, 114, .32) transparent;
+  scrollbar-width: thin;
+  scroll-behavior: smooth;
+}
+.dsht-runtime__manuscript {
+  width: 100%;
+  max-width: 730px;
+  margin: 0 auto;
+  padding-bottom: 16px;
+}
+.dsht-runtime__manuscript-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 18px;
+  padding-bottom: 16px;
+  border-bottom: 1px solid var(--runtime-line);
+}
+.dsht-runtime__manuscript-title {
+  min-width: 0;
+}
+.dsht-runtime__page-kicker {
+  display: block;
+  margin-bottom: 6px;
+  color: var(--runtime-gold);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.dsht-runtime__manuscript-title h1 {
+  margin: 0;
+  color: #faf0de;
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-size: clamp(23px, 2.4vw, 28px);
+  font-weight: 500;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
+}
+.dsht-runtime__manuscript-deck {
+  max-width: 62ch;
+  margin: 8px 0 0;
+  color: #b3c0bc;
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-size: 14px;
+  line-height: 1.75;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+  overflow: hidden;
+}
+.dsht-runtime__page-state {
+  flex: none;
+  padding-top: 2px;
+  color: var(--runtime-muted);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.dsht-runtime__prose {
+  padding: 25px 0 8px;
+}
+.dsht-runtime__marginalia {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+  padding-top: 15px;
+  border-top: 1px solid var(--runtime-line);
+  color: #93a6a1;
+  font-size: 12px;
+}
+.dsht-runtime__marginalia span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+}
+.dsht-runtime__marginalia span::before {
+  content: "";
+  width: 5px;
+  height: 5px;
+  flex: none;
+  border-radius: 50%;
+  background: #8ab29a;
+}
+.dsht-runtime__floor {
+  position: relative;
+  padding: 0 0 26px;
+  border-bottom: 0;
+}
+.dsht-runtime__floor::before,
+.dsht-runtime__floor::after {
+  content: none;
+}
+.dsht-runtime__floor + .dsht-runtime__floor {
+  margin-top: 6px;
+  padding-top: 22px;
+  border-top: 1px solid var(--runtime-line);
+}
+.dsht-runtime__floor--opening {
+  padding-bottom: 24px;
+}
+.dsht-runtime__floor-meta {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin-bottom: 13px;
+  color: var(--runtime-muted);
+  font-size: 12px;
+}
+.dsht-runtime__floor-meta strong {
+  color: var(--runtime-gold);
+  font-weight: 700;
+}
+.dsht-runtime__floor-copy {
+  margin: 0;
+  color: #eee6d8;
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-size: 17.5px;
+  line-height: 2;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dsht-runtime__floor-copy--lead {
+  color: #f3ebdc;
+}
+.dsht-runtime__dropcap::first-letter {
+  float: left;
+  margin: 8px 10px 0 0;
+  color: var(--runtime-gold);
+  font-size: 58px;
+  line-height: .8;
+}
+.dsht-runtime__floor-action {
+  display: flex;
+  align-items: baseline;
+  gap: 11px;
+  margin: 0 0 18px;
+  padding: 8px 0 8px 16px;
+  border-left: 1px solid rgba(212, 174, 114, .55);
+  background: linear-gradient(90deg, rgba(212, 174, 114, .08), transparent 78%);
+}
+.dsht-runtime__floor-action span {
+  flex: none;
+  color: #b89968;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .13em;
+}
+.dsht-runtime__floor-action p {
+  margin: 0;
+  color: #e3cfa9;
+  font-size: 14.5px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.dsht-runtime__changes {
+  margin-top: 16px;
+  color: var(--runtime-muted);
+  font-size: 12px;
+}
+.dsht-runtime__changes summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+.dsht-runtime__changes div {
+  padding: 9px 11px;
+  border: 1px dashed var(--runtime-line);
+  border-radius: 8px;
+  color: var(--runtime-ink-soft);
+  line-height: 1.65;
+}
+.dsht-runtime__composer {
+  padding: 10px clamp(24px, 5vw, 78px) 16px;
+  border-top: 1px solid var(--runtime-line);
+  background: linear-gradient(180deg, rgba(7, 13, 16, .35), rgba(7, 13, 16, .86));
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.dsht-runtime__composer-inner {
+  width: 100%;
+  max-width: 730px;
+  margin: 0 auto;
+}
+.dsht-runtime__composer-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 5px 4px 14px;
+  border: 1px solid var(--runtime-line-strong);
+  border-radius: 14px;
+  background: rgba(4, 9, 11, .48);
+}
+.dsht-runtime__input {
+  width: 100%;
+  min-height: 44px;
+  max-height: 180px;
+  resize: vertical;
+  padding: 8px 0;
+  border: 0;
+  outline: 0;
+  background: transparent;
+  color: #f6f0e6;
+  line-height: 1.55;
+}
+.dsht-runtime__input::placeholder {
+  color: #919f9a;
+}
+.dsht-runtime__submit {
+  min-width: 82px;
+  min-height: 44px;
+  padding: 0 15px;
+  border: 0;
+  border-radius: 10px;
+  color: #17120a;
+  background: linear-gradient(135deg, #d9ba82, #b99156);
+  font-weight: 700;
+  white-space: nowrap;
+}
+.dsht-runtime__submit:disabled {
+  cursor: wait;
+  opacity: .52;
+}
+.dsht-runtime__composer-foot {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 7px 2px 0;
+  color: #889b96;
+  font-size: 11px;
+}
+.dsht-runtime__error {
+  margin: 10px auto 0;
+  max-width: 730px;
+  padding: 10px 12px;
+  border: 1px solid rgba(255, 137, 147, .32);
+  border-radius: 9px;
+  color: #ffc3c8;
+  background: rgba(255, 137, 147, .08);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.dsht-runtime__resizer {
+  width: 12px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  cursor: col-resize;
+  display: grid;
+  place-items: center;
+}
+.dsht-runtime__resizer::after {
+  content: "";
+  width: 2px;
+  height: 48px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .16);
+  transition: height 160ms ease, background 160ms ease;
+}
+.dsht-runtime__resizer:hover::after,
+.dsht-runtime__resizer:focus-visible::after {
+  height: 76px;
+  background: rgba(212, 174, 114, .72);
+}
+.dsht-runtime__console-scrim {
+  display: none;
+}
+.dsht-runtime__console {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
+  overflow: hidden;
+  border: 0;
+  border-left: 1px solid var(--runtime-line);
+  border-radius: 0;
+  background:
+    linear-gradient(180deg, rgba(18, 31, 35, .96), rgba(8, 15, 18, .985)),
+    var(--runtime-panel);
+  box-shadow: -28px 0 64px rgba(0, 0, 0, .28);
+}
+.dsht-runtime__console-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 17px 18px 12px;
+  border-bottom: 0;
+  background: transparent;
+}
+.dsht-runtime__console-title-wrap {
+  min-width: 0;
+}
+.dsht-runtime__console-kicker {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--runtime-muted);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .14em;
+}
+.dsht-runtime__console-head h2 {
+  margin: 0;
+  color: var(--runtime-ink);
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-size: 18px;
+  font-weight: 600;
+}
+.dsht-runtime__console-sub {
+  margin: 3px 0 0;
+  color: var(--runtime-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.dsht-runtime__panel-close {
+  width: 44px;
+  height: 44px;
+  flex: none;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--runtime-line);
+  border-radius: 50%;
+  color: var(--runtime-ink-soft);
+  background: rgba(255, 255, 255, .035);
+  font-size: 21px;
+  line-height: 1;
+}
+.dsht-runtime__panel-close:hover {
+  border-color: var(--runtime-line-strong);
+  color: #fff;
+  background: rgba(255, 255, 255, .075);
+}
+.dsht-runtime__console-tabs {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 4px;
+  padding: 0 14px 11px;
+  border-bottom: 1px solid var(--runtime-line);
+}
+.dsht-runtime__console-tab {
+  min-height: 44px;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 9px;
+  color: var(--runtime-muted);
+  background: transparent;
+  font-size: 12px;
+  font-weight: 600;
+}
+.dsht-runtime__console-tab:hover {
+  color: var(--runtime-ink);
+  background: rgba(255, 255, 255, .045);
+}
+.dsht-runtime__console-tab[aria-pressed="true"] {
+  color: #f0dbb6;
+  background: rgba(212, 174, 114, .14);
+  box-shadow: inset 0 0 0 1px rgba(212, 174, 114, .25);
+}
+.dsht-runtime__console-body {
+  min-height: 0;
+  overflow: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px 16px 18px;
+  scrollbar-color: rgba(212, 174, 114, .3) transparent;
+  scrollbar-width: thin;
+}
+.dsht-runtime__console-section {
+  padding: 12px;
+  border: 0;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, .038);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .085);
+}
+.dsht-runtime__console-title {
+  margin: 0 0 10px;
+  color: #c3d0cb;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: .05em;
+}
+.dsht-runtime__console-summary {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+.dsht-runtime__console-stat {
+  min-width: 0;
+  padding: 9px 10px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .035);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .07);
+}
+.dsht-runtime__console-stat span {
+  display: block;
+  margin-bottom: 4px;
+  color: var(--runtime-muted);
+  font-size: 11px;
+}
+.dsht-runtime__console-stat strong {
+  display: block;
+  overflow: hidden;
+  color: var(--runtime-ink);
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsht-runtime__fact-list {
+  display: grid;
+  gap: 9px;
+  margin: 0;
+}
+.dsht-runtime__fact-list > div {
+  display: grid;
+  grid-template-columns: 86px minmax(0, 1fr);
+  gap: 10px;
+  align-items: start;
+}
+.dsht-runtime__fact-list dt {
+  color: var(--runtime-muted);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.dsht-runtime__fact-list dd {
+  min-width: 0;
+  margin: 0;
+  color: var(--runtime-ink);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.dsht-runtime__fact-list--variables dt {
+  color: #aebfba;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 11px;
+}
+.dsht-runtime__tag-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.dsht-runtime__tag-list span {
+  padding: 5px 8px;
+  border: 1px solid var(--runtime-line);
+  border-radius: 7px;
+  color: var(--runtime-ink-soft);
+  background: rgba(255, 255, 255, .035);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.dsht-runtime__portrait-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+  gap: 8px;
+}
+.dsht-runtime__portrait-card {
+  min-width: 0;
+  margin: 0;
+  padding: 8px;
+  display: grid;
+  gap: 7px;
+  border: 1px solid var(--runtime-line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, .035);
+}
+.dsht-runtime__portrait-card img {
+  display: block;
+  width: 100%;
+  aspect-ratio: 4 / 5;
+  object-fit: cover;
+  border-radius: 7px;
+  background: rgba(255, 255, 255, .05);
+}
+.dsht-runtime__portrait-card figcaption,
+.dsht-runtime__portrait-card strong,
+.dsht-runtime__portrait-card span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  font-size: 12px;
+  line-height: 1.45;
+}
+.dsht-runtime__portrait-card[data-portrait-status="unavailable"] {
+  padding: 12px 10px;
+  color: var(--runtime-muted);
+}
+.dsht-runtime__portrait-card[data-portrait-status="unavailable"] strong {
+  color: var(--runtime-ink-soft);
+}
+.dsht-runtime__console-copy {
+  margin: 0;
+  color: var(--runtime-muted);
+  font-size: 12px;
+  line-height: 1.7;
+}
+.dsht-runtime__console-note {
+  margin: 10px 0 0;
+  padding: 9px 10px;
+  border-left: 2px solid rgba(212, 174, 114, .42);
+  color: var(--runtime-ink-soft);
+  background: rgba(255, 255, 255, .03);
+  font-size: 11.5px;
+  line-height: 1.65;
+}
+.dsht-runtime__turn-log {
+  display: grid;
+  gap: 8px;
+}
+.dsht-runtime__turn-log-row {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr);
+  gap: 8px;
+  align-items: start;
+  padding-bottom: 8px;
+  border-bottom: 1px solid rgba(255, 255, 255, .065);
+  font-size: 12px;
+}
+.dsht-runtime__turn-log-row:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
+}
+.dsht-runtime__turn-log-row strong {
+  color: var(--runtime-gold);
+  font-variant-numeric: tabular-nums;
+}
+.dsht-runtime__turn-log-row span {
+  min-width: 0;
+  color: var(--runtime-ink-soft);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.dsht-runtime__side-dock {
+  position: absolute;
+  z-index: 6;
+  top: 50%;
+  right: 0;
+  transform: translateY(-50%);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 8px;
+  border: 1px solid var(--runtime-line);
+  border-right: 0;
+  border-radius: 14px 0 0 14px;
+  background: rgba(11, 20, 23, .9);
+  box-shadow: -14px 0 34px rgba(0, 0, 0, .25);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+.dsht-runtime__side-dock button {
+  min-width: 36px;
+  min-height: 54px;
+  padding: 8px 4px;
+  border: 0;
+  border-radius: 9px;
+  color: #a9bbb6;
+  background: transparent;
+  font-size: 11px;
+  writing-mode: vertical-rl;
+}
+.dsht-runtime__side-dock button:hover {
+  color: #ecd6ad;
+  background: rgba(212, 174, 114, .13);
+}
+.dsht-runtime__terminal-wrap {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+}
+.dsht-runtime__terminal-note {
+  width: 100%;
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--runtime-muted);
+  font-size: 11px;
+}
+.dsht-runtime__phone {
+  width: min(100%, 348px);
+  height: clamp(480px, calc(100vh - 190px), 620px);
+  min-height: 0;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  border: 2px solid #42494a;
+  border-radius: 30px;
+  background: #080c0f;
+  box-shadow: 0 18px 42px rgba(0, 0, 0, .42), inset 0 0 0 1px rgba(255, 255, 255, .07);
+}
+.dsht-runtime__phone-screen {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  overflow: hidden;
+  border-radius: 23px;
+  background:
+    radial-gradient(ellipse 86% 54% at 70% 0%, rgba(164, 117, 82, .17), transparent 68%),
+    linear-gradient(165deg, #1a292c 0%, #10191d 54%, #0a1114 100%);
+}
+.dsht-runtime__phone-status {
+  min-height: 30px;
+  display: grid;
+  grid-template-columns: 1fr 68px 1fr;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 13px 0;
+  color: #e6e9e2;
+  font-size: 11px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.dsht-runtime__phone-status span:last-child {
+  text-align: right;
+  font-size: 11px;
+}
+.dsht-runtime__phone-status span:first-child,
+.dsht-runtime__phone-status span:last-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsht-runtime__phone-island {
+  width: 64px;
+  height: 18px;
+  margin: 0 auto;
+  border-radius: 999px;
+  background: #040607;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .1);
+}
+.dsht-runtime__phone-bar {
+  min-height: 46px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 0 9px 5px;
+  border-bottom: 1px solid rgba(255, 255, 255, .075);
+  background: rgba(8, 14, 16, .34);
+}
+.dsht-runtime__phone-bar > :first-child {
+  justify-self: start;
+}
+.dsht-runtime__phone-bar strong {
+  justify-self: center;
+  color: #e9eadf;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.dsht-runtime__phone-bar > :last-child {
+  justify-self: end;
+  color: var(--runtime-muted);
+  font-size: 11px;
+}
+.dsht-runtime__phone-bar button {
+  min-height: 44px;
+  padding: 0 10px;
+  border-radius: 999px;
+  color: #c2d0cb;
+  background: rgba(255, 255, 255, .055);
+  font-size: 11px;
+}
+.dsht-runtime__phone-bar button:disabled {
+  cursor: default;
+  opacity: .48;
+}
+.dsht-runtime__phone-body {
+  min-height: 0;
+  overflow: auto;
+  padding: 10px;
+  scrollbar-width: none;
+}
+.dsht-runtime__phone-body::-webkit-scrollbar {
+  display: none;
+}
+.dsht-runtime__phone-home {
+  min-height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 10px 0;
+}
+.dsht-runtime__phone-clock {
+  max-width: 100%;
+  color: #f2eddf;
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-size: clamp(27px, 4vw, 34px);
+  line-height: 1.25;
+  text-align: center;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+  overflow: hidden;
+}
+.dsht-runtime__phone-date {
+  max-width: 100%;
+  margin-top: 7px;
+  color: var(--runtime-muted);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: center;
+  overflow-wrap: anywhere;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+.dsht-runtime__phone-apps {
+  width: 100%;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px 8px;
+  margin-top: 28px;
+}
+.dsht-runtime__phone-app {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 7px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--runtime-ink-soft);
+  font-size: 12px;
+}
+.dsht-runtime__phone-app-tile {
+  width: 54px;
+  height: 54px;
+  display: grid;
+  place-items: center;
+  border-radius: 15px;
+  color: #fff8e9;
+  background: linear-gradient(160deg, #426f70, #29464a);
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-size: 20px;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, .28);
+}
+.dsht-runtime__phone-app:nth-child(2) .dsht-runtime__phone-app-tile {
+  background: linear-gradient(160deg, #8c6b4e, #5e4536);
+}
+.dsht-runtime__phone-app:nth-child(3) .dsht-runtime__phone-app-tile {
+  background: linear-gradient(160deg, #6c6889, #44446a);
+}
+.dsht-runtime__phone-app-label {
+  line-height: 1.4;
+  text-align: center;
+}
+.dsht-runtime__phone-list {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+.dsht-runtime__phone-item {
+  min-width: 0;
+  padding: 9px 11px;
+  border: 1px solid var(--runtime-line);
+  border-radius: 11px;
+  background: rgba(255, 255, 255, .045);
+}
+.dsht-runtime__phone-item.is-summary {
+  border-color: rgba(212, 174, 114, .28);
+  background: rgba(212, 174, 114, .08);
+}
+.dsht-runtime__phone-item.is-outgoing {
+  border-left: 2px solid rgba(126, 156, 150, .72);
+}
+.dsht-runtime__phone-item strong {
+  display: block;
+  color: #eadbbf;
+  font-size: 12px;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.dsht-runtime__phone-item p {
+  margin: 4px 0 0;
+  color: var(--runtime-ink-soft);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.dsht-runtime__phone-item small {
+  display: block;
+  margin-top: 4px;
+  color: var(--runtime-muted);
+  font-size: 11px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.dsht-runtime__phone-empty {
+  padding: 28px 12px;
+  color: var(--runtime-muted);
+  font-size: 12px;
+  line-height: 1.7;
+  text-align: center;
+}
+.dsht-runtime__phone-empty strong {
+  display: block;
+  color: #eadbbf;
+  font-size: 13px;
+  font-weight: 700;
+}
+.dsht-runtime__phone-empty p {
+  max-width: 26ch;
+  margin: 8px auto 0;
+  color: var(--runtime-ink-soft);
+  font-size: 12px;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.dsht-runtime__phone-empty small {
+  display: block;
+  max-width: 27ch;
+  margin: 8px auto 0;
+  color: var(--runtime-muted);
+  font-size: 11px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.dsht-runtime__phone-homebar {
+  min-height: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.dsht-runtime__phone-homebar i {
+  width: 92px;
+  height: 4px;
+  border-radius: 99px;
+  background: rgba(255, 255, 255, .44);
+}
+.dsht-runtime__loading {
+  position: relative;
+  z-index: 2;
+  height: 100%;
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 30px;
+  text-align: center;
+}
+.dsht-runtime__loading strong {
+  display: block;
+  color: #f0eadc;
+  font-family: "Noto Serif SC", "Songti SC", Georgia, serif;
+  font-size: 24px;
+  line-height: 1.4;
+}
+.dsht-runtime__loading p {
+  max-width: 480px;
+  margin: 8px auto 0;
+  color: var(--runtime-muted);
+  line-height: 1.65;
+}
+.dsht-runtime__loading .dsht-runtime__toolbar {
+  justify-content: center;
+  margin-top: 16px;
+}
+@media (max-width: 960px) {
+  .dsht-runtime__shell {
+    grid-template-columns: 56px minmax(0, 1fr);
+  }
+  .dsht-runtime__spine {
+    gap: 14px;
+  }
+  .dsht-runtime__spine-turn {
+    font-size: 12px;
+  }
+  .dsht-runtime__workspace,
+  .dsht-runtime__workspace[data-console-open="true"] {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .dsht-runtime__resizer {
+    display: none;
+  }
+  .dsht-runtime__console-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 10051;
+    padding: 0;
+    border: 0;
+    background: rgba(2, 6, 8, .62);
+    backdrop-filter: blur(4px);
+    -webkit-backdrop-filter: blur(4px);
+    cursor: default;
+  }
+  .dsht-runtime__console {
+    position: fixed;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 10052;
+    width: min(460px, 100%);
+    box-shadow: -30px 0 64px rgba(0, 0, 0, .48);
+  }
+  .dsht-runtime__side-dock {
+    display: flex;
+  }
+}
+@media (max-width: 620px) {
+  .dsht-runtime__shell {
+    grid-template-columns: 42px minmax(0, 1fr);
+  }
+  .dsht-runtime__spine {
+    gap: 12px;
+    padding: 12px 0 10px;
+  }
+  .dsht-runtime__seal {
+    width: 32px;
+    height: 32px;
+    font-size: 15px;
+  }
+  .dsht-runtime__spine-turn {
+    font-size: 11px;
+  }
+  .dsht-runtime__spine-nav {
+    gap: 4px;
+    margin-top: 4px;
+  }
+  .dsht-runtime__spine-nav button {
+    width: 36px;
+    height: 44px;
+  }
+  .dsht-runtime__topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+    padding: 8px 10px 9px;
+  }
+  .dsht-runtime__toolbar {
+    width: 100%;
+    justify-content: space-between;
+    gap: 5px;
+  }
+  .dsht-runtime__mode-button {
+    min-height: 44px;
+  }
+  .dsht-runtime__tool,
+  .dsht-runtime__quiet {
+    min-height: 44px;
+    padding: 0 9px;
+    font-size: 11px;
+  }
+  .dsht-runtime__quiet[data-runtime-return="true"] {
+    display: none;
+  }
+  .dsht-runtime__reading {
+    padding: 18px 40px 8px 16px;
+  }
+  .dsht-runtime__manuscript-head {
+    flex-direction: column;
+    gap: 5px;
+    padding-bottom: 12px;
+  }
+  .dsht-runtime__manuscript-title h1 {
+    font-size: 22px;
+  }
+  .dsht-runtime__manuscript-deck {
+    font-size: 13px;
+  }
+  .dsht-runtime__prose {
+    padding-top: 17px;
+  }
+  .dsht-runtime__floor-copy {
+    font-size: 16px;
+    line-height: 1.9;
+  }
+  .dsht-runtime__dropcap::first-letter {
+    font-size: 50px;
+  }
+  .dsht-runtime__composer {
+    padding: 9px 12px 12px;
+  }
+  .dsht-runtime__composer-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+  .dsht-runtime__submit {
+    min-width: 62px;
+    padding: 0 10px;
+  }
+  .dsht-runtime__composer-foot span:first-child {
+    display: none;
+  }
+  .dsht-runtime__console {
+    left: 0;
+    width: 100%;
+  }
+  .dsht-runtime__console-head {
+    padding: 12px 14px 9px;
+  }
+  .dsht-runtime__console-tabs {
+    padding: 0 10px 9px;
+  }
+  .dsht-runtime__console-body {
+    padding: 12px 12px 16px;
+  }
+  .dsht-runtime__phone {
+    height: clamp(510px, calc(100vh - 170px), 640px);
+  }
+  .dsht-runtime__side-dock {
+    right: 0;
+    padding: 8px 5px;
+  }
+  .dsht-runtime__side-dock button {
+    min-height: 56px;
+  }
+}
+@media (min-width: 621px) and (max-width: 1200px) {
+  .dsht-runtime__workspace[data-console-open="true"] .dsht-runtime__topbar {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 7px;
+    padding: 8px 10px 9px;
+  }
+  .dsht-runtime__workspace[data-console-open="true"] .dsht-runtime__toolbar {
+    width: 100%;
+    justify-content: flex-start;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+}
+.dsht-runtime__workspace[data-console-open="false"] .dsht-runtime__reading {
+  padding-right: clamp(60px, 8vw, 92px);
 }
 `;
 
@@ -3613,14 +10959,12 @@ const STAGES = Object.freeze([
   { id: "opening", number: 4, step: "B2", label: "开场白", phase: "assembly" },
   { id: "review", number: 5, step: "C1", label: "审核", phase: "review" },
   { id: "handoff", number: 6, step: "C2", label: "开始与交接", phase: "review" },
-  { id: "runtime", number: 7, step: "D1", label: "游玩", phase: "runtime" },
 ]);
 
 const STAGE_PHASES = Object.freeze([
   { id: "source", label: "来源" },
   { id: "assembly", label: "装配" },
   { id: "review", label: "审核" },
-  { id: "runtime", label: "运行" },
 ]);
 
 function flowError(code, message, cause) {
@@ -3639,6 +10983,29 @@ function publicError(error, fallbackCode) {
   return {
     code: typeof error?.code === "string" ? error.code : fallbackCode,
     message: String(error?.message || error || "开局操作失败"),
+  };
+}
+
+function classifyOpeningHandoff(context) {
+  const receipt = context?.receipt || null;
+  const activeAdapterId = receipt?.adapter?.adapterId
+    || context?.adapter?.adapterId
+    || null;
+  const ownRuntime = receipt?.engine?.gameMode === "scene-runtime"
+    || activeAdapterId === "dsht.scene-runtime";
+  const thirdPartyAdapter = Boolean(activeAdapterId) && !ownRuntime;
+  const kind = context?.status === "unavailable"
+    ? "unavailable"
+    : ownRuntime
+      ? "own-runtime"
+      : thirdPartyAdapter
+        ? "third-party"
+        : "unresolved";
+  return {
+    kind,
+    activeAdapterId,
+    ownRuntime,
+    thirdPartyAdapter,
   };
 }
 
@@ -3725,7 +11092,10 @@ function validateEntry(value, gameId) {
     || (value.resumeOpeningPresetId !== undefined
       && value.resumeOpeningPresetId !== null
       && (typeof value.resumeOpeningPresetId !== "string"
-        || !value.resumeOpeningPresetId))) {
+        || !value.resumeOpeningPresetId))
+    || (value.runtimeState !== undefined
+      && !["none", "own-runtime", "host-game-mode"]
+        .includes(value.runtimeState))) {
     throw flowError("OPENING_FLOW_ENTRY_INVALID", "当前对局的开局状态返回了无效结果");
   }
   return value;
@@ -4886,6 +12256,96 @@ function sceneValuesFromForm(form) {
   };
 }
 
+function sceneSummaryLeadNodes(h, {
+  name,
+  identity,
+  time,
+  location,
+} = {}) {
+  const displayName = typeof name === "string" ? name.trim() : "";
+  const playerIdentity = typeof identity === "string" ? identity.trim() : "";
+  const sceneTime = typeof time === "string" ? time.trim() : "";
+  const sceneLocation = typeof location === "string" ? location.trim() : "";
+  const identityNodes = playerIdentity
+    ? [h("strong", null, " · " + playerIdentity)]
+    : [];
+  if (displayName && sceneTime && sceneLocation) {
+    return [
+      "你将作为 ",
+      h("strong", null, displayName),
+      ...identityNodes,
+      "，在 ",
+      h("strong", null, sceneTime),
+      " 的 ",
+      h("strong", null, sceneLocation),
+      " 开始。",
+    ];
+  }
+  if (displayName && sceneLocation) {
+    return [
+      "你将作为 ",
+      h("strong", null, displayName),
+      ...identityNodes,
+      "，在 ",
+      h("strong", null, sceneLocation),
+      " 开始。",
+    ];
+  }
+  if (displayName && sceneTime) {
+    return [
+      "你将作为 ",
+      h("strong", null, displayName),
+      ...identityNodes,
+      "，于 ",
+      h("strong", null, sceneTime),
+      " 开始。",
+    ];
+  }
+  if (displayName) {
+    return [
+      "你将作为 ",
+      h("strong", null, displayName),
+      ...identityNodes,
+      " 开始这一局。",
+    ];
+  }
+  if (sceneTime && sceneLocation) {
+    return [
+      "这一局将在 ",
+      h("strong", null, sceneTime),
+      " 的 ",
+      h("strong", null, sceneLocation),
+      " 开始。",
+    ];
+  }
+  if (sceneLocation) {
+    return [
+      "这一局将在 ",
+      h("strong", null, sceneLocation),
+      " 开始。",
+    ];
+  }
+  if (sceneTime) {
+    return [
+      "这一局将在 ",
+      h("strong", null, sceneTime),
+      " 开始。",
+    ];
+  }
+  return ["这一局的开场信息仍待确认。"];
+}
+
+function safeRuntimeAssetUrl(value) {
+  if (typeof value !== "string"
+    || value.length > 2048
+    || value.includes("..")
+    || value.includes("\\")
+    || !/^\/api\/dsh-tavern\/[A-Za-z0-9._~!$&'()*+,;=:@%/?#-]{1,2000}$/u.test(value)) {
+    return "";
+  }
+  return value;
+}
+
 function emptySceneForm() {
   return {
     displayName: "",
@@ -5459,6 +12919,8 @@ function validateOpeningHandoffContext(value, gameId) {
       .includes(value.status)
     || !(value.reason === null || typeof value.reason === "string")
     || !(value.adapter === null || isPlainObject(value.adapter))
+    || !(value.hostHandoffAvailable === undefined
+      || typeof value.hostHandoffAvailable === "boolean")
     || !Array.isArray(value.availableAdapters)) {
     throw flowError(
       "OPENING_FLOW_HANDOFF_INVALID",
@@ -5466,6 +12928,113 @@ function validateOpeningHandoffContext(value, gameId) {
     );
   }
   return value;
+}
+
+function terminalProjectionText(value, label, maxLength, multiline = false) {
+  if (typeof value !== "string") {
+    throw flowError(
+      "SCENE_RUNTIME_RESPONSE_INVALID",
+      "终端投影的 " + label + " 必须是文本",
+    );
+  }
+  const normalized = value.replace(/\r\n?/g, "\n").trim();
+  const pattern = multiline
+    ? /[\u0000-\u0008\u000b-\u001f\u007f<>]/u
+    : /[\u0000-\u001f\u007f<>]/u;
+  if (!normalized || normalized.length > maxLength || pattern.test(normalized)) {
+    throw flowError(
+      "SCENE_RUNTIME_RESPONSE_INVALID",
+      "终端投影的 " + label + " 无效",
+    );
+  }
+  return normalized;
+}
+
+function validateRuntimeTerminalProjection(value) {
+  if (value === null || value === undefined) return null;
+  if (!isPlainObject(value)
+    || value.schemaVersion !== 1
+    || !Array.isArray(value.contacts)
+    || value.contacts.length > 16
+    || !Array.isArray(value.messages)
+    || value.messages.length > 32
+    || Object.keys(value).some(key =>
+      !["schemaVersion", "contacts", "messages"].includes(key))) {
+    throw flowError(
+      "SCENE_RUNTIME_RESPONSE_INVALID",
+      "终端投影字段不完整或超出上限",
+    );
+  }
+  const identifier = /^[a-z][a-z0-9._-]{0,63}$/;
+  const contactIds = new Set();
+  const contacts = value.contacts.map(contact => {
+    if (!isPlainObject(contact)
+      || Object.keys(contact).some(key =>
+        !["contactId", "displayName"].includes(key))
+      || typeof contact.contactId !== "string"
+      || !identifier.test(contact.contactId)
+      || contactIds.has(contact.contactId)) {
+      throw flowError(
+        "SCENE_RUNTIME_RESPONSE_INVALID",
+        "终端联系人投影无效或重复",
+      );
+    }
+    contactIds.add(contact.contactId);
+    return {
+      contactId: contact.contactId,
+      displayName: terminalProjectionText(
+        contact.displayName,
+        "联系人名称",
+        80,
+      ),
+    };
+  });
+  const messageIds = new Set();
+  const messages = value.messages.map(message => {
+    const allowed = new Set([
+      "messageId",
+      "contactId",
+      "direction",
+      "text",
+      "time",
+      "turn",
+    ]);
+    const required = ["messageId", "contactId", "direction", "text"];
+    if (!isPlainObject(message)
+      || Object.keys(message).some(key => !allowed.has(key))
+      || required.some(key => !Object.hasOwn(message, key))
+      || typeof message.messageId !== "string"
+      || !identifier.test(message.messageId)
+      || messageIds.has(message.messageId)
+      || typeof message.contactId !== "string"
+      || !contactIds.has(message.contactId)
+      || !["incoming", "outgoing"].includes(message.direction)
+      || (message.turn !== undefined
+        && (!Number.isSafeInteger(message.turn) || message.turn < 0))) {
+      throw flowError(
+        "SCENE_RUNTIME_RESPONSE_INVALID",
+        "终端通讯消息投影无效或引用未知联系人",
+      );
+    }
+    messageIds.add(message.messageId);
+    return {
+      messageId: message.messageId,
+      contactId: message.contactId,
+      direction: message.direction,
+      text: terminalProjectionText(message.text, "消息正文", 1000, true),
+      ...(message.time === undefined
+        ? {}
+        : {
+            time: terminalProjectionText(message.time, "消息时间", 40),
+          }),
+      ...(message.turn === undefined ? {} : { turn: message.turn }),
+    };
+  });
+  return {
+    schemaVersion: 1,
+    contacts,
+    messages,
+  };
 }
 
 function validateSceneRuntimeEnvelope(value, gameId) {
@@ -5517,7 +13086,30 @@ function validateSceneRuntimeEnvelope(value, gameId) {
       "场景 Runtime Session 字段不完整",
     );
   }
-  return value;
+  const terminalProjection = validateRuntimeTerminalProjection(
+    session.terminalProjection,
+  );
+  const terminalProjectionStatus = session.terminalProjectionStatus
+    ?? (terminalProjection === null ? "undeclared" : "available");
+  if (!["undeclared", "available", "unavailable"]
+    .includes(terminalProjectionStatus)
+    || (terminalProjectionStatus === "available"
+      && terminalProjection === null)
+    || (terminalProjectionStatus !== "available"
+      && terminalProjection !== null)) {
+    throw flowError(
+      "SCENE_RUNTIME_RESPONSE_INVALID",
+      "场景 Runtime 终端投影状态不一致",
+    );
+  }
+  return {
+    ...value,
+    session: {
+      ...session,
+      terminalProjection,
+      terminalProjectionStatus,
+    },
+  };
 }
 
 function registerOpeningFlowOverlay({
@@ -5616,6 +13208,7 @@ function registerOpeningFlowOverlay({
         const draftForm = context.draft
           ? sceneFormFromDraft(context.draft)
           : null;
+        const persistedForm = draftForm || emptySceneForm();
         setSceneState((previous) => {
           const baseForm = previous.context !== null
             ? previous.form
@@ -5636,7 +13229,7 @@ function registerOpeningFlowOverlay({
             busy: false,
             context,
             form: merged.form,
-            savedValues: sceneValuesFromForm(merged.form),
+            savedValues: sceneValuesFromForm(persistedForm),
             analysisId: analysis.analysisId,
             autoValues: merged.autoValues,
             error: null,
@@ -5999,12 +13592,6 @@ function registerOpeningFlowOverlay({
       ...group,
       sections: sectionPresentations.filter(section => section.groupId === group.id),
     })).filter(group => group.sections.length > 0);
-    const liveName = values.protagonist.displayName.trim() || "你";
-    const liveIdentity = values.protagonist.identity.trim();
-    const liveTime = values.scene.time.trim() || "某个时刻";
-    const livePlace = values.scene.location.trim() || "尚未确定的地点";
-    const liveSituation = values.scene.situation.trim()
-      || "这一局正在等待一个清晰的开场。";
     const withLocalCandidates = fillEmptySceneFieldsFromExtraction(
       sceneState.form,
       analysis,
@@ -6580,16 +14167,15 @@ function registerOpeningFlowOverlay({
         h("div", { className: "dsht-flow__column" },
           h("section", { className: "dsht-flow__live", "aria-live": "polite" },
             h("p", null,
-              "你将作为 ",
-              h("strong", null, liveName),
-              liveIdentity ? h("strong", null, " · " + liveIdentity) : "",
-              "，在 ",
-              h("strong", null, liveTime),
-              " 的 ",
-              h("strong", null, livePlace),
-              " 开始。",
+              ...sceneSummaryLeadNodes(h, {
+                name: values.protagonist.displayName,
+                identity: values.protagonist.identity,
+                time: values.scene.time,
+                location: values.scene.location,
+              }),
               h("br"),
-              liveSituation,
+              values.scene.situation.trim()
+                || "开场情境仍待确认。",
             ),
           ),
           selectedOpeningBindingCard(h, analysis),
@@ -6765,15 +14351,17 @@ function registerOpeningFlowOverlay({
       return JSON.parse(JSON.stringify(form));
     }
 
-    function formFromContext(context) {
+    function formFromContext(context, { prefill = true } = {}) {
       const core = context.draft
         ? sceneFormFromStartingPackageCore(context.draft.core)
-        : mergeSceneExtraction(
-            emptySceneForm(),
-            analysis,
-            {},
-            context.programDefaults ?? null,
-          ).form;
+        : prefill
+          ? mergeSceneExtraction(
+              emptySceneForm(),
+              analysis,
+              {},
+              context.programDefaults ?? null,
+            ).form
+          : emptySceneForm();
       return {
         core,
         modules: moduleFormFromCapability(
@@ -6806,6 +14394,7 @@ function registerOpeningFlowOverlay({
           targetGameId,
         );
         const form = formFromContext(context);
+        const savedForm = formFromContext(context, { prefill: false });
         const prefilled = context.draft === null
           && !sceneValuesEqual(
             startingPackageCoreFromForm(form.core),
@@ -6816,7 +14405,7 @@ function registerOpeningFlowOverlay({
           busy: false,
           context,
           form,
-          savedForm: copyForm(form),
+          savedForm: copyForm(savedForm),
           error: null,
           notice: prefilled
             ? "已用本地解析填入可确认字段；保存后才会成为这一局的沙盘起始包。"
@@ -7611,12 +15200,6 @@ function registerOpeningFlowOverlay({
       && capability !== null
       && !packageState.busy
       && context?.staleReason === null;
-    const liveName = values.protagonist.displayName.trim() || "你";
-    const liveIdentity = values.protagonist.identity.trim();
-    const liveTime = values.scene.time.trim() || "某个时刻";
-    const livePlace = values.scene.location.trim() || "尚未确定的地点";
-    const liveSituation = values.scene.situation.trim()
-      || "这一局正在等待一个清晰的开场。";
     const withLocalCandidates = fillEmptySceneFieldsFromExtraction(
       packageState.form.core,
       analysis,
@@ -7664,16 +15247,15 @@ function registerOpeningFlowOverlay({
             "aria-live": "polite",
           },
             h("p", null,
-              "你将作为 ",
-              h("strong", null, liveName),
-              liveIdentity ? h("strong", null, " · " + liveIdentity) : "",
-              "，在 ",
-              h("strong", null, liveTime),
-              " 的 ",
-              h("strong", null, livePlace),
-              " 开始。",
+              ...sceneSummaryLeadNodes(h, {
+                name: values.protagonist.displayName,
+                identity: values.protagonist.identity,
+                time: values.scene.time,
+                location: values.scene.location,
+              }),
               h("br"),
-              liveSituation,
+              values.scene.situation.trim()
+                || "开场情境仍待确认。",
             ),
           ),
           selectedOpeningBindingCard(h, analysis),
@@ -8212,18 +15794,15 @@ function registerOpeningFlowOverlay({
         h("div", { className: "dsht-flow__column" },
           h("section", { className: "dsht-flow__live", "aria-live": "polite" },
             h("p", null,
-              "你将作为 ",
-              h("strong", null, sceneValues?.protagonist.displayName || "你"),
-              sceneValues?.protagonist.identity
-                ? h("strong", null, " · " + sceneValues.protagonist.identity)
-                : "",
-              "，在 ",
-              h("strong", null, sceneValues?.scene.time || "某个时刻"),
-              " 的 ",
-              h("strong", null, sceneValues?.scene.location || "尚未确定的地点"),
-              " 开始。",
+              ...sceneSummaryLeadNodes(h, {
+                name: sceneValues?.protagonist.displayName,
+                identity: sceneValues?.protagonist.identity,
+                time: sceneValues?.scene.time,
+                location: sceneValues?.scene.location,
+              }),
               h("br"),
-              sceneValues?.scene.situation || "起始包还没有明确情境。",
+              sceneValues?.scene.situation?.trim()
+                || "起始包还没有明确情境。",
             ),
           ),
           boundOpeningCard(h, context, onBackToAnalysis),
@@ -8637,20 +16216,15 @@ function registerOpeningFlowOverlay({
                 h("div", { className: "dsht-flow__card-body" },
                   h("div", { className: "dsht-flow__live" },
                     h("p", null,
-                      "你将作为 ",
-                      h("strong", null,
-                        values.protagonist.displayName || "未命名玩家",
-                      ),
-                      values.protagonist.identity
-                        ? h("strong", null, " · " + values.protagonist.identity)
-                        : "",
-                      "，在 ",
-                      h("strong", null, values.scene.time || "某个时刻"),
-                      " 的 ",
-                      h("strong", null, values.scene.location || "未确定地点"),
-                      " 开始。",
+                      ...sceneSummaryLeadNodes(h, {
+                        name: values.protagonist.displayName,
+                        identity: values.protagonist.identity,
+                        time: values.scene.time,
+                        location: values.scene.location,
+                      }),
                       h("br"),
-                      values.scene.situation || "情境尚未填写。",
+                      values.scene.situation?.trim()
+                        || "情境尚未填写。",
                     ),
                   ),
                   h("dl", { className: "dsht-flow__summary-list" },
@@ -8858,6 +16432,7 @@ function registerOpeningFlowOverlay({
     visible,
     onBack,
     onContinue,
+    onEnterHost,
     refreshToken,
   }) {
     const [handoffState, setHandoffState] = React.useState({
@@ -8957,7 +16532,28 @@ function registerOpeningFlowOverlay({
 
     const context = handoffState.context;
     const receipt = context?.receipt || null;
-    const ownRuntime = receipt?.engine?.gameMode === "scene-runtime";
+    const handoffClassification = classifyOpeningHandoff(context);
+    const handoffKind = handoffClassification.kind;
+    const ownRuntime = handoffClassification.ownRuntime;
+    const thirdPartyAdapter = handoffClassification.thirdPartyAdapter;
+    const handoffKindCopy = {
+      "own-runtime": {
+        title: "自有场景 Runtime",
+        description: "由本产品直接消费冻结快照，并通过 scene-core 读回状态。",
+      },
+      "third-party": {
+        title: "第三方 Adapter",
+        description: "由外部 GameMode 的显式适配器接收；本产品只验证回执，不生成自有运行页。",
+      },
+      unavailable: {
+        title: "不可用",
+        description: "没有可调用的显式适配器；冻结快照保留，但不会伪造 Receipt。",
+      },
+      unresolved: {
+        title: "等待显式适配器",
+        description: "尚未确认接收方属于自有 Runtime 还是第三方 Adapter。",
+      },
+    }[handoffKind];
     const appliedFieldPaths = receipt
       ? (receipt.appliedFieldPaths || receipt.appliedSlotIds || [])
       : [];
@@ -8990,11 +16586,17 @@ function registerOpeningFlowOverlay({
         h("div", { className: "dsht-flow__column" },
           h("section", {
             className: "dsht-flow__card dsht-flow__handoff-status",
+            "data-handoff-kind": handoffKind,
+            "data-handoff-own-runtime": ownRuntime ? "true" : undefined,
+            "data-handoff-third-party": thirdPartyAdapter ? "true" : undefined,
           },
             h("header", { className: "dsht-flow__card-header" },
               h("div", null,
                 h("span", { className: "dsht-flow__eyebrow" }, "HANDOFF STATUS"),
                 h("h3", null, statusCopy[context?.status] || "状态未知"),
+                h("p", null,
+                  handoffKindCopy.title + " · " + handoffKindCopy.description,
+                ),
                 h("p", null,
                   context?.reason
                     || (receipt
@@ -9013,7 +16615,9 @@ function registerOpeningFlowOverlay({
                 ? "已读回"
                 : context?.status === "ready"
                   ? "待交接"
-                  : "未完成"),
+                  : context?.status === "unavailable"
+                    ? "不可用"
+                    : "未完成"),
             ),
             context?.status === "unavailable"
               ? h("div", { className: "dsht-flow__card-body" },
@@ -9023,11 +16627,14 @@ function registerOpeningFlowOverlay({
                   },
                     h("strong", null, "没有伪造 Receipt"),
                     h("p", null,
-                      "DSH Tavern 的公开插件 API 目前没有提供跨插件枚举、调用或读回任意 GameMode 的接口。"
-                        + "现有真实程序式卡也没有提供可注入起始包的初始化入口。",
+                      context.hostHandoffAvailable === true
+                        ? "宿主已提供受控的 GameMode handoff 接口；当前卡的目标 GameMode 尚未显式声明 handoff，"
+                          + "或没有注册可接收这份快照的显式 Engine Adapter。"
+                        : "当前宿主没有可用的 GameMode handoff 接口，"
+                          + "也没有为目标卡注册显式 Engine Adapter。",
                     ),
                     h("p", null,
-                      "冻结快照会保留。只有目标引擎显式注册适配器，并读回 "
+                      "冻结快照会保留。只有目标 GameMode 显式声明 handoff 或注册适配器，并读回 "
                         + "`snapshotDigest`、必需字段和状态摘要后，才会生成 Receipt。",
                     ),
                   ),
@@ -9105,6 +16712,20 @@ function registerOpeningFlowOverlay({
                         receipt.readback.stateDigest,
                       ),
                     ),
+                    receipt.readback.hostProof
+                      ? h("div", null,
+                          h("dt", null, "宿主读回版本"),
+                          h("dd", { "data-handoff-host-proof": "true" },
+                            receipt.readback.hostProof.gameModeKey
+                              + " · revision "
+                              + receipt.readback.hostProof.revision
+                              + " / "
+                              + receipt.readback.hostProof.currentRevision
+                              + " · contract v"
+                              + receipt.readback.hostProof.contractVersion,
+                          ),
+                        )
+                      : null,
                   ),
                   h("div", { className: "dsht-flow__handoff-fields" },
                     h("div", null,
@@ -9163,6 +16784,10 @@ function registerOpeningFlowOverlay({
                   h("dd", null, (context?.availableAdapters?.length || 0) + " 个"),
                 ),
                 h("div", null,
+                  h("dt", null, "执行类型"),
+                  h("dd", null, handoffKindCopy.title),
+                ),
+                h("div", null,
                   h("dt", null, "冻结快照"),
                   h("dd", null, context?.frozenOpening
                     ? "revision " + context.frozenOpening.frozenRevision
@@ -9199,6 +16824,14 @@ function registerOpeningFlowOverlay({
                   onClick: onContinue,
                 }, "进入游玩 →")
               : null,
+            context?.status === "consumed" && thirdPartyAdapter
+              ? h("button", {
+                  type: "button",
+                  className: "dsht-flow__primary",
+                  "data-host-game-mode-enter": "true",
+                  onClick: onEnterHost,
+                }, "进入宿主玩法 →")
+              : null,
           ),
           h("p", { className: "dsht-flow__hint" },
             "没有读回证明时，本页不会显示“已完成”或可游玩的成功状态。",
@@ -9208,11 +16841,606 @@ function registerOpeningFlowOverlay({
     );
   }
 
-  function SceneRuntimeStage({
-    visible,
-    onBack,
-    backLabel,
-    refreshToken,
+  const RUNTIME_CONSOLE_TABS = [
+    { id: "scene", label: "世界", glyph: "世" },
+    { id: "cast", label: "人物", glyph: "人" },
+    { id: "state", label: "状态", glyph: "态" },
+    { id: "record", label: "脉络", glyph: "脉" },
+    { id: "terminal", label: "终端", glyph: "端" },
+  ];
+
+  const RUNTIME_DOCK_ORDER = [
+    "terminal",
+    "scene",
+    "cast",
+    "state",
+    "record",
+  ];
+
+  const RUNTIME_PHONE_TITLES = Object.freeze({
+    home: "随身终端",
+    messages: "通讯",
+    notes: "手记",
+    record: "版本",
+  });
+
+  function runtimeExcerpt(value, maxLength = 280) {
+    const text = typeof value === "string"
+      ? value.replace(/\s+/g, " ").trim()
+      : "";
+    if (!text) return "（无内容）";
+    return text.length > maxLength
+      ? text.slice(0, maxLength) + "…"
+      : text;
+  }
+
+  function runtimeVariableText(value, maxLength = 180) {
+    const text = typeof value === "string" ? value : String(value);
+    if (!text) return "（空）";
+    return text.length > maxLength ? text.slice(0, maxLength) + "…" : text;
+  }
+
+  function flattenRuntimeVariables(value) {
+    const rows = [];
+    function visit(current, path, depth) {
+      if (rows.length >= 24) return;
+      const label = path || "value";
+      if (current === null || current === undefined) {
+        rows.push([label, "未设置"]);
+        return;
+      }
+      if (Array.isArray(current)) {
+        if (!current.length) {
+          rows.push([label, "（空）"]);
+          return;
+        }
+        if (current.every(item =>
+          item === null || ["string", "number", "boolean"].includes(typeof item))) {
+          rows.push([
+            label,
+            runtimeVariableText(current.map(item =>
+              item === null ? "null" : String(item)).join("、")),
+          ]);
+          return;
+        }
+        if (depth >= 3) {
+          rows.push([label, runtimeVariableText(JSON.stringify(current))]);
+          return;
+        }
+        current.forEach((item, index) =>
+          visit(item, label + "." + index, depth + 1));
+        return;
+      }
+      if (typeof current === "object") {
+        const keys = Object.keys(current).filter(key =>
+          !["__proto__", "prototype", "constructor"].includes(key));
+        if (!keys.length) {
+          rows.push([label, "（空）"]);
+          return;
+        }
+        keys.forEach(key =>
+          visit(current[key], path ? path + "." + key : key, depth + 1));
+        return;
+      }
+      rows.push([label, runtimeVariableText(current)]);
+    }
+    visit(value, "", 0);
+    return rows;
+  }
+
+  function runtimeFactRow(label, value, key = label) {
+    return h("div", { key },
+      h("dt", null, label),
+      h("dd", null, value),
+    );
+  }
+
+  function runtimeConsoleSection(key, title, content) {
+    return h("section", {
+      key,
+      className: "dsht-runtime__console-section",
+    },
+      h("h3", { className: "dsht-runtime__console-title" }, title),
+      ...(Array.isArray(content) ? content : [content]),
+    );
+  }
+
+  function runtimeConsoleSummary(entries) {
+    return h("div", { className: "dsht-runtime__console-summary" },
+      entries.map(([label, value, key]) => h("div", {
+        key: key || label,
+        className: "dsht-runtime__console-stat",
+      },
+        h("span", null, label),
+        h("strong", { title: String(value) }, value),
+      )),
+    );
+  }
+
+  function runtimePhoneAppButton({
+    app,
+    label,
+    tile,
+    activeApp,
+    onSelect,
+  }) {
+    return h("button", {
+      key: app,
+      type: "button",
+      className: "dsht-runtime__phone-app",
+      "data-runtime-phone-app": app,
+      "aria-pressed": activeApp === app,
+      onClick: () => {
+        if (typeof onSelect === "function") onSelect(app);
+      },
+    },
+      h("span", {
+        className: "dsht-runtime__phone-app-tile",
+        "aria-hidden": "true",
+      }, tile),
+      h("span", { className: "dsht-runtime__phone-app-label" }, label),
+    );
+  }
+
+  function renderRuntimeTerminal({
+    session,
+    phoneApp,
+    onPhoneApp,
+  }) {
+    const scene = session.scene.scene;
+    const turnCount = session.variables.scene.turn;
+    const activeApp = Object.hasOwn(RUNTIME_PHONE_TITLES, phoneApp)
+      ? phoneApp
+      : "home";
+    const goHome = () => {
+      if (typeof onPhoneApp === "function") onPhoneApp("home");
+    };
+    let body = null;
+
+    if (activeApp === "messages") {
+      const projection = session.terminalProjection ?? null;
+      const projectionStatus = session.terminalProjectionStatus
+        ?? (projection ? "available" : "undeclared");
+      if (projectionStatus === "available" && projection) {
+        if (!projection.messages.length) {
+          body = h("div", {
+            className: "dsht-runtime__phone-empty",
+            "data-runtime-phone-view": "messages",
+          },
+            h("strong", null, "暂无通讯记录"),
+            h("p", null,
+              "显式 Adapter 已声明只读通讯投影，但当前没有来信或发送记录。",
+            ),
+            h("small", null, "本页只读，不提供发送入口。"),
+          );
+        } else {
+          const contacts = new Map(
+            projection.contacts.map(contact => [
+              contact.contactId,
+              contact,
+            ]),
+          );
+          body = h("div", {
+            className: "dsht-runtime__phone-list",
+            "data-runtime-phone-view": "messages",
+          },
+            h("article", {
+              className: "dsht-runtime__phone-item is-summary",
+              "data-runtime-phone-summary": "contacts",
+            },
+              h("strong", null, "通讯录"),
+              h("p", null,
+                projection.contacts.length
+                  ? projection.contacts
+                      .map(contact => contact.displayName)
+                      .join("、")
+                  : "未声明联系人",
+              ),
+              h("small", null,
+                "只读 · " + projection.messages.length + " 条记录",
+              ),
+            ),
+            ...projection.messages.map(message => {
+              const contact = contacts.get(message.contactId);
+              const contactName = contact?.displayName || message.contactId;
+              const meta = [
+                message.time || null,
+                message.turn === undefined
+                  ? null
+                  : "第 " + message.turn + " 回合",
+                "只读",
+              ].filter(Boolean).join(" · ");
+              return h("article", {
+                key: message.messageId,
+                className: "dsht-runtime__phone-item"
+                  + (message.direction === "outgoing" ? " is-outgoing" : ""),
+                "data-runtime-phone-message": message.messageId,
+                "data-runtime-message-direction": message.direction,
+              },
+                h("strong", null,
+                  (message.direction === "incoming" ? "来自 " : "发给 ")
+                    + contactName,
+                ),
+                h("p", null, message.text),
+                h("small", null, meta),
+              );
+            }),
+          );
+        }
+      } else if (projectionStatus === "unavailable") {
+        body = h("div", {
+          className: "dsht-runtime__phone-empty",
+          "data-runtime-phone-view": "messages",
+        },
+          h("strong", null, "通讯投影暂不可用"),
+          h("p", null,
+            "Adapter 已声明通讯投影，但服务端读取或校验失败；"
+              + "本页保持失败关闭，不展示模拟消息。",
+          ),
+          h("small", null, "不会写入本机记录，也不提供发送入口。"),
+        );
+      } else {
+        body = h("div", {
+          className: "dsht-runtime__phone-empty",
+          "data-runtime-phone-view": "messages",
+        },
+          h("strong", null, "尚未声明通讯投影"),
+          h("p", null,
+            "当前 Runtime 没有把联系人、来信或聊天记录写入读回投影，"
+              + "因此这里不展示模拟消息，也不提供发送入口。",
+          ),
+          h("small", null,
+            "只有显式 Adapter 提供并经过服务端校验的投影才会进入终端。",
+          ),
+        );
+      }
+    } else if (activeApp === "notes") {
+      body = h("div", {
+        className: "dsht-runtime__phone-list",
+        "data-runtime-phone-view": "notes",
+      },
+        h("article", {
+          className: "dsht-runtime__phone-item",
+          "data-runtime-phone-note": "opening",
+        },
+          h("strong", null, "冻结开场"),
+          h("p", null, runtimeExcerpt(session.openingText, 360)),
+          h("small", null,
+            session.frozenOpening.frozenOpeningId
+              + " · revision " + session.frozenOpening.frozenRevision,
+          ),
+        ),
+        ...session.turns.map(turn => h("article", {
+          key: turn.turnNumber,
+          className: "dsht-runtime__phone-item",
+          "data-runtime-phone-note": "turn-" + turn.turnNumber,
+        },
+          h("strong", null,
+            "第 " + turn.turnNumber + " 回 · "
+              + runtimeExcerpt(turn.action || "玩家行动", 64),
+          ),
+          h("p", null, runtimeExcerpt(turn.narrative, 360)),
+          h("small", null, "已提交 · 不会改写冻结起始包"),
+        )),
+      );
+    } else if (activeApp === "record") {
+      body = h("div", {
+        className: "dsht-runtime__phone-list",
+        "data-runtime-phone-view": "record",
+      },
+        h("article", { className: "dsht-runtime__phone-item" },
+          h("strong", null, "Release"),
+          h("p", null,
+            session.release.releaseVersion + " · " + session.release.releaseId,
+          ),
+          h("small", null, session.release.releaseDigest),
+        ),
+        h("article", { className: "dsht-runtime__phone-item" },
+          h("strong", null, "冻结开场"),
+          h("p", null,
+            session.frozenOpening.frozenOpeningId
+              + " · revision " + session.frozenOpening.frozenRevision,
+          ),
+          h("small", null, session.frozenOpening.snapshotDigest),
+        ),
+        h("article", { className: "dsht-runtime__phone-item" },
+          h("strong", null, "Runtime revision"),
+          h("p", null, String(session.revision)),
+          h("small", null, session.stateDigest),
+        ),
+      );
+    } else {
+      body = h("div", {
+        className: "dsht-runtime__phone-home",
+        "data-runtime-phone-view": "home",
+      },
+        h("div", {
+          className: "dsht-runtime__phone-clock",
+          title: scene.time || "时间未指定",
+        },
+          scene.time || "时间未指定",
+        ),
+        h("div", {
+          className: "dsht-runtime__phone-date",
+          title: scene.location + " · 第 " + turnCount + " 回合",
+        },
+          scene.location + " · 第 " + turnCount + " 回合",
+        ),
+        h("div", { className: "dsht-runtime__phone-apps" },
+          runtimePhoneAppButton({
+            app: "messages",
+            label: "通讯",
+            tile: "信",
+            activeApp,
+            onSelect: onPhoneApp,
+          }),
+          runtimePhoneAppButton({
+            app: "notes",
+            label: "手记",
+            tile: "记",
+            activeApp,
+            onSelect: onPhoneApp,
+          }),
+          runtimePhoneAppButton({
+            app: "record",
+            label: "版本",
+            tile: "版",
+            activeApp,
+            onSelect: onPhoneApp,
+          }),
+        ),
+      );
+    }
+
+    return h("div", {
+      className: "dsht-runtime__terminal-wrap",
+      "data-runtime-terminal": "true",
+    },
+      h("div", { className: "dsht-runtime__terminal-note" },
+        h("span", null, "受控终端槽位"),
+        h("span", null, "只读 · 当前 Session"),
+      ),
+      h("div", {
+        className: "dsht-runtime__phone",
+        "data-runtime-phone": "true",
+        role: "region",
+        "aria-label": "本局终端投影",
+      },
+        h("div", { className: "dsht-runtime__phone-screen" },
+          h("div", {
+            className: "dsht-runtime__phone-status",
+            "aria-hidden": "true",
+          },
+            h("span", null, scene.time || "时间未指定"),
+            h("span", { className: "dsht-runtime__phone-island" }),
+            h("span", null, "第 " + turnCount + " 回合"),
+          ),
+          h("div", { className: "dsht-runtime__phone-bar" },
+            h("button", {
+              type: "button",
+              "data-runtime-phone-home": "true",
+              disabled: activeApp === "home",
+              onClick: goHome,
+            }, "‹ 主屏"),
+            h("strong", { "data-runtime-phone-title": "true" },
+              RUNTIME_PHONE_TITLES[activeApp],
+            ),
+            h("span", null, "只读"),
+          ),
+          h("div", {
+            className: "dsht-runtime__phone-body",
+            "data-runtime-phone-body": "true",
+          }, body),
+          h("button", {
+            type: "button",
+            className: "dsht-runtime__phone-homebar",
+            "data-runtime-phone-home": "true",
+            "aria-label": "返回终端主屏",
+            onClick: goHome,
+          }, h("i", { "aria-hidden": "true" })),
+        ),
+      ),
+    );
+  }
+
+  function renderRuntimeConsoleBody({
+    tab,
+    session,
+    cast,
+    relationships,
+    variableRows,
+    phoneApp,
+    onPhoneApp,
+  }) {
+    const protagonist = session.scene.protagonist;
+    const scene = session.scene.scene;
+    if (tab === "terminal") {
+      return [renderRuntimeTerminal({
+        session,
+        phoneApp,
+        onPhoneApp,
+      })];
+    }
+    if (tab === "cast") {
+      const portraitSlots = Array.isArray(session.presentation?.portraits)
+        ? session.presentation.portraits.filter(slot =>
+            slot && typeof slot === "object")
+        : [];
+      return [
+        runtimeConsoleSection("player", "玩家",
+          h("dl", { className: "dsht-runtime__fact-list" },
+            runtimeFactRow("称呼", protagonist.displayName),
+            runtimeFactRow("身份", protagonist.identity || "未指定"),
+          ),
+        ),
+        runtimeConsoleSection("cast", "在场人物",
+          cast.length
+            ? h("div", { className: "dsht-runtime__tag-list" },
+                cast.map(person =>
+                  h("span", { key: person }, person)),
+              )
+            : h("p", { className: "dsht-runtime__console-copy" },
+                "没有明确记录的在场人物。",
+              ),
+        ),
+        ...(portraitSlots.length
+          ? [runtimeConsoleSection("portraits", "受控立绘槽位",
+              h("div", {
+                className: "dsht-runtime__portrait-grid",
+                "data-runtime-portrait-slots": String(portraitSlots.length),
+              },
+                portraitSlots.map(slot => {
+                  const url = slot?.status === "available"
+                    ? safeRuntimeAssetUrl(slot.url)
+                    : "";
+                  const characterName = typeof slot.characterName === "string"
+                    ? slot.characterName
+                    : "";
+                  return url
+                    ? h("figure", {
+                        key: slot.slotId,
+                        className: "dsht-runtime__portrait-card",
+                        "data-portrait-status": "available",
+                      },
+                        h("img", {
+                          src: url,
+                          alt: "角色立绘：" + characterName,
+                        }),
+                        h("figcaption", null, characterName),
+                      )
+                    : h("div", {
+                        key: slot.slotId,
+                        className: "dsht-runtime__portrait-card",
+                        "data-portrait-status": "unavailable",
+                      },
+                        h("strong", null, "暂无立绘"),
+                        h("span", null, characterName),
+                      );
+                }),
+              ),
+            )]
+          : []),
+        runtimeConsoleSection("relations", "初始关系",
+          relationships.length
+            ? h("dl", { className: "dsht-runtime__fact-list" },
+                relationships.map(item => h("div", {
+                  key: item.person + ":" + item.relation,
+                },
+                  h("dt", null, item.person),
+                  h("dd", null, item.relation),
+                )),
+              )
+            : h("p", { className: "dsht-runtime__console-copy" },
+                "冻结起始包没有记录明确关系。",
+              ),
+        ),
+      ];
+    }
+    if (tab === "state") {
+      return [
+        runtimeConsoleSection("variables", "运行变量", [
+          variableRows.length
+            ? h("dl", {
+                className: "dsht-runtime__fact-list dsht-runtime__fact-list--variables",
+              },
+                variableRows.map(([key, value]) => h("div", { key },
+                  h("dt", null, key),
+                  h("dd", null, value),
+                )),
+              )
+            : h("p", { className: "dsht-runtime__console-copy" },
+                "当前没有运行变量。",
+              ),
+          h("p", { className: "dsht-runtime__console-note" },
+            "前端显示的是 Runtime 服务端读回的只读投影，不能在这里直接改写状态。",
+          ),
+        ]),
+        runtimeConsoleSection("rules", "确定性边界",
+          session.minimumRules.length
+            ? h("div", { className: "dsht-runtime__tag-list" },
+                session.minimumRules.map(rule =>
+                  h("span", { key: rule }, rule)),
+              )
+            : h("p", { className: "dsht-runtime__console-copy" },
+                "没有额外规则。",
+              ),
+        ),
+      ];
+    }
+    if (tab === "record") {
+      return [
+        runtimeConsoleSection("frozen", "冻结与版本",
+          h("dl", { className: "dsht-runtime__fact-list" },
+            runtimeFactRow("Release",
+              session.release.releaseVersion
+                + " · " + session.release.releaseId,
+            ),
+            runtimeFactRow("Release Digest", session.release.releaseDigest),
+            runtimeFactRow("冻结开场",
+              session.frozenOpening.frozenOpeningId
+                + " · revision " + session.frozenOpening.frozenRevision,
+            ),
+            runtimeFactRow("Snapshot Digest",
+              session.frozenOpening.snapshotDigest,
+            ),
+            runtimeFactRow("Runtime revision", session.revision),
+            runtimeFactRow("State Digest", session.stateDigest),
+          ),
+        ),
+        runtimeConsoleSection("turns", "回合记录",
+          session.turns.length
+            ? h("div", { className: "dsht-runtime__turn-log" },
+                session.turns.map(turn => h("div", {
+                  key: turn.turnNumber,
+                  className: "dsht-runtime__turn-log-row",
+                },
+                  h("strong", null, String(turn.turnNumber)),
+                  h("span", null,
+                    runtimeExcerpt(turn.action || "玩家行动", 96),
+                  ),
+                )),
+              )
+            : h("p", { className: "dsht-runtime__console-copy" },
+                "还没有已提交的回合。",
+              ),
+        ),
+        runtimeConsoleSection("boundary", "说明",
+          h("p", { className: "dsht-runtime__console-note" },
+            "这里记录本局锁定的开局快照与版本证明，不是存档列表；"
+              + "刷新、退出或重启只恢复当前这一条 Session。"
+              + "模型正文不会反向覆盖冻结起始包。",
+          ),
+        ),
+      ];
+    }
+    return [
+      runtimeConsoleSection("scene", "当前场景",
+        h("dl", { className: "dsht-runtime__fact-list" },
+          runtimeFactRow("地点", scene.location),
+          runtimeFactRow("时间", scene.time || "未指定"),
+          runtimeFactRow("情境", scene.situation || "未指定"),
+        ),
+      ),
+      runtimeConsoleSection("progress", "本局进度",
+        [
+          runtimeConsoleSummary([
+            ["回合", session.variables.scene.turn, "turn"],
+            ["在场", cast.length, "cast"],
+            ["Revision", session.revision, "revision"],
+          ]),
+          h("dl", { className: "dsht-runtime__fact-list" },
+            runtimeFactRow("已完成回合", session.variables.scene.turn),
+            runtimeFactRow("Runtime revision", session.revision),
+            runtimeFactRow("Release", session.release.releaseVersion),
+          ),
+        ],
+      ),
+    ];
+  }
+
+  function RuntimeWorkspace({
+    close,
+    refreshToken = 0,
   }) {
     const [runtimeState, setRuntimeState] = React.useState({
       loading: true,
@@ -9221,6 +17449,54 @@ function registerOpeningFlowOverlay({
       error: null,
     });
     const [action, setAction] = React.useState("");
+    const [viewMode, setViewMode] = React.useState("book");
+    const [consoleOpen, setConsoleOpen] = React.useState(false);
+    const [consoleTab, setConsoleTab] = React.useState("scene");
+    const [consoleReturnTarget, setConsoleReturnTarget] = React.useState(null);
+    const [narrowConsole, setNarrowConsole] = React.useState(false);
+    const [railWidth, setRailWidth] = React.useState(438);
+    const [phoneApp, setPhoneApp] = React.useState("home");
+    const [dragState, setDragState] = React.useState(null);
+
+    function showConsole(tab, returnTarget) {
+      if (tab) setConsoleTab(tab);
+      setConsoleReturnTarget(returnTarget || "toggle");
+      setConsoleOpen(true);
+    }
+
+    function openConsoleTab(tab, returnTarget = "toggle") {
+      showConsole(tab, returnTarget);
+    }
+
+    function closeConsole() {
+      const target = consoleReturnTarget;
+      setConsoleOpen(false);
+      setConsoleReturnTarget(null);
+      if (!target || typeof document === "undefined") return;
+      const restoreFocus = () => {
+        const element = document.querySelector(
+          '[data-runtime-focus-target="' + target + '"]',
+        );
+        try {
+          element?.focus();
+        } catch {}
+      };
+      globalThis.setTimeout(restoreFocus, 0);
+    }
+
+    function adjustRailWidth(delta) {
+      setRailWidth(current =>
+        Math.max(360, Math.min(560, current + delta)));
+    }
+
+    function startRailResize(event) {
+      if (narrowConsole || !Number.isFinite(event?.clientX)) return;
+      setDragState({
+        startX: event.clientX,
+        startWidth: railWidth,
+      });
+      event.preventDefault?.();
+    }
 
     async function loadRuntime() {
       setRuntimeState(previous => ({
@@ -9291,16 +17567,74 @@ function registerOpeningFlowOverlay({
       void loadRuntime();
     }, [refreshToken]);
 
+    React.useEffect(() => {
+      if (typeof window === "undefined"
+        || typeof window.matchMedia !== "function") {
+        return undefined;
+      }
+      const media = window.matchMedia("(max-width: 960px)");
+      const update = () => setNarrowConsole(Boolean(media.matches));
+      update();
+      media.addEventListener?.("change", update);
+      return () => media.removeEventListener?.("change", update);
+    }, []);
+
+    React.useEffect(() => {
+      if (!dragState || typeof window === "undefined") return undefined;
+      const move = event => {
+        if (!Number.isFinite(event?.clientX)) return;
+        const next = dragState.startWidth
+          - (event.clientX - dragState.startX);
+        setRailWidth(Math.max(360, Math.min(560, Math.round(next))));
+      };
+      const stop = () => setDragState(null);
+      window.addEventListener("pointermove", move);
+      window.addEventListener("pointerup", stop);
+      window.addEventListener("pointercancel", stop);
+      return () => {
+        window.removeEventListener("pointermove", move);
+        window.removeEventListener("pointerup", stop);
+        window.removeEventListener("pointercancel", stop);
+      };
+    }, [dragState]);
+
+    React.useEffect(() => {
+      if (!consoleOpen || typeof document === "undefined") {
+        return undefined;
+      }
+      const panel = document.getElementById("dsht-runtime-console");
+      if (!panel) return undefined;
+      if (narrowConsole) {
+        return installDialogFocusTrap(
+          document,
+          panel,
+          closeConsole,
+        );
+      }
+      const initial = panel.querySelector(
+        '[data-runtime-panel-close="true"]',
+      ) || panel;
+      try {
+        initial.focus();
+      } catch {}
+      return undefined;
+    }, [consoleOpen, narrowConsole]);
+
     if (runtimeState.loading) {
-      return h("section", {
-        className: "dsht-flow__stage",
-        hidden: !visible,
+      return h("main", {
+        className: "dsht-flow dsht-runtime",
+        "data-runtime-workspace": "true",
+        "data-lifecycle-view": "runtime",
+        "data-scene-runtime-status": "loading",
         "aria-busy": "true",
       },
-        h("div", { className: "dsht-flow__loading" },
+        h("div", { className: "dsht-runtime__backdrop", "aria-hidden": "true" }),
+        h("div", { className: "dsht-runtime__loading" },
           h("div", null,
             h("strong", null, "正在恢复这一局"),
-            h("p", null, "读取本局锁定的 Release、冻结开局和已保存回合。"),
+            h("p", null,
+              "读取本局锁定的 Release、冻结起始包和已经提交的叙事回合。",
+            ),
           ),
         ),
       );
@@ -9308,238 +17642,431 @@ function registerOpeningFlowOverlay({
 
     const session = runtimeState.session;
     if (!session) {
-      return h("section", {
-        className: "dsht-flow__stage dsht-flow__runtime-stage",
-        hidden: !visible,
+      return h("main", {
+        className: "dsht-flow dsht-runtime",
+        "data-runtime-workspace": "true",
+        "data-lifecycle-view": "runtime",
         "data-scene-runtime-status": "unavailable",
       },
-        h("header", { className: "dsht-flow__hero" },
-          h("span", { className: "dsht-flow__kicker" }, "Stage 07 / Runtime"),
-          h("h1", null, "这一局还没有进入 Runtime。"),
-          h("p", null, "请先在 C2 启动本产品薄 Runtime，并完成读回。"),
-        ),
-        runtimeState.error
-          ? h("p", { className: "dsht-flow__error", role: "alert" },
-              runtimeState.error.message,
-            )
-          : null,
-        h("div", { className: "dsht-flow__actions" },
-          h("button", {
-            type: "button",
-            className: "dsht-flow__secondary",
-            onClick: onBack,
-          }, backLabel),
+        h("div", { className: "dsht-runtime__backdrop", "aria-hidden": "true" }),
+        h("section", { className: "dsht-runtime__loading" },
+          h("div", null,
+            h("strong", null, "这一局没有可恢复的 Runtime。"),
+            h("p", null,
+              "冻结起始包仍然保留；请返回开局工作台检查 C2 交接记录，"
+                + "或者退出后从本局入口重新打开。",
+            ),
+            runtimeState.error
+              ? h("p", { className: "dsht-runtime__error", role: "alert" },
+                  runtimeState.error.message,
+                )
+              : null,
+            h("div", { className: "dsht-runtime__toolbar" },
+              h("button", {
+                type: "button",
+                className: "dsht-runtime__quiet",
+                onClick: () => void loadRuntime(),
+              }, "重新读取"),
+              h("button", {
+                type: "button",
+                className: "dsht-runtime__tool",
+                onClick: () => {
+                  if (typeof close === "function") close();
+                },
+              }, "返回酒馆"),
+            ),
+          ),
         ),
       );
     }
 
-    return h("section", {
-      className: "dsht-flow__stage dsht-flow__runtime-stage",
-      hidden: !visible,
+    const protagonist = session.scene.protagonist;
+    const scene = session.scene.scene;
+    const cast = session.scene.cast;
+    const relationships = session.scene.relationships;
+    const presentation = session.presentation && typeof session.presentation === "object"
+      ? session.presentation
+      : null;
+    const presentationTheme = ["deep", "mist"].includes(presentation?.themeId)
+      ? presentation.themeId
+      : undefined;
+    const backgroundUrl = presentation?.background?.status === "available"
+      ? safeRuntimeAssetUrl(presentation.background.url)
+      : "";
+    const turnCount = session.variables.scene.turn;
+    const variableRows = flattenRuntimeVariables(session.variables);
+    const timeLabel = scene.time || "时间未指定";
+    const spineTurnLabel = turnCount === 0 ? "卷首" : "第 " + turnCount + " 回";
+    const turnStateLabel = turnCount === 0
+      ? "尚未推进"
+      : "已推进 " + turnCount + " 回合";
+
+    return h("main", {
+      className: "dsht-flow dsht-runtime",
+      ...(presentationTheme ? { "data-theme": presentationTheme } : {}),
+      "data-runtime-workspace": "true",
+      "data-lifecycle-view": "runtime",
+      "data-runtime-view-mode": viewMode,
+      "data-presentation-theme": presentation?.themeId || "inherit",
       "data-scene-runtime-status": "active",
       "data-scene-runtime-revision": session.revision,
     },
-      h("header", { className: "dsht-flow__hero" },
-        h("span", { className: "dsht-flow__kicker" }, "Stage 07 / Runtime"),
-        h("h1", null, "这一局，正在发生。"),
-        h("p", null,
-          "Runtime 只读取冻结的起始包、最终开场白和精确 Release。"
-            + "玩家行动由宿主模型续写，确定性状态只更新 scene-core 声明的字段。",
-        ),
-        h("div", { className: "dsht-flow__hero-note" },
-          h("span", null, "Release " + session.release.releaseVersion),
-          h("span", null, "回合 " + session.variables.scene.turn),
-          h("span", null, "刷新后继续同一 Session"),
+      h("div", { className: "dsht-runtime__backdrop", "aria-hidden": "true" },
+        backgroundUrl
+          ? h("img", {
+              className: "dsht-runtime__stage-image",
+              src: backgroundUrl,
+              alt: "",
+              "data-runtime-background": presentation?.background?.kind || "card-cover",
+            })
+          : null,
+        h("div", {
+          className: "dsht-runtime__stage-art",
+          "data-runtime-art-slot": "stage",
+        },
+          h("div", { className: "dsht-runtime__stage-window" }),
+          h("div", { className: "dsht-runtime__stage-beam" }),
+          h("div", { className: "dsht-runtime__stage-floor" }),
         ),
       ),
-      h("div", { className: "dsht-flow__stage-layout" },
-        h("div", { className: "dsht-flow__column" },
-          h("section", { className: "dsht-flow__card" },
-            h("header", { className: "dsht-flow__card-header" },
-              h("div", null,
-                h("span", { className: "dsht-flow__eyebrow" }, "OPENING"),
-                h("h3", null, "本局开场"),
-              ),
-              h("span", { className: "dsht-flow__card-meta" },
-                "frozen " + session.frozenOpening.frozenRevision,
-              ),
-            ),
-            h("div", { className: "dsht-flow__card-body" },
-              h("div", {
-                style: {
-                  whiteSpace: "pre-wrap",
-                  lineHeight: 1.8,
-                },
-              }, session.openingText),
-            ),
-          ),
-          h("section", { className: "dsht-flow__card" },
-            h("header", { className: "dsht-flow__card-header" },
-              h("div", null,
-                h("span", { className: "dsht-flow__eyebrow" }, "TURN HISTORY"),
-                h("h3", null, "最近发生"),
-                h("p", null, "旧回合按固定上限保留，避免把整段对局历史塞进插件数据。"),
-              ),
-              h("span", { className: "dsht-flow__card-meta" },
-                session.turns.length
-                  + " / " + session.variables.scene.turn + " 回合",
-              ),
-            ),
-            h("div", { className: "dsht-flow__card-body" },
-              session.turns.length
-                ? session.turns.map(turn => h("article", {
-                    key: turn.turnNumber,
-                    style: {
-                      display: "grid",
-                      gap: "8px",
-                      padding: "14px 0",
-                      borderTop: "1px solid var(--flow-line)",
-                    },
-                    "data-scene-runtime-turn": turn.turnNumber,
-                  },
-                    h("small", { style: { color: "var(--flow-muted)" } },
-                      "第 " + turn.turnNumber + " 回合 · "
-                        + (turn.action || "玩家行动"),
-                    ),
-                    h("div", {
-                      style: { whiteSpace: "pre-wrap", lineHeight: 1.8 },
-                    }, turn.narrative),
-                  ))
-                : h("p", null, "还没有后续回合。写下这次行动，让剧情继续。"),
-            ),
-          ),
-          h("section", { className: "dsht-flow__card" },
-            h("header", { className: "dsht-flow__card-header" },
-              h("div", null,
-                h("span", { className: "dsht-flow__eyebrow" }, "YOUR ACTION"),
-                h("h3", null, "这一步，你做什么？"),
-                h("p", null, "模型只续写后果，不替你做决定。"),
-              ),
-            ),
-            h("div", { className: "dsht-flow__card-body" },
-              h("div", {
-                className: "dsht-flow__tags",
-                style: { marginBottom: "12px" },
-              },
-                session.allowedActions.map(item => h("button", {
-                  key: item,
-                  type: "button",
-                  className: "dsht-flow__tag",
-                  disabled: runtimeState.busy,
-                  "data-scene-runtime-action-hint": item,
-                  onClick: () => setAction(previous =>
-                    previous.trim() ? previous : item + "："),
-                }, item)),
-              ),
-              h("textarea", {
-                className: "dsht-flow__textarea",
-                id: "flow-runtime-action",
-                value: action,
-                maxLength: 2000,
-                rows: 4,
-                disabled: runtimeState.busy,
-                placeholder: "描述这一回合的行动、对白或观察…",
-                onChange: event => setAction(event.target.value),
-                onKeyDown: event => {
-                  if (event.key === "Enter"
-                    && (event.metaKey || event.ctrlKey)
-                    && !runtimeState.busy) {
-                    event.preventDefault();
-                    void submitAction();
-                  }
-                },
-              }),
-              h("div", { className: "dsht-flow__actions" },
-                h("button", {
-                  type: "button",
-                  className: "dsht-flow__primary",
-                  "data-scene-runtime-submit": "true",
-                  disabled: runtimeState.busy || !action.trim(),
-                  onClick: () => void submitAction(),
-                }, runtimeState.busy ? "正在续写…" : "推进这一回合 →"),
-              ),
-              h("p", { className: "dsht-flow__hint" },
-                "Ctrl/⌘ + Enter 也可以提交。模型响应失败时，这一回合不会写入。",
-              ),
-            ),
+      h("div", { className: "dsht-runtime__shell" },
+        h("aside", {
+          className: "dsht-runtime__spine",
+          "aria-label": "卷册与导航",
+        },
+          h("span", {
+            className: "dsht-runtime__seal",
+            "aria-hidden": "true",
+          }, "游"),
+          h("span", {
+            className: "dsht-runtime__spine-turn",
+            "data-runtime-spine-turn": turnCount,
+            "aria-label": turnCount === 0
+              ? "尚未推进"
+              : "已完成 " + turnCount + " 回合",
+          }, spineTurnLabel),
+          h("nav", {
+            className: "dsht-runtime__spine-nav",
+            "aria-label": "本局状态快捷入口",
+          },
+            RUNTIME_CONSOLE_TABS.map(tab => h("button", {
+              key: tab.id,
+              type: "button",
+              "data-runtime-spine-tab": tab.id,
+              "data-runtime-focus-target": "spine-" + tab.id,
+              "aria-label": "打开状态台：" + tab.label,
+              title: "打开状态台：" + tab.label,
+              onClick: () => openConsoleTab(tab.id, "spine-" + tab.id),
+            }, tab.glyph)),
           ),
         ),
-        h("aside", { className: "dsht-flow__aside" },
-          h("section", { className: "dsht-flow__card" },
-            h("div", { className: "dsht-flow__card-body" },
-              h("h3", { className: "dsht-flow__aside-title" }, "本局状态"),
-              h("dl", { className: "dsht-flow__summary-list" },
-                h("div", null,
-                  h("dt", null, "玩家"),
-                  h("dd", null, session.scene.protagonist.displayName),
+        h("div", {
+          className: "dsht-runtime__workspace",
+          "data-console-open": consoleOpen ? "true" : "false",
+          style: { "--runtime-rail-width": railWidth + "px" },
+        },
+          h("section", {
+            className: "dsht-runtime__main",
+            "aria-label": "当前故事",
+          },
+            h("header", { className: "dsht-runtime__topbar" },
+              h("div", { className: "dsht-runtime__brand" },
+                h("strong", null, scene.location),
+                h("small", {
+                  title: "Runtime revision " + session.revision
+                    + " · " + timeLabel,
+                },
+                  "Runtime revision " + session.revision
+                    + " · " + timeLabel,
                 ),
-                h("div", null,
-                  h("dt", null, "身份"),
-                  h("dd", null, session.scene.protagonist.identity || "未指定"),
+              ),
+              h("div", { className: "dsht-runtime__toolbar" },
+                h("div", {
+                  className: "dsht-runtime__mode-switch",
+                  role: "group",
+                  "aria-label": "游玩视图",
+                },
+                  h("button", {
+                    type: "button",
+                    className: "dsht-runtime__mode-button",
+                    "data-runtime-mode": "book",
+                    "aria-pressed": viewMode === "book",
+                    title: "书页模式：正文优先的简洁阅读结构",
+                    onClick: () => setViewMode("book"),
+                  }, "书页"),
+                  h("button", {
+                    type: "button",
+                    className: "dsht-runtime__mode-button",
+                    "data-runtime-mode": "stage",
+                    "aria-pressed": viewMode === "stage",
+                    title: "舞台模式：保留居中正文与背景素材槽位",
+                    onClick: () => setViewMode("stage"),
+                  }, "舞台"),
                 ),
-                h("div", null,
-                  h("dt", null, "地点"),
-                  h("dd", null, session.scene.scene.location),
+                h("button", {
+                  type: "button",
+                  className: "dsht-runtime__tool",
+                  "data-runtime-panel-toggle": "true",
+                  "data-runtime-focus-target": "toggle",
+                  "aria-expanded": consoleOpen,
+                  "aria-controls": "dsht-runtime-console",
+                  onClick: () => {
+                    if (consoleOpen) {
+                      closeConsole();
+                    } else {
+                      showConsole(null, "toggle");
+                    }
+                  },
+                }, consoleOpen ? "收起状态台" : "本局状态"),
+                h("button", {
+                  type: "button",
+                  className: "dsht-runtime__quiet",
+                  onClick: () => {
+                    if (typeof close === "function") close();
+                  },
+                }, "返回酒馆"),
+              ),
+            ),
+            h("div", {
+              className: "dsht-runtime__reading",
+              "data-runtime-reading": "true",
+            },
+              h("article", { className: "dsht-runtime__manuscript" },
+                h("header", { className: "dsht-runtime__manuscript-head" },
+                  h("div", { className: "dsht-runtime__manuscript-title" },
+                    h("span", {
+                      className: "dsht-runtime__page-kicker",
+                      title: spineTurnLabel + " · " + timeLabel,
+                    },
+                      spineTurnLabel + " · " + timeLabel,
+                    ),
+                    h("h1", null, scene.location),
+                    h("p", {
+                      className: "dsht-runtime__manuscript-deck",
+                      title: scene.situation || "故事正在这里继续。",
+                    },
+                      scene.situation || "故事正在这里继续。",
+                    ),
+                  ),
+                  h("span", {
+                    className: "dsht-runtime__page-state",
+                    "data-runtime-turn": turnCount,
+                  }, turnStateLabel),
                 ),
-                h("div", null,
-                  h("dt", null, "时间"),
-                  h("dd", null, session.scene.scene.time || "未指定"),
+                h("div", { className: "dsht-runtime__prose" },
+                  h("article", {
+                    className: "dsht-runtime__floor dsht-runtime__floor--opening",
+                    "data-scene-runtime-opening": "true",
+                  },
+                    h("div", { className: "dsht-runtime__floor-meta" },
+                      h("strong", null, "第 0 楼"),
+                      h("span", null, "开场 · 冻结起始包"),
+                    ),
+                    h("p", {
+                      className: "dsht-runtime__floor-copy "
+                        + "dsht-runtime__floor-copy--lead "
+                        + "dsht-runtime__dropcap",
+                    }, session.openingText),
+                  ),
+                  session.turns.map(turn => h("article", {
+                    key: turn.turnNumber,
+                    className: "dsht-runtime__floor",
+                    "data-scene-runtime-turn": turn.turnNumber,
+                  },
+                    h("div", { className: "dsht-runtime__floor-meta" },
+                      h("strong", null, "第 " + turn.turnNumber + " 楼"),
+                      h("span", null, "行动与结果"),
+                    ),
+                    h("div", { className: "dsht-runtime__floor-action" },
+                      h("span", null, "你的行动"),
+                      h("p", null, turn.action || "玩家行动"),
+                    ),
+                    h("p", { className: "dsht-runtime__floor-copy" },
+                      turn.narrative,
+                    ),
+                    h("details", { className: "dsht-runtime__changes" },
+                      h("summary", null, "状态变动"),
+                      h("div", null,
+                        "scene.turn = " + turn.turnNumber
+                          + "；本回合只提交行动文本与叙事正文。"
+                          + "冻结起始包和之前回合不会被改写。",
+                      ),
+                    ),
+                  )),
                 ),
-                h("div", null,
-                  h("dt", null, "在场"),
-                  h("dd", null, session.scene.cast.length
-                    ? session.scene.cast.join("、")
-                    : "未指定",
+                h("div", { className: "dsht-runtime__marginalia" },
+                  h("span", null, "玩家：" + protagonist.displayName),
+                  h("span", null,
+                    "在场：" + (cast.length ? cast.join("、") : "未记录"),
+                  ),
+                  h("span", null, "回合：" + turnCount),
+                ),
+              ),
+            ),
+            h("form", {
+              className: "dsht-runtime__composer",
+              onSubmit: event => {
+                event.preventDefault();
+                void submitAction();
+              },
+            },
+              h("div", { className: "dsht-runtime__composer-inner" },
+                h("div", { className: "dsht-runtime__composer-row" },
+                  h("textarea", {
+                    className: "dsht-runtime__input",
+                    id: "flow-runtime-action",
+                    value: action,
+                    maxLength: 2000,
+                    rows: 3,
+                    disabled: runtimeState.busy,
+                    placeholder: "在页边写下你的选择，或直接行动…",
+                    onChange: event => setAction(event.target.value),
+                    onKeyDown: event => {
+                      if (event.key === "Enter"
+                        && (event.metaKey || event.ctrlKey)
+                        && !runtimeState.busy) {
+                        event.preventDefault();
+                        void submitAction();
+                      }
+                    },
+                  }),
+                  h("button", {
+                    type: "submit",
+                    className: "dsht-runtime__submit",
+                    "data-scene-runtime-submit": "true",
+                    disabled: runtimeState.busy || !action.trim(),
+                  }, runtimeState.busy ? "正在续写…" : "落笔 →"),
+                ),
+                runtimeState.error
+                  ? h("p", { className: "dsht-runtime__error", role: "alert" },
+                      runtimeState.error.message,
+                    )
+                  : null,
+                h("div", { className: "dsht-runtime__composer-foot" },
+                  h("span", null, "Ctrl/⌘ + Enter 提交；失败时本回合不会写入。"),
+                  h("span", null,
+                    "Release " + session.release.releaseVersion
+                      + " · 已冻结",
                   ),
                 ),
-                h("div", null,
-                  h("dt", null, "Release"),
-                  h("dd", null, session.release.releaseVersion),
-                ),
-                h("div", null,
-                  h("dt", null, "Runtime revision"),
-                  h("dd", null, session.revision),
-                ),
               ),
             ),
           ),
-          h("section", { className: "dsht-flow__card" },
-            h("div", { className: "dsht-flow__card-body" },
-              h("h3", { className: "dsht-flow__aside-title" }, "确定性边界"),
-              h("p", { className: "dsht-flow__aside-copy" },
-                "本轮只更新 scene.turn 和 scene.lastAction。"
-                  + "模型正文不会直接写回任意状态字段。",
-              ),
-              h("dl", { className: "dsht-flow__summary-list" },
-                h("div", null,
-                  h("dt", null, "回合"),
-                  h("dd", null, session.variables.scene.turn),
-                ),
-                h("div", null,
-                  h("dt", null, "上次行动"),
-                  h("dd", null, session.variables.scene.lastAction || "无"),
-                ),
-              ),
-            ),
-          ),
-          runtimeState.error
-            ? h("p", { className: "dsht-flow__error", role: "alert" },
-                runtimeState.error.message,
-              )
+          consoleOpen
+            ? h("button", {
+                key: "scrim",
+                type: "button",
+                className: "dsht-runtime__console-scrim",
+                tabIndex: -1,
+                "aria-label": "关闭本局状态",
+                onClick: closeConsole,
+              })
             : null,
-          h("div", { className: "dsht-flow__actions" },
-            h("button", {
-              type: "button",
-              className: "dsht-flow__secondary",
-              onClick: onBack,
-            }, backLabel),
-          ),
+          consoleOpen
+            ? h("button", {
+                key: "resizer",
+                type: "button",
+                className: "dsht-runtime__resizer",
+                "aria-label": "拖动或使用左右方向键调整状态台宽度",
+                "data-runtime-resizer": "true",
+                onPointerDown: startRailResize,
+                onKeyDown: event => {
+                  if (event.key === "ArrowLeft") {
+                    event.preventDefault?.();
+                    adjustRailWidth(24);
+                  } else if (event.key === "ArrowRight") {
+                    event.preventDefault?.();
+                    adjustRailWidth(-24);
+                  }
+                },
+              })
+            : null,
+          consoleOpen
+            ? h("aside", {
+                key: "console",
+                id: "dsht-runtime-console",
+                className: "dsht-runtime__console",
+                role: narrowConsole ? "dialog" : "complementary",
+                "aria-modal": narrowConsole ? "true" : undefined,
+                "aria-labelledby": "dsht-runtime-console-title",
+                tabIndex: -1,
+                "data-runtime-panel": consoleTab,
+              },
+                h("header", { className: "dsht-runtime__console-head" },
+                  h("div", { className: "dsht-runtime__console-title-wrap" },
+                    h("span", { className: "dsht-runtime__console-kicker" },
+                      "SESSION CONSOLE",
+                    ),
+                    h("h2", {
+                      id: "dsht-runtime-console-title",
+                    }, "本局状态"),
+                    h("p", { className: "dsht-runtime__console-sub" },
+                      scene.location + " · 第 " + turnCount + " 回合",
+                    ),
+                  ),
+                  h("button", {
+                    type: "button",
+                    className: "dsht-runtime__panel-close",
+                    "data-runtime-panel-close": "true",
+                    "aria-label": "关闭本局状态",
+                    onClick: closeConsole,
+                  }, "×"),
+                ),
+                h("div", {
+                  className: "dsht-runtime__console-tabs",
+                  role: "group",
+                  "aria-label": "本局状态分类",
+                },
+                  RUNTIME_CONSOLE_TABS.map(tab => h("button", {
+                    key: tab.id,
+                    type: "button",
+                    className: "dsht-runtime__console-tab",
+                    "aria-pressed": consoleTab === tab.id,
+                    "data-runtime-panel-tab": tab.id,
+                    onClick: () => setConsoleTab(tab.id),
+                  }, tab.label)),
+                ),
+                h("div", {
+                  className: "dsht-runtime__console-body",
+                  role: "region",
+                  "aria-label": "本局状态内容",
+                },
+                  ...renderRuntimeConsoleBody({
+                    tab: consoleTab,
+                    session,
+                    cast,
+                    relationships,
+                    variableRows,
+                    phoneApp,
+                    onPhoneApp: setPhoneApp,
+                  }),
+                ),
+              )
+            : h("nav", {
+                key: "side-dock",
+                className: "dsht-runtime__side-dock",
+                "data-runtime-side-dock": "true",
+                "aria-label": "快捷打开状态台",
+              },
+                RUNTIME_DOCK_ORDER.map(id => {
+                  const tab = RUNTIME_CONSOLE_TABS.find(item => item.id === id);
+                  if (!tab) return null;
+                  return h("button", {
+                    key: tab.id,
+                    type: "button",
+                    "data-runtime-open-tab": tab.id,
+                    "data-runtime-focus-target": "dock-" + tab.id,
+                    "aria-label": "打开状态台：" + tab.label,
+                    onClick: () => openConsoleTab(tab.id, "dock-" + tab.id),
+                  }, tab.label);
+                }),
+              ),
         ),
       ),
     );
   }
 
-  function OpeningFlowWorkspace({ close }) {
+  function OpeningFlowWorkspace({ close, onRuntimeEnter }) {
     const [entryState, setEntryState] = React.useState({
       loading: true,
       entry: null,
@@ -9549,6 +18076,7 @@ function registerOpeningFlowOverlay({
     const [maxStage, setMaxStage] = React.useState(1);
     const [selectingMode, setSelectingMode] = React.useState(null);
     const [modeError, setModeError] = React.useState(null);
+    const [resumeError, setResumeError] = React.useState(null);
     const [analysisState, setAnalysisState] = React.useState({
       loading: false,
       busy: false,
@@ -9567,8 +18095,6 @@ function registerOpeningFlowOverlay({
     const [reviewRefreshToken, setReviewRefreshToken] = React.useState(0);
     const [handoffMounted, setHandoffMounted] = React.useState(false);
     const [handoffRefreshToken, setHandoffRefreshToken] = React.useState(0);
-    const [runtimeMounted, setRuntimeMounted] = React.useState(false);
-    const [runtimeRefreshToken, setRuntimeRefreshToken] = React.useState(0);
     const [pendingLeave, setPendingLeave] = React.useState(null);
     const [visualTheme, setVisualTheme] = React.useState("deep");
     const [openingQuery, setOpeningQuery] = React.useState("");
@@ -9577,6 +18103,7 @@ function registerOpeningFlowOverlay({
 
     async function loadEntry() {
       setEntryState({ loading: true, entry: null, error: null });
+      setResumeError(null);
       try {
         const entry = validateEntry(
           await tavernUi.callHost(handlerName, {
@@ -9586,37 +18113,49 @@ function registerOpeningFlowOverlay({
           targetGameId,
         );
         setEntryState({ loading: false, entry, error: null });
-        try {
-          const runtimeEnvelope = validateSceneRuntimeEnvelope(
-            await tavernUi.callHost(runtimeHandlerName, {
-              op: "sceneRuntime.read",
-              gameId: targetGameId,
-            }),
-            targetGameId,
-          );
-          if (runtimeEnvelope.available && runtimeEnvelope.session) {
-            setRuntimeMounted(true);
-            setMaxStage(7);
-            setStage("runtime");
-            return;
+        const resumeRef = entry.resumeOpeningPresetRef;
+        const resumeOpeningId = isPlainObject(resumeRef)
+          ? resumeRef.presetId
+          : resumeRef === undefined
+            && typeof entry.resumeOpeningPresetId === "string"
+            ? entry.resumeOpeningPresetId
+            : null;
+        const resumeOpeningDigest = isPlainObject(resumeRef)
+          ? resumeRef.contentDigest
+          : undefined;
+        if (entry.runtimeState === "host-game-mode"
+          && entry.entryVisible === true) {
+          setStage("loading");
+          setMaxStage(6);
+          try {
+            const analysis = await loadAnalysis(
+              undefined,
+              resumeOpeningId,
+              resumeOpeningDigest,
+              true,
+              true,
+            );
+            if (!analysis) {
+              throw flowError(
+                "OPENING_FLOW_HOST_RESUME_UNAVAILABLE",
+                "无法读取当前宿主对局的冻结依据。",
+              );
+            }
+            setHandoffMounted(true);
+            setHandoffRefreshToken(previous => previous + 1);
+            setStage("handoff");
+          } catch (error) {
+            setResumeError(
+              publicError(error, "OPENING_FLOW_HOST_RESUME_FAILED"),
+            );
+            setStage("resume-error");
           }
-        } catch {
-          // Older candidates and disabled runtimes keep the opening workspace path.
+          return;
         }
         if (["scene", "sandbox"].includes(entry.decision?.mode)
           && entry.entryVisible === true) {
           setMaxStage(2);
           setStage("analysis");
-          const resumeRef = entry.resumeOpeningPresetRef;
-          const resumeOpeningId = isPlainObject(resumeRef)
-            ? resumeRef.presetId
-            : resumeRef === undefined
-              && typeof entry.resumeOpeningPresetId === "string"
-              ? entry.resumeOpeningPresetId
-              : null;
-          const resumeOpeningDigest = isPlainObject(resumeRef)
-            ? resumeRef.contentDigest
-            : undefined;
           void loadAnalysis(
             undefined,
             resumeOpeningId,
@@ -9641,6 +18180,7 @@ function registerOpeningFlowOverlay({
       selectedOpeningId,
       selectedOpeningDigest,
       allowDefaultBind = false,
+      throwOnError = false,
     ) {
       setAnalysisState(previous => ({
         ...previous,
@@ -9692,6 +18232,7 @@ function registerOpeningFlowOverlay({
             defaultPreset.presetId,
             defaultPreset.contentDigest,
             false,
+            throwOnError,
           );
         }
         setActiveOpeningId(previous => {
@@ -9703,12 +18244,17 @@ function registerOpeningFlowOverlay({
         });
         return analysis;
       } catch (error) {
+        const normalized = publicError(
+          error,
+          "OPENING_FLOW_ANALYSIS_FAILED",
+        );
         setAnalysisState(previous => ({
           ...previous,
           loading: false,
           busy: false,
-          error: publicError(error, "OPENING_FLOW_ANALYSIS_FAILED"),
+          error: normalized,
         }));
+        if (throwOnError) throw normalized;
         return null;
       }
     }
@@ -9792,10 +18338,7 @@ function registerOpeningFlowOverlay({
     }
 
     function enterRuntimeStage() {
-      setRuntimeMounted(true);
-      setRuntimeRefreshToken(previous => previous + 1);
-      setMaxStage(7);
-      setStage("runtime");
+      if (typeof onRuntimeEnter === "function") onRuntimeEnter();
     }
 
     function goTo(nextStage) {
@@ -9805,7 +18348,6 @@ function registerOpeningFlowOverlay({
       if (nextStage === "opening" && !openingMounted) return;
       if (nextStage === "review" && !reviewMounted) return;
       if (nextStage === "handoff" && !handoffMounted) return;
-      if (nextStage === "runtime" && !runtimeMounted) return;
       if (nextStage === "opening" && stage !== "opening") {
         enterOpeningStage();
         return;
@@ -9816,10 +18358,6 @@ function registerOpeningFlowOverlay({
       }
       if (nextStage === "handoff" && stage !== "handoff") {
         enterHandoffStage();
-        return;
-      }
-      if (nextStage === "runtime" && stage !== "runtime") {
-        enterRuntimeStage();
         return;
       }
       setStage(nextStage);
@@ -9943,6 +18481,56 @@ function registerOpeningFlowOverlay({
       );
     }
 
+    if (stage === "resume-error") {
+      return h("main", {
+        className: "dsht-flow",
+        "data-theme": visualTheme,
+        "data-opening-resume-error": "true",
+      },
+        h("div", {
+          className: "dsht-flow__aurora",
+          "aria-hidden": "true",
+        },
+          h("span"),
+          h("span"),
+          h("span"),
+          h("span"),
+        ),
+        h("div", { className: "dsht-flow__grain" }),
+        h("div", { className: "dsht-flow__shell" },
+          h("div", { className: "dsht-flow__loading" },
+            h("div", null,
+              h("strong", null, "无法恢复正在进行的宿主对局。"),
+              h("p", null,
+                "本局已由宿主 GameMode 接管。为避免重新展开开局设定，"
+                  + "这里不会退回 A1–C2；请重新读取或返回酒馆。",
+              ),
+              resumeError
+                ? h("p", {
+                    className: "dsht-flow__error",
+                    role: "alert",
+                  }, resumeError.message)
+                : null,
+              h("div", { className: "dsht-flow__actions" },
+                h("button", {
+                  type: "button",
+                  className: "dsht-flow__primary",
+                  onClick: () => void loadEntry(),
+                }, "重新读取"),
+                h("button", {
+                  type: "button",
+                  className: "dsht-flow__secondary",
+                  onClick: () => {
+                    if (typeof close === "function") close();
+                  },
+                }, "返回酒馆"),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     return h("main", {
       className: "dsht-flow",
       "data-theme": visualTheme,
@@ -10001,8 +18589,7 @@ function registerOpeningFlowOverlay({
                   || (item.id === "scene" && !sceneMounted)
                   || (item.id === "opening" && !openingMounted)
                   || (item.id === "review" && !reviewMounted)
-                  || (item.id === "handoff" && !handoffMounted)
-                  || (item.id === "runtime" && !runtimeMounted),
+                  || (item.id === "handoff" && !handoffMounted),
                 onClick: () => requestLeave("stage", item.id),
                 title: item.number > maxStage ? "尚未到达此阶段" : item.label,
               },
@@ -10420,19 +19007,8 @@ function registerOpeningFlowOverlay({
                 visible: stage === "handoff",
                 onBack: () => requestLeave("stage", "review"),
                 onContinue: enterRuntimeStage,
+                onEnterHost: close,
                 refreshToken: handoffRefreshToken,
-              })
-            : null,
-          runtimeMounted
-            ? h(SceneRuntimeStage, {
-                visible: stage === "runtime",
-                onBack: handoffMounted
-                  ? () => requestLeave("stage", "handoff")
-                  : close,
-                backLabel: handoffMounted
-                  ? "← 返回交接"
-                  : "返回酒馆",
-                refreshToken: runtimeRefreshToken,
               })
             : null,
         ),
@@ -10482,13 +19058,144 @@ function registerOpeningFlowOverlay({
     );
   }
 
+  function OpeningFlowRoot({ close }) {
+    const [viewState, setViewState] = React.useState({
+      loading: true,
+      view: "opening",
+      error: null,
+    });
+
+    async function inspectLifecycle() {
+      setViewState(previous => ({
+        ...previous,
+        loading: true,
+        error: null,
+      }));
+      try {
+        const envelope = validateSceneRuntimeEnvelope(
+          await tavernUi.callHost(runtimeHandlerName, {
+            op: "sceneRuntime.read",
+            gameId: targetGameId,
+          }),
+          targetGameId,
+        );
+        setViewState({
+          loading: false,
+          view: envelope.available && envelope.session ? "runtime" : "opening",
+          error: null,
+        });
+      } catch (error) {
+        setViewState({
+          loading: false,
+          view: "error",
+          error: publicError(error, "SCENE_RUNTIME_READ_FAILED"),
+        });
+      }
+    }
+
+    React.useEffect(() => {
+      void inspectLifecycle();
+    }, [targetGameId]);
+
+    if (viewState.loading) {
+      return h("main", {
+        className: "dsht-flow",
+        "data-opening-lifecycle": "loading",
+        "aria-busy": "true",
+      },
+        h("div", {
+          className: "dsht-flow__aurora",
+          "aria-hidden": "true",
+        },
+          h("span"),
+          h("span"),
+          h("span"),
+          h("span"),
+        ),
+        h("div", { className: "dsht-flow__grain" }),
+        h("div", { className: "dsht-flow__shell" },
+          h("div", { className: "dsht-flow__loading" },
+            h("div", null,
+              h("strong", null, "正在确认这一局"),
+              h("p", null,
+                "先判断已有 Runtime，再决定进入持续游玩还是开局工作台。",
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (viewState.view === "runtime") {
+      return h(RuntimeWorkspace, {
+        close,
+        lifecycleView: "runtime",
+      });
+    }
+
+    if (viewState.view === "error") {
+      return h("main", {
+        className: "dsht-flow",
+        "data-opening-lifecycle": "error",
+      },
+        h("div", {
+          className: "dsht-flow__aurora",
+          "aria-hidden": "true",
+        },
+          h("span"),
+          h("span"),
+          h("span"),
+          h("span"),
+        ),
+        h("div", { className: "dsht-flow__grain" }),
+        h("div", { className: "dsht-flow__shell" },
+          h("div", { className: "dsht-flow__loading" },
+            h("div", null,
+              h("strong", null, "无法确认这一局是否已经开始。"),
+              h("p", null,
+                "为避免把已有对局重新打开成开局设定，本页没有继续进入 B1/B2。",
+              ),
+              h("p", { className: "dsht-flow__error", role: "alert" },
+                viewState.error.message,
+              ),
+              h("div", { className: "dsht-flow__actions" },
+                h("button", {
+                  type: "button",
+                  className: "dsht-flow__primary",
+                  onClick: () => void inspectLifecycle(),
+                }, "重新确认"),
+                h("button", {
+                  type: "button",
+                  className: "dsht-flow__secondary",
+                  onClick: () => {
+                    if (typeof close === "function") close();
+                  },
+                }, "返回酒馆"),
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    return h(OpeningFlowWorkspace, {
+      close,
+      lifecycleView: "opening",
+      onRuntimeEnter: () => setViewState({
+        loading: false,
+        view: "runtime",
+        error: null,
+      }),
+    });
+  }
+
   const disposeStyles = installFlowStyles();
   let active = true;
   let overlay;
   try {
     overlay = tavernUi.openOverlay({
       gameId: targetGameId,
-      render: ({ close }) => h(OpeningFlowWorkspace, { close }),
+      render: ({ close }) => h(OpeningFlowRoot, { close }),
       onClose: () => {
         if (active && typeof onClose === "function") onClose();
       },

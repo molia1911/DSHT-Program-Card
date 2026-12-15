@@ -133,6 +133,8 @@ function clientHarness({
   currentCardState = initialLinked ? "ready" : "unlinked",
   currentGameWatchIntervalMs = 0,
   broadcastChannelFactory = null,
+  runtimeSession = null,
+  entryRuntimeState = "none",
 } = {}) {
   const calls = [];
   let panel;
@@ -150,6 +152,7 @@ function clientHarness({
   let lastOverlayArgs = null;
   let reminder = null;
   const openedPanels = [];
+  const studioOverlays = [];
   let linked = initialLinked;
   let enabled = getEnabled;
   let activeGameId = currentGameId;
@@ -209,6 +212,7 @@ function clientHarness({
       decision,
       analysisAvailable: current.analysisAvailable === true,
       entryVisible: linkedNow,
+      runtimeState: linkedNow ? entryRuntimeState : "none",
       entryState: nativeOptedOut
         ? "native-opt-out"
         : !linkedNow
@@ -279,6 +283,19 @@ function clientHarness({
         return {
           gameId: args.gameId,
           ...currentCardFor(args.gameId),
+        };
+      }
+      if (args.op === "sceneRuntime.read") {
+        return {
+          schemaVersion: 1,
+          gameId: args.gameId,
+          available: runtimeSession !== null,
+          session: runtimeSession === null
+            ? null
+            : {
+                ...structuredClone(runtimeSession),
+                gameId: args.gameId,
+              },
         };
       }
       if (args.op === "openingEntry") return openingEntryFor(args.gameId);
@@ -352,6 +369,23 @@ function clientHarness({
       openedPanels.push({ id, gameId });
       return true;
     },
+    openOverlay(input) {
+      const record = {
+        input,
+        closed: false,
+        close() {
+          if (record.closed) return;
+          record.closed = true;
+          if (typeof input?.onClose === "function") input.onClose();
+        },
+      };
+      studioOverlays.push(record);
+      return {
+        close() {
+          record.close();
+        },
+      };
+    },
   };
   const react = fakeReact();
   const dispose = registerOpeningSetupGateClient({
@@ -395,6 +429,7 @@ function clientHarness({
     get lastOverlayArgs() { return lastOverlayArgs; },
     get reminder() { return reminder === null ? null : structuredClone(reminder); },
     get openedPanels() { return openedPanels; },
+    get studioOverlays() { return studioOverlays; },
     get decisions() { return decisions; },
     setCurrentGame(gameId, card) {
       activeGameId = gameId;
@@ -566,36 +601,37 @@ test("unlink keeps the last observed game for the native return reminder", async
   assert.equal(harness.reminder.phase, "none");
 });
 
-test("right-sidebar panel opens a card-scoped Studio dialog", async () => {
+test("right-sidebar panel opens an independent full-screen Studio overlay", async () => {
   const harness = clientHarness();
   const tree = await renderPanel(harness);
   const studioButton = findElement(tree, node =>
     node.type === "button" && node.children?.[0] === "Studio");
   assert.ok(studioButton);
 
-  await studioButton.props.onClick();
-  await new Promise(resolve => setImmediate(resolve));
-  const dialogTree = await renderPanel(harness);
-  const dialog = findElement(dialogTree, node =>
-    node.props?.["data-program-studio"] === "cards/program-card.json");
-  assert.ok(dialog);
-  assert.deepEqual(harness.calls.at(-1), {
-    name: "dsht-program-card/studio",
-    args: {
-      op: "read",
-      cardId: "cards/program-card.json",
-    },
+  studioButton.props.onClick();
+  assert.equal(harness.studioOverlays.length, 1);
+  const first = harness.studioOverlays[0];
+  assert.equal(first.input.gameId, "game-001");
+  assert.equal(first.input.dismissible, false);
+  assert.equal(typeof first.input.render, "function");
+  const workspaceElement = first.input.render({
+    gameId: "game-001",
+    close: () => first.close(),
   });
-  assert.ok(findElement(dialog, node =>
-    node.type === "button" && node.children?.[0] === "读取卡片并生成模型"));
+  assert.equal(workspaceElement.type.name, "ProgramStudioWorkspace");
+  assert.equal(workspaceElement.props.cardId, "cards/program-card.json");
+  assert.equal(workspaceElement.props.gameId, "game-001");
+  assert.equal(typeof workspaceElement.props.close, "function");
 
-  const close = findElement(dialog, node =>
-    node.type === "button" && node.children?.[0] === "关闭");
-  await close.props.onClick();
-  await new Promise(resolve => setImmediate(resolve));
-  const closedTree = await renderPanel(harness);
-  assert.equal(findElement(closedTree, node =>
+  const panelAfterOpen = await renderPanel(harness);
+  assert.equal(findElement(panelAfterOpen, node =>
     node.props?.["data-program-studio"]), null);
+
+  studioButton.props.onClick();
+  assert.equal(harness.studioOverlays.length, 2);
+  assert.equal(first.closed, true);
+  harness.dispose();
+  assert.equal(harness.studioOverlays[1].closed, true);
 });
 
 test("unlink reminder returns the player to native flow and retains access to saved data", async () => {
@@ -849,6 +885,8 @@ test("native opening hides the entry for this game and keeps scene resumable", a
   native.lastOverlayArgs.onDecisionChange();
   assert.equal(native.overlayRegistrations, 1);
   assert.equal(native.decisions.get("game-001").status, "native-opt-out");
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
   assert.equal(await renderNativeEntry(native), null);
 
   const resumed = clientHarness({
@@ -876,6 +914,72 @@ test("native opening hides the entry for this game and keeps scene resumable", a
 
   native.dispose();
   resumed.dispose();
+});
+
+test("native entry resumes an active Runtime as Continue Play", async () => {
+  const harness = clientHarness({
+    defaultEnabled: true,
+    getEnabled: true,
+    linked: true,
+    currentCardLinked: true,
+    currentCardState: "ready",
+    useOverlay: true,
+    runtimeSession: {
+      schemaVersion: 1,
+      gameId: "game-001",
+      available: true,
+      revision: 3,
+    },
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const entry = await renderNativeEntry(harness);
+  assert.ok(findElement(entry, node =>
+    node.props?.["data-opening-runtime-entry"] === "true"
+    && node.props?.["data-opening-setup-entry-state"] === "runtime"));
+  assert.ok(findElement(entry, node =>
+    node.type === "strong"
+    && node.children?.[0] === "《Program Card》的当前故事"));
+  const continueButton = findElement(entry, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续游玩");
+  assert.ok(continueButton);
+  assert.equal(findElement(entry, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续开局设定"), null);
+  await continueButton.props.onClick();
+  assert.equal(harness.overlayRegistrations, 1);
+  harness.dispose();
+});
+
+test("native entry recognizes a third-party host GameMode handoff as active play", async () => {
+  const harness = clientHarness({
+    defaultEnabled: true,
+    getEnabled: true,
+    linked: true,
+    currentCardLinked: true,
+    currentCardState: "ready",
+    useOverlay: true,
+    entryRuntimeState: "host-game-mode",
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const entry = await renderNativeEntry(harness);
+  assert.ok(findElement(entry, node =>
+    node.props?.["data-opening-runtime-entry"] === "true"
+    && node.props?.["data-opening-setup-entry-state"] === "runtime"));
+  assert.ok(findElement(entry, node =>
+    node.type === "strong"
+    && node.children?.[0] === "《Program Card》的当前故事"));
+  assert.ok(findElement(entry, node =>
+    node.type === "span"
+    && typeof node.children?.[0] === "string"
+    && node.children[0].includes("宿主 GameMode 接收并读回")));
+  const continueButton = findElement(entry, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续游玩");
+  assert.ok(continueButton);
+  assert.equal(harness.calls.some(call => call.args.op === "sceneRuntime.read"),
+    false);
+  harness.dispose();
 });
 
 test("current-game watcher closes an opened setup and requires an explicit re-entry", async () => {

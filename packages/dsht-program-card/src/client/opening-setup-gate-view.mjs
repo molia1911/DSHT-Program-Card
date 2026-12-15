@@ -1,3 +1,5 @@
+import { openProgramStudioWorkspace } from "./program-studio-view.mjs";
+
 function clientError(code, message, cause) {
   const error = new Error(message || code, cause === undefined ? undefined : { cause });
   error.code = code;
@@ -26,7 +28,7 @@ const CARD_STATE_LABELS = Object.freeze({
   incompatible: "能力声明不兼容",
 });
 
-function studioDraftFromModel(model) {
+function legacyStudioDraftFromModel(model) {
   const body = model?.model ?? {};
   const template = isPlainObject(body.defaultTemplate)
     ? body.defaultTemplate
@@ -50,18 +52,25 @@ function studioDraftFromModel(model) {
           .map(item => item.person + " | " + item.relation)
           .join("\n")
       : "",
+    presentationTheme: body?.presentation?.themeId ?? "inherit",
+    presentationBackground: body?.presentation?.background?.kind ?? "none",
+    portraitNames: Array.isArray(body?.presentation?.portraits)
+      ? body.presentation.portraits
+          .map(item => item.characterName)
+          .join("\n")
+      : "",
   };
 }
 
-function studioLines(value) {
+function legacyStudioLines(value) {
   return String(value ?? "")
     .split(/\r?\n/u)
     .map(line => line.trim())
     .filter(Boolean);
 }
 
-function studioBodyFromDraft(model, draft) {
-  const relationships = studioLines(draft?.relationships)
+function legacyStudioBodyFromDraft(model, draft) {
+  const relationships = legacyStudioLines(draft?.relationships)
     .map(line => {
       const parts = line.split(/\s*[|｜]\s*/u);
       if (parts.length < 2) return null;
@@ -79,7 +88,27 @@ function studioBodyFromDraft(model, draft) {
     time: String(draft?.time ?? "").trim(),
     situation: String(draft?.situation ?? "").trim(),
   };
-  const cast = studioLines(draft?.cast);
+  const cast = legacyStudioLines(draft?.cast);
+  const portraitNames = legacyStudioLines(draft?.portraitNames).slice(0, 8);
+  const presentation = {
+    schemaVersion: 1,
+    themeId: ["inherit", "deep", "mist"].includes(draft?.presentationTheme)
+      ? draft.presentationTheme
+      : "inherit",
+    background: {
+      kind: ["none", "card-cover"].includes(draft?.presentationBackground)
+        ? draft.presentationBackground
+        : "none",
+    },
+    portraits: portraitNames.map((characterName, index) => ({
+      slotId: "portrait-" + (index + 1),
+      characterName,
+      source: "cast-asset",
+    })),
+  };
+  const hasPresentation = presentation.themeId !== "inherit"
+    || presentation.background.kind !== "none"
+    || presentation.portraits.length > 0;
   const hasTemplate = Boolean(
     protagonist.displayName
       || protagonist.identity
@@ -100,6 +129,7 @@ function studioBodyFromDraft(model, draft) {
           },
         }
       : {}),
+    ...(hasPresentation ? { presentation } : {}),
     stateVariables: model?.model?.stateVariables ?? [],
     allowedActions: model?.model?.allowedActions ?? [],
     minimumRules: model?.model?.minimumRules ?? [],
@@ -176,6 +206,7 @@ export function registerOpeningSetupGateClient({
   }
   const h = React.createElement;
   const handlerName = pluginName + "/opening-settings";
+  const runtimeHandlerName = pluginName + "/scene-runtime";
   const panelId = "opening-setup";
   const broadcastChannelName = handlerName + "-changed";
   const listeners = new Set();
@@ -184,6 +215,7 @@ export function registerOpeningSetupGateClient({
   let lastKnownGameId = null;
   let broadcastChannel = null;
   let disposed = false;
+  let activeStudioOverlay = null;
   let observedGameId = null;
   let viewWatchTimer = null;
   let state = Object.freeze({
@@ -304,6 +336,29 @@ export function registerOpeningSetupGateClient({
       );
     }
     return entry;
+  }
+
+  async function readActiveRuntime(gameId) {
+    try {
+      const value = await tavernUi.callHost(runtimeHandlerName, {
+        op: "sceneRuntime.read",
+        gameId,
+      });
+      if (!value
+        || typeof value !== "object"
+        || value.schemaVersion !== 1
+        || value.gameId !== gameId
+        || value.available !== true
+        || !value.session
+        || typeof value.session !== "object"
+        || value.session.gameId !== gameId
+        || !Number.isSafeInteger(value.session.revision)) {
+        return null;
+      }
+      return value.session;
+    } catch {
+      return null;
+    }
   }
 
   function watchCurrentGameChange() {
@@ -443,6 +498,8 @@ export function registerOpeningSetupGateClient({
       modeOptions: [],
       supported: false,
       analysisAvailable: false,
+      runtimeSession: null,
+      runtimeKind: "none",
       notice: "",
       error: null,
     });
@@ -450,7 +507,9 @@ export function registerOpeningSetupGateClient({
 
     React.useEffect(() => {
       let active = true;
+      let inspectRequest = 0;
       async function inspect() {
+        const requestId = ++inspectRequest;
         if (disposed
           || state.openingSetupEnabled !== true
           || state.active !== true
@@ -465,6 +524,8 @@ export function registerOpeningSetupGateClient({
               modeOptions: [],
               supported: false,
               analysisAvailable: false,
+              runtimeSession: null,
+              runtimeKind: "none",
               notice: "",
               error: null,
             });
@@ -476,7 +537,12 @@ export function registerOpeningSetupGateClient({
         }
         try {
           const entry = await readOpeningEntry(gameId);
-          if (!active) return;
+          const hostRuntimeActive = entry?.runtimeState === "host-game-mode";
+          const runtimeSession = entry?.entryVisible === true
+            && !hostRuntimeActive
+            ? await readActiveRuntime(gameId)
+            : null;
+          if (!active || requestId !== inspectRequest) return;
           if (!entry || entry.entryVisible !== true) {
             if (featureDispose && activatedGameId === gameId) disposeGameplayView();
             setEntryState({
@@ -487,6 +553,8 @@ export function registerOpeningSetupGateClient({
               modeOptions: entry?.modeOptions ?? [],
               supported: entry?.supported === true,
               analysisAvailable: entry?.analysisAvailable === true,
+              runtimeSession: null,
+              runtimeKind: "none",
               notice: entry?.decisionStale === true
                 ? "人物卡已更新，原开局决定已失效；请重新选择本局开局方式。"
                 : "",
@@ -503,13 +571,21 @@ export function registerOpeningSetupGateClient({
             modeOptions: entry.modeOptions,
             supported: entry.supported === true,
             analysisAvailable: entry.analysisAvailable === true,
+            runtimeSession,
+            runtimeKind: hostRuntimeActive
+              ? "host-game-mode"
+              : runtimeSession
+                ? "own-runtime"
+                : entry.runtimeState === "own-runtime"
+                  ? "own-runtime"
+                  : "none",
             notice: entry.decisionStale === true
               ? "人物卡已更新，原开局决定已失效；请重新选择本局开局方式。"
               : "",
             error: null,
           });
         } catch (error) {
-          if (!active) return;
+          if (!active || requestId !== inspectRequest) return;
           if (featureDispose && activatedGameId === gameId) disposeGameplayView();
           setEntryState({
             visible: false,
@@ -519,6 +595,8 @@ export function registerOpeningSetupGateClient({
             modeOptions: [],
             supported: false,
             analysisAvailable: false,
+            runtimeSession: null,
+            runtimeKind: "none",
             notice: "",
             error: settingsError(error),
           });
@@ -535,7 +613,10 @@ export function registerOpeningSetupGateClient({
     if (!entryState.visible || disposed) return null;
     const disabled = opening || state.busy;
     const decisionMode = entryState.decision?.mode;
-    const resumeLabel = "继续开局设定";
+    const hostRuntimeActive = entryState.runtimeKind === "host-game-mode";
+    const runtimeActive = Boolean(entryState.runtimeSession)
+      || hostRuntimeActive;
+    const resumeLabel = runtimeActive ? "继续游玩" : "继续开局设定";
 
     function openWorkspace() {
       if (disabled) return;
@@ -553,7 +634,12 @@ export function registerOpeningSetupGateClient({
     return h("section", {
       className: "dsht-opening-native-entry",
       "data-opening-setup-native-entry": "ready",
-      "data-opening-setup-entry-state": entryState.decision ? "resume" : "choose",
+      "data-opening-setup-entry-state": runtimeActive
+        ? "runtime"
+        : entryState.decision
+          ? "resume"
+          : "choose",
+      "data-opening-runtime-entry": runtimeActive ? "true" : undefined,
       "aria-label": "通用开局入口",
       style: {
         width: "100%",
@@ -606,8 +692,12 @@ export function registerOpeningSetupGateClient({
               whiteSpace: "nowrap",
             },
           }, entryState.cardName
-            ? "《" + entryState.cardName + "》的开局工作台"
-            : "当前人物卡的开局工作台"),
+            ? runtimeActive
+              ? "《" + entryState.cardName + "》的当前故事"
+              : "《" + entryState.cardName + "》的开局工作台"
+            : runtimeActive
+              ? "当前人物卡的当前故事"
+              : "当前人物卡的开局工作台"),
           h("span", {
             style: {
               display: "block",
@@ -616,9 +706,13 @@ export function registerOpeningSetupGateClient({
               fontSize: "10.5px",
               lineHeight: 1.5,
             },
-          }, entryState.decision
-            ? "从上次离开的阶段继续。所有步骤都在同一个工作台里。"
-            : "选择开局方式、读取资料并编排起始包，不会自动开始游戏。"),
+          }, runtimeActive
+            ? hostRuntimeActive
+              ? "本局已由宿主 GameMode 接收并读回冻结起始包。继续打开当前对局，不重新进入开局设定。"
+              : "本局已有冻结起始包和 Runtime。继续回到当前楼层，不重新进入开局设定。"
+            : entryState.decision
+              ? "从上次离开的阶段继续。所有步骤都在同一个工作台里。"
+              : "选择开局方式、读取资料并编排起始包，不会自动开始游戏。"),
           entryState.error
             ? h("span", {
                 role: "alert",
@@ -660,7 +754,7 @@ export function registerOpeningSetupGateClient({
           },
         }, opening
           ? "正在打开…"
-          : entryState.decision
+          : runtimeActive || entryState.decision
             ? resumeLabel
             : "进入开局设定"),
       ),
@@ -670,6 +764,7 @@ export function registerOpeningSetupGateClient({
   function OpeningSetupPanel() {
     const [snapshot, setSnapshot] = React.useState(state);
     const [unlinkConfirmId, setUnlinkConfirmId] = React.useState("");
+    const [studioOpenError, setStudioOpenError] = React.useState(null);
     const [studio, setStudio] = React.useState({
       cardId: "",
       loading: false,
@@ -684,38 +779,29 @@ export function registerOpeningSetupGateClient({
       return unsubscribe;
     }, []);
 
-    async function openStudio(cardId) {
-      setStudio({
-        cardId,
-        loading: true,
-        busy: false,
-        data: null,
-        error: null,
-      });
-      setStudioDraft(null);
+    function openStudio(cardId) {
+      setStudioOpenError(null);
       try {
-        const data = await tavernUi.callHost(pluginName + "/studio", {
-          op: "read",
+        if (activeStudioOverlay && activeStudioOverlay.active !== false) {
+          const previous = activeStudioOverlay;
+          activeStudioOverlay = null;
+          previous.close();
+        }
+        let handle = null;
+        handle = openProgramStudioWorkspace({
+          tavernUi,
+          React,
+          pluginName,
           cardId,
+          gameId: currentGameIdValue(),
+          cards: state.cards,
+          onClose: () => {
+            if (activeStudioOverlay === handle) activeStudioOverlay = null;
+          },
         });
-        setStudio({
-          cardId,
-          loading: false,
-          busy: false,
-          data,
-          error: null,
-        });
-        setStudioDraft(data?.record?.model
-          ? studioDraftFromModel(data.record.model)
-          : null);
+        activeStudioOverlay = handle;
       } catch (error) {
-        setStudio({
-          cardId,
-          loading: false,
-          busy: false,
-          data: null,
-          error: settingsError(error),
-        });
+        setStudioOpenError(settingsError(error));
       }
     }
 
@@ -748,7 +834,7 @@ export function registerOpeningSetupGateClient({
           error: null,
         }));
         setStudioDraft(data?.record?.model
-          ? studioDraftFromModel(data.record.model)
+          ? legacyStudioDraftFromModel(data.record.model)
           : null);
       } catch (error) {
         setStudio(previous => ({
@@ -765,7 +851,7 @@ export function registerOpeningSetupGateClient({
     const studioReleases = studio.data?.record?.releases ?? [];
     const studioDiagnostics = studio.data?.diagnostics ?? [];
     const studioCard = snapshot.cards.find(card => card.cardId === studio.cardId);
-    const draft = studioDraft ?? (studioModel ? studioDraftFromModel(studioModel) : null);
+    const draft = studioDraft ?? (studioModel ? legacyStudioDraftFromModel(studioModel) : null);
     const studioField = (label, key, multiline = false) => h("label", {
       style: {
         display: "grid",
@@ -855,7 +941,7 @@ export function registerOpeningSetupGateClient({
               title: snapshot.studioAvailable === false
                 ? snapshot.studioError?.message || "当前宿主无法打开 Studio"
                 : "打开程序版本 Studio",
-              onClick: () => void openStudio(card.cardId),
+              onClick: () => openStudio(card.cardId),
             }, "Studio"),
             h("button", {
               type: "button",
@@ -987,6 +1073,10 @@ export function registerOpeningSetupGateClient({
           ? h("p", { role: "alert", style: { color: "#b54a3a" } },
               snapshot.cardsError.message,
             )
+          : studioOpenError
+            ? h("p", { role: "alert", style: { color: "#b54a3a" } },
+                studioOpenError.message,
+              )
             : cardRows.length > 0
               ? cardRows
               : h("p", { style: { opacity: 0.68 } },
@@ -1228,6 +1318,79 @@ export function registerOpeningSetupGateClient({
                                 studioField("默认在场人物（每行一个）", "cast", true),
                                 studioField("默认初始关系（每行：人物 | 关系）", "relationships", true),
                               ),
+                              h("details", {
+                                style: {
+                                  padding: "8px 10px",
+                                  border: "1px solid color-mix(in srgb, currentColor 14%, transparent)",
+                                  borderRadius: "10px",
+                                },
+                              },
+                                h("summary", {
+                                  style: { cursor: "pointer", fontSize: "11.5px" },
+                                }, "受控外观槽位（主题 / 背景 / 立绘）"),
+                                h("p", {
+                                  style: {
+                                    margin: "8px 0",
+                                    fontSize: "11px",
+                                    lineHeight: 1.6,
+                                    opacity: .78,
+                                  },
+                                },
+                                  "这里只保存产品白名单中的槽位，不接受卡片 HTML、CSS、"
+                                  + "脚本或任意 URL。背景与立绘由宿主资产按当前对局解析；"
+                                  + "宿主没有对应资产时保持 unavailable。",
+                                ),
+                                h("div", {
+                                  style: {
+                                    display: "grid",
+                                    gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))",
+                                    gap: "10px",
+                                  },
+                                },
+                                  h("label", {
+                                    style: {
+                                      display: "grid",
+                                      gap: "4px",
+                                      fontSize: "11px",
+                                    },
+                                  },
+                                    h("span", { style: { opacity: .72 } }, "受控主题"),
+                                    h("select", {
+                                      value: draft?.presentationTheme ?? "inherit",
+                                      disabled: studio.busy,
+                                      onChange: event => setStudioDraft(previous => ({
+                                        ...(previous ?? draft ?? {}),
+                                        presentationTheme: event.target.value,
+                                      })),
+                                    },
+                                      h("option", { value: "inherit" }, "跟随当前界面"),
+                                      h("option", { value: "deep" }, "深海"),
+                                      h("option", { value: "mist" }, "晨雾"),
+                                    ),
+                                  ),
+                                  h("label", {
+                                    style: {
+                                      display: "grid",
+                                      gap: "4px",
+                                      fontSize: "11px",
+                                    },
+                                  },
+                                    h("span", { style: { opacity: .72 } }, "背景槽位"),
+                                    h("select", {
+                                      value: draft?.presentationBackground ?? "none",
+                                      disabled: studio.busy,
+                                      onChange: event => setStudioDraft(previous => ({
+                                        ...(previous ?? draft ?? {}),
+                                        presentationBackground: event.target.value,
+                                      })),
+                                    },
+                                      h("option", { value: "none" }, "不使用"),
+                                      h("option", { value: "card-cover" }, "宿主卡片封面"),
+                                    ),
+                                  ),
+                                ),
+                                studioField("立绘槽位（每行一个角色名，最多 8 个）", "portraitNames", true),
+                              ),
                               h("div", {
                                 style: { display: "flex", gap: "8px", flexWrap: "wrap" },
                               },
@@ -1236,7 +1399,7 @@ export function registerOpeningSetupGateClient({
                                   disabled: studio.busy,
                                   onClick: () => void runStudio("save", {
                                     expectedRevision: studio.data.record.revision,
-                                    body: studioBodyFromDraft(studioModel, draft),
+                                    body: legacyStudioBodyFromDraft(studioModel, draft),
                                   }),
                                 }, "保存模型"),
                                 h("button", {
@@ -1320,10 +1483,68 @@ export function registerOpeningSetupGateClient({
                               },
                                 studioReleases.slice().reverse().map(release => h("li", {
                                   key: release.releaseId,
+                                  "data-release-id": release.releaseId,
+                                  style: {
+                                    display: "grid",
+                                    gap: "5px",
+                                    marginBottom: "8px",
+                                  },
                                 },
-                                  release.releaseVersion
-                                  + " · " + release.releaseDigest.slice(0, 23)
-                                  + " · " + release.lifecycleStatus,
+                                  h("span", null,
+                                    release.releaseVersion
+                                    + " · " + release.releaseDigest.slice(0, 23)
+                                    + " · " + release.lifecycleStatus
+                                    + (studioBinding?.releaseRef?.releaseId
+                                      === release.releaseId
+                                      ? " · 当前默认"
+                                      : ""),
+                                  ),
+                                  release.lifecycleStatus === "published"
+                                    ? h("div", {
+                                        style: {
+                                          display: "flex",
+                                          gap: "6px",
+                                          flexWrap: "wrap",
+                                        },
+                                      },
+                                        h("button", {
+                                          type: "button",
+                                          disabled: studio.busy,
+                                          onClick: () => void runStudio(
+                                            "select-binding",
+                                            {
+                                              expectedRevision:
+                                                studio.data.record.revision,
+                                              releaseId: release.releaseId,
+                                            },
+                                          ),
+                                        }, "设为下一局默认"),
+                                        h("button", {
+                                          type: "button",
+                                          disabled: studio.busy,
+                                          onClick: () => void runStudio(
+                                            "archive-release",
+                                            {
+                                              expectedRevision:
+                                                studio.data.record.revision,
+                                              releaseId: release.releaseId,
+                                            },
+                                          ),
+                                        }, "归档"),
+                                        h("button", {
+                                          type: "button",
+                                          disabled: studio.busy,
+                                          onClick: () => void runStudio(
+                                            "revoke-release",
+                                            {
+                                              expectedRevision:
+                                                studio.data.record.revision,
+                                              releaseId: release.releaseId,
+                                            },
+                                          ),
+                                        }, "撤回"),
+                                      )
+                                    : null,
                                 )),
                               ),
                             )
@@ -1546,6 +1767,10 @@ export function registerOpeningSetupGateClient({
     disposeStatusSection();
     disposePanel();
     disposeGameplayView();
+    if (activeStudioOverlay && typeof activeStudioOverlay.close === "function") {
+      try { activeStudioOverlay.close(); } catch {}
+      activeStudioOverlay = null;
+    }
     listeners.clear();
   };
 }

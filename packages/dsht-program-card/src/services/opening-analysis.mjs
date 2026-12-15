@@ -1,6 +1,9 @@
 import { createHash } from "node:crypto";
 
-import { buildOpeningExtraction } from "./opening-extraction.mjs";
+import {
+  buildOpeningExtraction,
+  playerEntryPriority,
+} from "./opening-extraction.mjs";
 import {
   MAX_OPENINGS,
   MAX_OPENING_TEXT,
@@ -149,6 +152,120 @@ function cardDataFrom(raw) {
     && (typeof candidate.name === "string"
       || typeof candidate.first_mes === "string"
       || isPlainObject(candidate.character_book))) || null;
+}
+
+const OPENING_IDENTITY_MACRO_TEST = /\{\{\s*(?:user|char)\s*\}\}|<(?:user|char)>/i;
+const OPENING_USER_MACRO_TEST = /\{\{\s*user\s*\}\}|<user>/i;
+const OPENING_IDENTITY_MACRO_REPLACE =
+  /\{\{\s*(user|char)\s*\}\}|<(user|char)>/gi;
+
+function openingTextSources(card) {
+  const values = [];
+  if (typeof card.first_mes === "string") values.push(card.first_mes);
+  for (const field of ["alternate_greetings", "group_only_greetings"]) {
+    if (!Array.isArray(card[field])) continue;
+    for (const value of card[field]) {
+      if (typeof value === "string") values.push(value);
+    }
+  }
+  const presets = card.extensions?.dshcard?.openingPresets
+    ?? card.extensions?.dshcard?.opening_presets;
+  if (Array.isArray(presets)) {
+    for (const preset of presets) {
+      if (typeof preset === "string") {
+        values.push(preset);
+      } else if (isPlainObject(preset)) {
+        for (const field of ["content", "text", "opening"]) {
+          if (typeof preset[field] === "string") {
+            values.push(preset[field]);
+            break;
+          }
+        }
+      }
+    }
+  }
+  return values;
+}
+
+function resolveIdentityMacros(value, { userName, charName }) {
+  if (typeof value !== "string" || !OPENING_IDENTITY_MACRO_TEST.test(value)) {
+    return value;
+  }
+  return value.replace(
+    OPENING_IDENTITY_MACRO_REPLACE,
+    (_match, bracedName, taggedName) =>
+      (bracedName || taggedName).toLowerCase() === "user"
+        ? userName
+        : charName,
+  );
+}
+
+function resolveOpeningCardMacros(card, names) {
+  if (!openingTextSources(card).some(value =>
+    OPENING_IDENTITY_MACRO_TEST.test(value))) {
+    return card;
+  }
+  const resolved = { ...card };
+  if (typeof card.first_mes === "string") {
+    resolved.first_mes = resolveIdentityMacros(card.first_mes, names);
+  }
+  for (const field of ["alternate_greetings", "group_only_greetings"]) {
+    if (!Array.isArray(card[field])) continue;
+    resolved[field] = card[field].map(value =>
+      typeof value === "string"
+        ? resolveIdentityMacros(value, names)
+        : value);
+  }
+  if (isPlainObject(card.extensions) && isPlainObject(card.extensions.dshcard)) {
+    const dshcard = { ...card.extensions.dshcard };
+    for (const field of ["openingPresets", "opening_presets"]) {
+      if (!Array.isArray(dshcard[field])) continue;
+      dshcard[field] = dshcard[field].map(preset => {
+        if (typeof preset === "string") {
+          return resolveIdentityMacros(preset, names);
+        }
+        if (!isPlainObject(preset)) return preset;
+        const next = { ...preset };
+        for (const key of ["content", "text", "opening"]) {
+          if (typeof next[key] === "string") {
+            next[key] = resolveIdentityMacros(next[key], names);
+            break;
+          }
+        }
+        return next;
+      });
+    }
+    resolved.extensions = { ...card.extensions, dshcard };
+  }
+  return resolved;
+}
+
+async function resolveOpeningCardForScope({ tavern, card, gameId }) {
+  const sources = openingTextSources(card);
+  if (!sources.some(value => OPENING_IDENTITY_MACRO_TEST.test(value))) {
+    return card;
+  }
+  let userName = "你";
+  if (sources.some(value => OPENING_USER_MACRO_TEST.test(value))) {
+    const candidates = [];
+    if (gameId && typeof tavern.getPlayerName === "function") {
+      try {
+        candidates.push(await tavern.getPlayerName({ gameId }));
+      } catch {}
+    }
+    if (typeof tavern.getDefaultPlayerName === "function") {
+      try {
+        candidates.push(await tavern.getDefaultPlayerName());
+      } catch {}
+    }
+    userName = candidates
+      .map(value => text(value, 80))
+      .find(Boolean) || "你";
+  }
+  return resolveOpeningCardMacros(card, {
+    userName,
+    charName: text(card.name, 240),
+  });
 }
 
 function sourceIdentity(row) {
@@ -605,14 +722,6 @@ function selectedEntryHit(entry, selected) {
     textValue.includes(alias.toLocaleLowerCase("zh-Hans-CN")));
 }
 
-function playerLikeEntry(entry) {
-  const heading = [entry.title, ...(Array.isArray(entry.keys) ? entry.keys : [])]
-    .join(" ")
-    .toLocaleLowerCase();
-  return /(?:^|[\s·:：\-—（(])(?:user|玩家|主角|player|persona)(?:$|[\s·:：\-—）)（(]|[\p{Script=Han}])/iu
-    .test(heading);
-}
-
 function relevantEntries(entries, selected = null) {
   const allTerms = [
     ...WORLD_BASE_DEFINITIONS,
@@ -631,17 +740,22 @@ function relevantEntries(entries, selected = null) {
         entry,
         index,
         score: result.score,
-        playerEntry: playerLikeEntry(entry),
+        playerPriority: playerEntryPriority(entry),
         selectedHit: selectedEntryHit(entry, selected),
         matched: result.matched,
       };
     })
     .sort((left, right) => {
-      if (left.playerEntry !== right.playerEntry) {
-        return left.playerEntry ? -1 : 1;
+      const leftPrimaryPlayer = left.playerPriority >= 2;
+      const rightPrimaryPlayer = right.playerPriority >= 2;
+      if (leftPrimaryPlayer !== rightPrimaryPlayer) {
+        return leftPrimaryPlayer ? -1 : 1;
       }
       if (left.selectedHit !== right.selectedHit) {
         return left.selectedHit ? -1 : 1;
+      }
+      if (left.playerPriority !== right.playerPriority) {
+        return right.playerPriority - left.playerPriority;
       }
       if (left.score !== right.score) return right.score - left.score;
       if (left.entry.constant !== right.entry.constant) return left.entry.constant ? -1 : 1;
@@ -817,7 +931,7 @@ export function createOpeningAnalysisService({ tavern } = {}) {
       );
     }
     const rawCard = await tavern.readCardRaw({ card: cardId });
-    const card = cardDataFrom(rawCard);
+    let card = cardDataFrom(rawCard);
     if (!card) {
       throw analysisError(
         "OPENING_ANALYSIS_CARD_INVALID",
@@ -831,6 +945,11 @@ export function createOpeningAnalysisService({ tavern } = {}) {
         "The card changed while opening analysis was reading it",
       );
     }
+    card = await resolveOpeningCardForScope({
+      tavern,
+      card,
+      gameId: scopeGameId,
+    });
 
     let normalizedSelectedSourceIds;
     if (selectedSourceIds !== undefined) {

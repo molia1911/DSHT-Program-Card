@@ -8,6 +8,9 @@ import {
 import {
   createTargetCapabilityRegistry,
 } from "../src/services/target-capability-registry.mjs";
+import {
+  OPENING_HANDOFF_FIELDS,
+} from "../src/services/opening-engine-handoff.mjs";
 
 const PLUGIN_NAME = "dsht-program-card";
 const HANDLER = openingSetupSettingsHandlerName(PLUGIN_NAME);
@@ -33,6 +36,15 @@ const LINKED_CARD = {
   status: "ready",
 };
 
+async function selectPublishedRelease(studio, cardId, published) {
+  return studio({
+    op: "select-binding",
+    cardId,
+    expectedRevision: published.record.revision,
+    releaseId: published.release.releaseId,
+  });
+}
+
 function expectedSnapshot({
   openingSetupEnabled,
   active,
@@ -54,9 +66,15 @@ function expectedSnapshot({
   };
 }
 
-function createHarness({ data = null, updatePluginData = true } = {}) {
+function createHarness({
+  data = null,
+  updatePluginData = true,
+  gameModeHandoff = null,
+  gameIds = ["game-001"],
+} = {}) {
   let stored = data === null ? null : structuredClone(data);
   const gameData = new Map();
+  const supportedGameIds = new Set(gameIds);
   let cardRevision = 1;
   const handlers = new Map();
   let featureStarts = 0;
@@ -95,8 +113,9 @@ function createHarness({ data = null, updatePluginData = true } = {}) {
       };
     },
     async getGameCardId({ gameId }) {
-      if (gameId !== "game-001") return null;
-      return "cards/program-card.json";
+      return supportedGameIds.has(gameId)
+        ? "cards/program-card.json"
+        : null;
     },
     async readGameData({ gameId }) {
       return gameData.has(gameId) ? structuredClone(gameData.get(gameId)) : null;
@@ -121,6 +140,10 @@ function createHarness({ data = null, updatePluginData = true } = {}) {
       stored = structuredClone(await update(stored === null ? null : structuredClone(stored)));
       return stored;
     };
+  }
+  if (gameModeHandoff !== null) {
+    tavern.capabilities = { gameModeHandoff: 1 };
+    tavern.gameModeHandoff = gameModeHandoff;
   }
   return {
     tavern,
@@ -1026,6 +1049,7 @@ test("B1 reads active Release defaults without writing back to Studio", async ()
     expectedRevision: built.record.revision,
     buildId: built.build.buildId,
   });
+  await selectPublishedRelease(studio, SUPPORTED_CARD.cardId, published);
   const studioBefore = JSON.stringify(
     harness.stored.programStudioV1.cards[SUPPORTED_CARD.cardId],
   );
@@ -1098,7 +1122,12 @@ test("9C scene Runtime handoff uses the active Release, preserves opening data, 
     expectedRevision: built.record.revision,
     buildId: built.build.buildId,
   });
-  assert.equal(published.record.binding.status, "active");
+  const bound = await selectPublishedRelease(
+    studio,
+    SUPPORTED_CARD.cardId,
+    published,
+  );
+  assert.equal(bound.record.binding.status, "active");
 
   await settings({
     op: "freezeOpeningSetup",
@@ -1108,6 +1137,15 @@ test("9C scene Runtime handoff uses the active Release, preserves opening data, 
     ...openingSelectionArgs(analysis),
     expectedFrozenRevision: null,
   });
+  assert.equal(
+    harness.gameData.get("game-001").programRuntime.programSession.status,
+    "frozen",
+  );
+  assert.equal(
+    harness.gameData.get("game-001").programRuntime.programSession.releaseRef
+      .releaseId,
+    published.release.releaseId,
+  );
   const handoff = await settings({
     op: "readOpeningHandoff",
     gameId: "game-001",
@@ -1168,6 +1206,712 @@ test("9C scene Runtime handoff uses the active Release, preserves opening data, 
   assert.equal(resumed.session.revision, 2);
   assert.equal(resumed.session.variables.scene.turn, 1);
   assert.equal(resumed.session.turns[0].narrative, "继续叙事");
+});
+
+function createHostGameModeHandoffTarget({
+  mode = "supported",
+  pluginId = "third-party-target",
+  gameMode = "life-sim",
+  version = 2,
+} = {}) {
+  const engine = { pluginId, gameMode, version };
+  const gameModeKey = pluginId + ":" + gameMode;
+  const adapter = { contractVersion: 1 };
+  const calls = {
+    resolve: [],
+    initialize: [],
+    readback: [],
+    reserve: [],
+    release: [],
+  };
+  const documents = new Map();
+  let activeHolds = 0;
+  let readbackFails = false;
+
+  function proof(gameId) {
+    const document = documents.get(gameId);
+    return {
+      accepted: true,
+      gameModeKey,
+      engine: { ...engine },
+      adapter: { ...adapter },
+      snapshotDigest: document.snapshotDigest,
+      stateDigest: document.stateDigest,
+      revision: 1,
+      currentRevision: 1,
+      slotIds: [...OPENING_HANDOFF_FIELDS],
+      unsupportedFields: [],
+    };
+  }
+
+  return {
+    service: {
+      async resolve(input) {
+        calls.resolve.push(structuredClone(input));
+        if (mode === "missing-target") {
+          return {
+            supported: false,
+            reason: "NO_GAME_MODE",
+            gameModeKey,
+            engine: null,
+            adapter: null,
+          };
+        }
+        if (mode === "unsupported" || mode === "own-opening") {
+          return {
+            supported: false,
+            reason: "HANDOFF_UNSUPPORTED",
+            gameModeKey,
+            engine: { ...engine },
+            adapter: null,
+          };
+        }
+        return {
+          supported: true,
+          reason: null,
+          gameModeKey,
+          engine: { ...engine },
+          adapter: { ...adapter },
+        };
+      },
+      async initialize(input) {
+        calls.initialize.push(structuredClone(input));
+        const existing = documents.get(input.gameId);
+        if (existing) {
+          assert.equal(input.snapshot.snapshotDigest, existing.snapshotDigest);
+        } else {
+          documents.set(input.gameId, {
+            snapshotDigest: input.snapshot.snapshotDigest,
+            stateDigest: input.snapshot.snapshotDigest,
+            requestId: input.requestId,
+          });
+        }
+        return proof(input.gameId);
+      },
+      async readback(input) {
+        calls.readback.push(structuredClone(input));
+        if (readbackFails) {
+          throw new Error("target GameMode is temporarily unavailable");
+        }
+        const document = documents.get(input.gameId);
+        assert.ok(document);
+        assert.equal(input.gameModeKey, gameModeKey);
+        assert.equal(input.snapshotDigest, document.snapshotDigest);
+        return proof(input.gameId);
+      },
+      reserve({ gameId }) {
+        calls.reserve.push(gameId);
+        activeHolds += 1;
+        let active = true;
+        return () => {
+          if (!active) return;
+          active = false;
+          calls.release.push(gameId);
+          activeHolds -= 1;
+        };
+      },
+    },
+    calls,
+    get activeHolds() { return activeHolds; },
+    get document() {
+      const last = [...documents.values()].at(-1);
+      return last ? structuredClone(last) : null;
+    },
+    get documents() {
+      return [...documents.values()].map(item => structuredClone(item));
+    },
+    setReadbackFails(value) {
+      readbackFails = value === true;
+    },
+  };
+}
+
+test("9D host GameMode handoff maps resolve/initialize/readback into a third-party receipt", async () => {
+  const target = createHostGameModeHandoffTarget();
+  const harness = createHarness({ gameModeHandoff: target.service });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  const dispose = await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  const studio = harness.handlers.get(STUDIO_HANDLER);
+  const runtime = harness.handlers.get(SCENE_RUNTIME_HANDLER);
+  const analysis = await prepareReviewableOpening(
+    harness,
+    settings,
+    sceneValues(),
+  );
+  assert.equal(target.activeHolds, 1);
+
+  const generated = await studio({
+    op: "generate",
+    cardId: SUPPORTED_CARD.cardId,
+  });
+  const built = await studio({
+    op: "build",
+    cardId: SUPPORTED_CARD.cardId,
+    expectedRevision: generated.record.revision,
+  });
+  const published = await studio({
+    op: "publish",
+    cardId: SUPPORTED_CARD.cardId,
+    expectedRevision: built.record.revision,
+    buildId: built.build.buildId,
+  });
+  const bound = await selectPublishedRelease(
+    studio,
+    SUPPORTED_CARD.cardId,
+    published,
+  );
+  assert.equal(bound.record.binding.status, "active");
+  await settings({
+    op: "freezeOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
+    expectedFrozenRevision: null,
+  });
+
+  const argumentsForHandoff = {
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
+  };
+  const ready = await settings({
+    op: "readOpeningHandoff",
+    ...argumentsForHandoff,
+  });
+  assert.equal(ready.status, "ready");
+  assert.equal(ready.hostHandoffAvailable, true);
+  assert.equal(ready.adapter.adapterId, "tavern.game-mode-handoff");
+  assert.ok(ready.availableAdapters.some(adapter =>
+    adapter.adapterId === "tavern.game-mode-handoff"));
+  assert.ok(ready.availableAdapters.some(adapter =>
+    adapter.adapterId === "dsht.scene-runtime"));
+
+  const consumed = await settings({
+    op: "handoffOpeningSetup",
+    ...argumentsForHandoff,
+  });
+  assert.equal(consumed.status, "consumed");
+  assert.equal(consumed.receipt.adapter.adapterId, "tavern.game-mode-handoff");
+  assert.deepEqual(consumed.receipt.engine, {
+    providerKey: "third-party-target:life-sim",
+    gameMode: "life-sim",
+    version: "2",
+  });
+  assert.deepEqual(consumed.receipt.appliedSlotIds, OPENING_HANDOFF_FIELDS);
+  assert.deepEqual(consumed.receipt.unsupportedFields, []);
+  assert.deepEqual(consumed.receipt.readback.hostProof, {
+    protocol: "tavern-game-mode-handoff@1",
+    gameModeKey: "third-party-target:life-sim",
+    revision: 1,
+    currentRevision: 1,
+    contractVersion: 1,
+  });
+  assert.equal(target.calls.initialize.length, 1);
+  assert.match(target.calls.initialize[0].requestId,
+    /^program-card-handoff:[0-9a-f]{32}$/);
+  assert.equal(target.calls.reserve.length, 1);
+  assert.equal(target.calls.release.length, 1);
+  assert.equal(target.activeHolds, 0);
+
+  const entry = await settings({
+    op: "openingEntry",
+    gameId: "game-001",
+  });
+  assert.equal(entry.runtimeState, "host-game-mode");
+  assert.equal(target.calls.reserve.length, 1);
+
+  const ownRuntime = await runtime({
+    op: "sceneRuntime.read",
+    gameId: "game-001",
+  });
+  assert.equal(ownRuntime.available, false);
+
+  const repeated = await settings({
+    op: "handoffOpeningSetup",
+    ...argumentsForHandoff,
+  });
+  assert.equal(repeated.status, "consumed");
+  assert.equal(repeated.receipt.receiptId, consumed.receipt.receiptId);
+  assert.equal(target.calls.initialize.length, 1);
+  dispose();
+});
+
+test("9D host GameMode handoffs isolate two sessions on the same card", async () => {
+  const target = createHostGameModeHandoffTarget();
+  const harness = createHarness({
+    gameModeHandoff: target.service,
+    gameIds: ["game-001", "game-002"],
+  });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  const dispose = await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  const studio = harness.handlers.get(STUDIO_HANDLER);
+  const analysisA = await prepareReviewableOpening(
+    harness,
+    settings,
+    sceneValues(),
+  );
+  const analysisB = await prepareReviewableOpening(
+    harness,
+    settings,
+    sceneValues({
+      protagonist: {
+        displayName: "乙旅人",
+        identity: "码头信使",
+      },
+      scene: {
+        location: "南湾码头",
+        time: "黄昏",
+        situation: "薄雾漫过栈桥。",
+      },
+      cast: { present: ["阿乙"] },
+      relationships: [{
+        person: "阿乙",
+        relation: "旧识",
+      }],
+    }),
+    { gameId: "game-002", link: false },
+  );
+
+  const generated = await studio({
+    op: "generate",
+    cardId: SUPPORTED_CARD.cardId,
+  });
+  const built = await studio({
+    op: "build",
+    cardId: SUPPORTED_CARD.cardId,
+    expectedRevision: generated.record.revision,
+  });
+  const published = await studio({
+    op: "publish",
+    cardId: SUPPORTED_CARD.cardId,
+    expectedRevision: built.record.revision,
+    buildId: built.build.buildId,
+  });
+  await selectPublishedRelease(studio, SUPPORTED_CARD.cardId, published);
+
+  async function handoff(gameId, analysis) {
+    const args = {
+      gameId,
+      analysisId: analysis.analysisId,
+      selectedSourceIds: [],
+      ...openingSelectionArgs(analysis),
+    };
+    await settings({
+      op: "freezeOpeningSetup",
+      ...args,
+      expectedFrozenRevision: null,
+    });
+    return settings({
+      op: "handoffOpeningSetup",
+      ...args,
+    });
+  }
+
+  const receiptA = await handoff("game-001", analysisA);
+  const receiptB = await handoff("game-002", analysisB);
+  assert.equal(receiptA.status, "consumed");
+  assert.equal(receiptB.status, "consumed");
+  assert.notEqual(
+    receiptA.receipt.receiptId,
+    receiptB.receipt.receiptId,
+  );
+  assert.notEqual(
+    receiptA.receipt.snapshotDigest,
+    receiptB.receipt.snapshotDigest,
+  );
+  assert.notEqual(
+    receiptA.receipt.readback.stateDigest,
+    receiptB.receipt.readback.stateDigest,
+  );
+  assert.equal(target.documents.length, 2);
+  assert.notEqual(
+    target.documents[0].snapshotDigest,
+    target.documents[1].snapshotDigest,
+  );
+  assert.notEqual(
+    target.calls.initialize[0].requestId,
+    target.calls.initialize[1].requestId,
+  );
+
+  const storedA = harness.gameData.get("game-001").frozenOpening;
+  const storedB = harness.gameData.get("game-002").frozenOpening;
+  assert.equal(storedA.scene.values.scene.location, "海边旅店");
+  assert.equal(storedB.scene.values.scene.location, "南湾码头");
+  assert.equal(JSON.stringify(storedA).includes("南湾码头"), false);
+  assert.equal(JSON.stringify(storedB).includes("海边旅店"), false);
+  for (const [gameId, analysis, receiptId] of [
+    ["game-001", analysisA, receiptA.receipt.receiptId],
+    ["game-002", analysisB, receiptB.receipt.receiptId],
+  ]) {
+    const entry = await settings({ op: "openingEntry", gameId });
+    assert.equal(entry.runtimeState, "host-game-mode");
+    const handoffContext = await settings({
+      op: "readOpeningHandoff",
+      gameId,
+      analysisId: analysis.analysisId,
+      selectedSourceIds: [],
+      ...openingSelectionArgs(analysis),
+    });
+    assert.equal(handoffContext.status, "consumed");
+    assert.equal(handoffContext.receipt.receiptId, receiptId);
+  }
+  dispose();
+});
+
+test("9D missing card-declared GameMode blocks the scene-core fallback", async () => {
+  const target = createHostGameModeHandoffTarget({ mode: "missing-target" });
+  const harness = createHarness({ gameModeHandoff: target.service });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  const dispose = await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  const studio = harness.handlers.get(STUDIO_HANDLER);
+  const analysis = await prepareReviewableOpening(
+    harness,
+    settings,
+    sceneValues(),
+  );
+  const generated = await studio({
+    op: "generate",
+    cardId: SUPPORTED_CARD.cardId,
+  });
+  const built = await studio({
+    op: "build",
+    cardId: SUPPORTED_CARD.cardId,
+    expectedRevision: generated.record.revision,
+  });
+  const published = await studio({
+    op: "publish",
+    cardId: SUPPORTED_CARD.cardId,
+    expectedRevision: built.record.revision,
+    buildId: built.build.buildId,
+  });
+  await selectPublishedRelease(studio, SUPPORTED_CARD.cardId, published);
+  await settings({
+    op: "freezeOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
+    expectedFrozenRevision: null,
+  });
+  const args = {
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
+  };
+
+  const handoff = await settings({ op: "readOpeningHandoff", ...args });
+  assert.equal(handoff.status, "unavailable");
+  assert.equal(handoff.receipt, null);
+  assert.match(handoff.reason, /不存在或未加载/);
+  assert.equal(handoff.adapter, null);
+  assert.equal(target.calls.initialize.length, 0);
+  await assert.rejects(
+    () => settings({ op: "handoffOpeningSetup", ...args }),
+    error => error?.code === "OPENING_HANDOFF_UNAVAILABLE",
+  );
+  dispose();
+});
+
+test("9D completed host handoff is revalidated through live host readback", async () => {
+  const target = createHostGameModeHandoffTarget();
+  const harness = createHarness({ gameModeHandoff: target.service });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  const dispose = await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  const studio = harness.handlers.get(STUDIO_HANDLER);
+  const analysis = await prepareReviewableOpening(
+    harness,
+    settings,
+    sceneValues(),
+  );
+  const generated = await studio({
+    op: "generate",
+    cardId: SUPPORTED_CARD.cardId,
+  });
+  const built = await studio({
+    op: "build",
+    cardId: SUPPORTED_CARD.cardId,
+    expectedRevision: generated.record.revision,
+  });
+  const published = await studio({
+    op: "publish",
+    cardId: SUPPORTED_CARD.cardId,
+    expectedRevision: built.record.revision,
+    buildId: built.build.buildId,
+  });
+  await selectPublishedRelease(studio, SUPPORTED_CARD.cardId, published);
+  await settings({
+    op: "freezeOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
+    expectedFrozenRevision: null,
+  });
+  const args = {
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
+  };
+  const consumed = await settings({
+    op: "handoffOpeningSetup",
+    ...args,
+  });
+  assert.equal(consumed.status, "consumed");
+
+  target.setReadbackFails(true);
+  const missingEntry = await settings({
+    op: "openingEntry",
+    gameId: "game-001",
+  });
+  assert.equal(missingEntry.runtimeState, "none");
+  const missingHandoff = await settings({
+    op: "readOpeningHandoff",
+    ...args,
+  });
+  assert.equal(missingHandoff.status, "unavailable");
+  assert.equal(missingHandoff.receipt, null);
+  assert.match(missingHandoff.reason, /无法读回/);
+  await assert.rejects(
+    () => settings({ op: "handoffOpeningSetup", ...args }),
+    error => error?.code === "OPENING_HANDOFF_UNAVAILABLE"
+      && /无法读回/.test(error.message),
+  );
+  assert.equal(target.calls.initialize.length, 1);
+
+  target.setReadbackFails(false);
+  const restored = await settings({
+    op: "openingEntry",
+    gameId: "game-001",
+  });
+  assert.equal(restored.runtimeState, "host-game-mode");
+  const readable = await settings({
+    op: "readOpeningHandoff",
+    ...args,
+  });
+  assert.equal(readable.status, "consumed");
+  assert.equal(readable.receipt.receiptId, consumed.receipt.receiptId);
+  dispose();
+});
+
+test("9D disabling or unlinking releases held GameMode auto-start suppression", async () => {
+  const target = createHostGameModeHandoffTarget();
+  const harness = createHarness({ gameModeHandoff: target.service });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  const dispose = await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  await settings({
+    op: "linkCard",
+    cardId: SUPPORTED_CARD.cardId,
+  });
+  await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "scene",
+  });
+  assert.equal(target.activeHolds, 1);
+
+  await settings({ op: "set", openingSetupEnabled: false });
+  assert.equal(target.activeHolds, 0);
+  assert.deepEqual(target.calls.release, ["game-001"]);
+
+  await settings({ op: "set", openingSetupEnabled: true });
+  await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "scene",
+  });
+  assert.equal(target.activeHolds, 1);
+  await settings({
+    op: "unlinkCard",
+    cardId: SUPPORTED_CARD.cardId,
+    gameId: "game-001",
+  });
+  assert.equal(target.activeHolds, 0);
+  assert.equal(target.calls.release.length, 2);
+  dispose();
+});
+
+test("9D openingEntry and mode selection serialize auto-start holds", async () => {
+  const target = createHostGameModeHandoffTarget();
+  const harness = createHarness({ gameModeHandoff: target.service });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  const dispose = await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  await settings({
+    op: "linkCard",
+    cardId: SUPPORTED_CARD.cardId,
+  });
+
+  let releaseRead;
+  let blockFirstRead = true;
+  const readGameData = harness.tavern.readGameData;
+  harness.tavern.readGameData = async args => {
+    if (blockFirstRead) {
+      blockFirstRead = false;
+      await new Promise(resolve => { releaseRead = resolve; });
+    }
+    return readGameData(args);
+  };
+
+  const entryPromise = settings({
+    op: "openingEntry",
+    gameId: "game-001",
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  const selectionPromise = settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "scene",
+  });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(typeof releaseRead, "function");
+  releaseRead();
+
+  const [entry, selected] = await Promise.all([
+    entryPromise,
+    selectionPromise,
+  ]);
+  assert.equal(entry.decision, null);
+  assert.equal(selected.decision.mode, "scene");
+  assert.equal(target.activeHolds, 1);
+  dispose();
+});
+
+test("9D host GameMode target without handoff blocks fallback and never fabricates a receipt", async () => {
+  const target = createHostGameModeHandoffTarget({ mode: "unsupported" });
+  const harness = createHarness({ gameModeHandoff: target.service });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  const dispose = await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  const analysis = await prepareReviewableOpening(
+    harness,
+    settings,
+    sceneValues(),
+  );
+  await settings({
+    op: "freezeOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
+    expectedFrozenRevision: null,
+  });
+  const args = {
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
+  };
+
+  const handoff = await settings({ op: "readOpeningHandoff", ...args });
+  assert.equal(handoff.status, "unavailable");
+  assert.equal(handoff.receipt, null);
+  assert.match(handoff.reason, /未声明 gameModeHandoff/);
+  assert.equal(target.calls.initialize.length, 0);
+  await assert.rejects(
+    () => settings({ op: "handoffOpeningSetup", ...args }),
+    error => error?.code === "OPENING_HANDOFF_UNAVAILABLE",
+  );
+  assert.equal(
+    harness.gameData.get("game-001").openingHandoff,
+    null,
+  );
+  dispose();
+});
+
+test("9D owner opening GameMode does not block the scene-core reference Consumer", async () => {
+  const target = createHostGameModeHandoffTarget({
+    mode: "own-opening",
+    pluginId: PLUGIN_NAME,
+    gameMode: "opening",
+    version: 1,
+  });
+  const harness = createHarness({ gameModeHandoff: target.service });
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  const dispose = await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  const studio = harness.handlers.get(STUDIO_HANDLER);
+  const analysis = await prepareReviewableOpening(
+    harness,
+    settings,
+    sceneValues(),
+  );
+  const generated = await studio({
+    op: "generate",
+    cardId: SUPPORTED_CARD.cardId,
+  });
+  const built = await studio({
+    op: "build",
+    cardId: SUPPORTED_CARD.cardId,
+    expectedRevision: generated.record.revision,
+  });
+  const published = await studio({
+    op: "publish",
+    cardId: SUPPORTED_CARD.cardId,
+    expectedRevision: built.record.revision,
+    buildId: built.build.buildId,
+  });
+  await selectPublishedRelease(studio, SUPPORTED_CARD.cardId, published);
+  await settings({
+    op: "freezeOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
+    expectedFrozenRevision: null,
+  });
+
+  const ready = await settings({
+    op: "readOpeningHandoff",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
+  });
+  assert.equal(ready.status, "ready");
+  assert.equal(ready.adapter.adapterId, "dsht.scene-runtime");
+  assert.equal(target.calls.initialize.length, 0);
+  dispose();
 });
 
 test("sandbox v2 resolves a target capability and saves declared modules", async () => {
@@ -1647,10 +2391,14 @@ function openingValues(analysis, overrides = {}) {
   };
 }
 
-async function analyzeBoundOpening(settings, selectedSourceIds = []) {
+async function analyzeBoundOpening(
+  settings,
+  selectedSourceIds = [],
+  gameId = "game-001",
+) {
   const catalog = await settings({
     op: "analyzeOpening",
-    gameId: "game-001",
+    gameId,
     selectedSourceIds,
   });
   const selected = catalog.openings.find(opening =>
@@ -1661,7 +2409,7 @@ async function analyzeBoundOpening(settings, selectedSourceIds = []) {
   assert.ok(selected, "fixture must expose an opening to bind");
   return settings({
     op: "analyzeOpening",
-    gameId: "game-001",
+    gameId,
     selectedSourceIds,
     selectedOpeningId: selected.openingId,
     selectedOpeningDigest: selected.contentDigest,
@@ -2000,6 +2748,89 @@ test("Stage 4 saves one validated opening after a complete scene draft", async (
   );
 });
 
+test("Stage 4 resolves opening identity macros before draft and freeze", async () => {
+  const harness = createHarness();
+  harness.tavern.readCardRaw = async () => ({
+    raw: {
+      data: {
+        name: "雾港",
+        description: "海边小镇里的生活流故事。",
+        tags: ["现代", "生活流"],
+        first_mes: "{{user}}在{{char}}醒来，<user>听见潮声。"
+          + "{user}仍是标签{/user}",
+        alternate_greetings: [],
+        extensions: {},
+      },
+    },
+  });
+  harness.tavern.getPlayerName = async ({ gameId }) =>
+    gameId === "game-001" ? "阿澈" : "你";
+  harness.tavern.getDefaultPlayerName = async () => "默认旅人";
+  const gate = createOpeningSetupGate({
+    tavern: harness.tavern,
+    pluginName: PLUGIN_NAME,
+    startFeature: harness.startFeature,
+  });
+  await gate.apply({});
+  const settings = harness.handlers.get(HANDLER);
+  await settings({ op: "linkCard", cardId: SUPPORTED_CARD.cardId });
+  await settings({
+    op: "selectOpeningMode",
+    gameId: "game-001",
+    mode: "scene",
+  });
+  const analysis = await analyzeBoundOpening(settings);
+  const resolved = "阿澈在雾港醒来，阿澈听见潮声。{user}仍是标签{/user}";
+  assert.equal(
+    analysis.openings.find(opening =>
+      opening.openingId === analysis.selectedOpening.presetId).content,
+    resolved,
+  );
+  await settings({
+    op: "saveSceneDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
+    expectedRevision: null,
+    values: sceneValues(),
+  });
+  const draftContext = await settings({
+    op: "readOpeningDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
+  });
+  assert.equal(draftContext.boundOpening.content, resolved);
+  const saved = await settings({
+    op: "saveOpeningDraft",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
+    expectedRevision: null,
+    values: openingValues(analysis),
+  });
+  assert.equal(saved.draft.content, resolved);
+  assert.equal(saved.draft.content.includes("{{user}}"), false);
+  assert.equal(saved.draft.content.includes("{{char}}"), false);
+  const frozen = await settings({
+    op: "freezeOpeningSetup",
+    gameId: "game-001",
+    analysisId: analysis.analysisId,
+    selectedSourceIds: [],
+    ...openingSelectionArgs(analysis),
+    expectedFrozenRevision: null,
+  });
+  assert.equal(frozen.openingReview.canFreeze, true);
+  assert.equal(frozen.frozenOpening.opening.content, resolved);
+  assert.equal(
+    JSON.stringify(frozen.frozenOpening).includes("{{user}}"),
+    false,
+  );
+});
+
 test("Stage 4 requires a complete scene draft and fails closed on stale analysis", async () => {
   const harness = createHarness();
   harness.tavern.readCardRaw = async () => ({
@@ -2151,6 +2982,10 @@ async function prepareReviewableOpening(
   harness,
   settings,
   draftValues = sceneValues(),
+  {
+    gameId = "game-001",
+    link = true,
+  } = {},
 ) {
   harness.tavern.readCardRaw = async () => ({
     raw: {
@@ -2164,16 +2999,18 @@ async function prepareReviewableOpening(
       },
     },
   });
-  await settings({ op: "linkCard", cardId: SUPPORTED_CARD.cardId });
+  if (link) {
+    await settings({ op: "linkCard", cardId: SUPPORTED_CARD.cardId });
+  }
   await settings({
     op: "selectOpeningMode",
-    gameId: "game-001",
+    gameId,
     mode: "scene",
   });
-  const analysis = await analyzeBoundOpening(settings);
+  const analysis = await analyzeBoundOpening(settings, [], gameId);
   await settings({
     op: "saveSceneDraft",
-    gameId: "game-001",
+    gameId,
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
     ...openingSelectionArgs(analysis),
@@ -2182,7 +3019,7 @@ async function prepareReviewableOpening(
   });
   await settings({
     op: "saveOpeningDraft",
-    gameId: "game-001",
+    gameId,
     analysisId: analysis.analysisId,
     selectedSourceIds: [],
     ...openingSelectionArgs(analysis),

@@ -6,12 +6,12 @@
 
 ## 项目概览
 
-- 产品目标：产品二为 DSH-Tavern 提供可选的检索、抓取、解析与程序式转译能力。玩家自行决定是否需要开局设定，手动选择抓取和 AI 解析范围，审核转译结果后进入统一开局、冻结配置和最小 Consumer。持续游玩与 Playable Runtime 属于后续阶段。
-- 当前阶段：6C–6E、7A–7G 与 8A–8C 已实现。7B 新增按局 `startingPackageDraft`、v1 `sceneDraft` 只读映射、revision/卡片冲突保护和 target/modules 存储；7C 新增按精确 `cardId` 注册的目标变量 Schema、模块字段、读回字段和沙盘模块校验；7D 新增沙盘 Page 3；7E 新增 v2 审核、冻结快照、target 交接、字段级读回和必需字段失败关闭；7F 新增解除关联确认、当前局回到原生流程、状态页提醒、归档不清理、`onGameRemoved` 墓碑和在途任务取消；7G 已生成并安装 `0.1.0-rc.28`，在隔离 DSH 实测解除关联、提醒、重新关联、归档/恢复、彻底删除、删卡后的对局清理、390px、重启持久性和真实 Gemma 长响应取消。真实请求运行 `62,362 ms` 后中止，页面约 `372 ms` 恢复，等待 `221 s` 后候选集和草稿 revision 未变化。宿主会安全拒绝删除带活动子代理的会话；取消后可正常删除。8A 已定义 Opening Preset v1、状态种子、影响等级和新局资格；8B 已实现最多 256 个开场的纯本地索引、分类、`<initvar>`/`<stat_data>` 有界状态种子和世界书依赖；8C 已在 Stage 2 接通作者开场预检的搜索、筛选、紧凑列表和详情面板，正式绑定仍属于 8D；`0.1.0-rc.32` 已用 54 开场真实卡完成 48 可新开、6 需复查、搜索筛选和 390px 技术验收，并把 HTML 展示首开场修正为“封面 / 展示”。6C 已通过本地 Gemma4-26B 真实返回、候选审核、缓存复用和真实 cache miss 取消验收；6D 已验证 Page 5 审核、技术/叙事分级、AI provenance、冻结 revision `2` 和刷新恢复；6E 已实现显式目标引擎适配器、读回校验、持久化 Receipt 和无适配器失败关闭，但公开宿主 API 仍不能跨插件调用/读回任意 GameMode，真实 `.dshcard` 初始化闭环阻塞。仓库含十三个生产 Schema、229 项 Python 契约测试、633 项 Node 测试、51 项 fixture 测试和 69 个生产源文件，尚无 production Profile 或生产发行版。
+- 产品目标：面向 DSH-Tavern 提供卡片与资料的显式检索、抓取、解析、程序模型编译、不可变 Release、开局冻结、目标交接、字段读回校验和通用前端；不实现通用游戏引擎，执行与运行状态归宿主托管 GameMode 或显式 Adapter，`scene-core` 仅作最小参考 Consumer。
+- 当前阶段、候选包、验收数字和已知阻塞以 `STATUS.md`、`docs/roadmap-9x.md` 和 `CHANGELOG.md` 为准；本文件只保留稳定规则，不复制状态流水账。
 - 默认分支：`main`。
 - 运行时：Node.js 24 或更高版本。
 - 契约测试运行时：Python 3.13，依赖固定于 `requirements-test.txt`。
-- 生产入口：可以生成隔离验收候选包，但当前版本是 `technical-preview`、`publishable: false`，不得描述为 production 或已具备持续游玩能力。
+- 生产入口：可以生成隔离验收候选包，但当前版本是 `technical-preview`、`publishable: false`，不得描述为 production；真实第三方 Adapter、完整终端通讯投影、正式发布和 License 状态以 `STATUS.md` 与路线文档为准。
 - test-only Profile：不得进入生产包，不得作为生产 Catalog 发布。
 - 入口准入：默认不自动接管任何卡片。玩家主动选择是否需要开局设定后，才检索、抓取和解析明确选中的内容。
 - 内容边界：人物卡、世界书、开场白和宿主 revision 由 DSH-Tavern 持有。不得复制为第二套人物卡库、世界书库或完整开局内容库。
@@ -31,7 +31,7 @@
 
 ## 黄金命令
 
-当前只有规则、Schema、fixture、文档和 Python 契约测试，不假设业务代码命令已经存在。
+仓库已包含规则、Schema、fixture、文档、Node 核心实现、浏览器客户端、候选包构建脚本和 Python 契约测试；命令与参数以 `package.json`、`packages/dsht-program-card/package.json` 和 `README.md` 为准。
 
 ```bash
 # 规则、Schema、链接、来源与敏感信息检查
@@ -49,8 +49,11 @@ npm run test:core
 # 仅运行 test-only fixture 测试
 npm run test:fixtures
 
-# 生成仓库外 test-only 验收包
-npm run build:acceptance -- --output=/tmp/dsht-program-card-3a-acceptance --force
+# 重建浏览器客户端
+npm --prefix packages/dsht-program-card run build:client
+
+# 生成仓库外候选包（必须显式指定精确版本）
+npm run build:candidate -- --output=<仓库外目录> --version=<精确版本>
 
 # 分别运行规则和 Schema 校验
 npm run validate:rules
@@ -59,13 +62,13 @@ npm run validate:fixtures
 npm run validate:package
 ```
 
-迁移产品代码后，必须根据实际脚本补充安装、单测、契约测试、浏览器测试和构建命令。无法确认的命令保留到代码落地时再填写。
+候选包必须显式指定版本和仓库外输出路径；只有确认目标目录可覆盖时才使用 `--force`，不要复用固定临时路径。
 
 ## 目录地图
 
 | 路径 | 职责 |
 |---|---|
-| `docs/architecture/` | 当前有效的架构说明和决策记录 |
+| `docs/architecture/` | 现行架构说明、带阶段标记的历史设计记录和决策索引 |
 | `docs/contracts/` | 跨组件契约和协议说明 |
 | `docs/codex-rules/` | Codex 规则来源与不可变快照 |
 | `docs/decisions/` | 已确认的仓库与架构决策记录 |
@@ -78,7 +81,7 @@ npm run validate:package
 
 ## 架构边界
 
-- 共享开局插件、最小 Consumer、第二阶段 Playable Runtime 和宿主职责必须保持分离，具体边界以 `docs/architecture/` 和 `docs/contracts/` 中的当前规范为准。
+- 共享开局插件、最小 Consumer、最小参考 Runtime、目标 GameMode/Adapter 和宿主职责必须保持分离，具体边界以 `docs/architecture/`、`docs/decisions/0013-confirmed-9d-9f-scope.md` 和 `docs/contracts/` 中的当前规范为准。
 - 目标卡能力声明、初始化 Request/Receipt 和 Resolved Configuration 必须版本化。
 - Schema 是机器协议事实来源；实现中的手写校验必须通过同一组契约样例。
 - `packages/` 不得依赖 `fixtures/` 中的测试数据或测试 Profile。
@@ -97,10 +100,16 @@ npm run validate:package
 
 ## 验证
 
-- 修改规则快照、链接或仓库结构后运行 `npm test`。
+- 新增规则快照版本、修改规则或仓库结构后运行 `npm test`；不要直接修改不可变快照目录。
 - 修改生产代码后先运行直接相关测试，再运行完整测试和构建。
 - 不通过删除断言、跳过测试或关闭校验来制造通过。
 - 没有实际运行，不得声称已验证；无法运行时必须说明原因。
+
+## 多智能体协作
+
+- 仅在高风险、多文件或用户明确需要独立审查时使用子代理；子任务范围互不重叠，优先使用最小必要上下文。
+- 只读审查代理不直接修改文件，只返回证据、风险和建议；主代理必须整合结果并亲自复跑关键测试与边界检查。
+- 同一审计目标不重复分配给多个子代理；不要把运行状态数据库中的历史记录当作活动代理，也不直接清理运行状态库。
 
 ## Git 与 GitHub
 
@@ -110,6 +119,12 @@ npm run validate:package
 - 不使用 force push，不覆盖他人提交。
 - PR 说明包含问题、方案、验证结果、风险和未完成项。
 - 不提交缓存、测试报告、截图、临时文件或生成运行目录。
+
+## Issue 提交流程
+
+- 任何发往 DSH-Tavern 或其他上游的 Issue 创建、评论或状态补充，都必须先经项目所有者审阅并明确同意；不得自动执行 `gh issue create`、`gh issue comment` 或等价操作。
+- 本地 Issue 文件与提交前检查遵循 `docs/issues/README.md`：先标明类型（Bug 反馈 / 体验优化 / 功能增加）和宿主变更级别（L0–L4）。
+- 涉及宿主变更时，先判断是否属于本插件自身的设计或职责问题，再核对当前宿主版本的已有能力和替代方案；L0/L1 应在插件内解决，只有 L2/L3 才编写围绕本项目实际需要的 Issue 文件与建议修改方案。
 
 ## 完成定义
 

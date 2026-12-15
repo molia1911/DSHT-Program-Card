@@ -1,6 +1,6 @@
 # Schema 目录
 
-本目录是机器可验证协议的单一来源。当前包含六个从旧仓库精确迁移的 v1 Schema、四个 4A 新定义的通用开局第一阶段 Schema、一个 7A Starting Package v2 Schema、一个 7C Target Capability v1 Schema、一个 8A Opening Preset v1 Schema，以及九个 9A–9C 生命周期相关 Schema（含 Program Model v1 兼容基线与 v2）。来源、生成方式与摘要记录在 [`source-lock.json`](./source-lock.json)。
+本目录是机器可验证协议的单一来源。当前包含六个从旧仓库精确迁移的 v1 Schema、四个 4A 新定义的通用开局第一阶段 Schema、一个 7A Starting Package v2 Schema、一个 7C Target Capability v1 Schema、一个 8A Opening Preset v1 Schema，以及十二个 9A–9F 生命周期、配置交换与受控投影 Schema（含 Program Model v1 兼容基线与 v2、Runtime Presentation v1、Program Config v1 和 Runtime Terminal Projection v1）。来源、生成方式与摘要记录在 [`source-lock.json`](./source-lock.json)。
 
 | Schema | 用途 |
 |---|---|
@@ -18,7 +18,8 @@
 | `dsht-target-capability-v1.schema.json` | 目标卡变量 Schema、可写模块、字段类型和读回字段的适配器能力描述 |
 | `dsht-opening-preset-v1.schema.json` | 作者开场的分类、隐含绑定、状态种子、世界书依赖和新局资格 |
 | `dsht-program-model-v1.schema.json` | 9A 卡级 Program Model；引用宿主来源，不复制完整卡或世界书 |
-| `dsht-program-model-v2.schema.json` | 9B/9C 卡级 Program Model；单局事实留在 Opening，模型只保留可复用默认模板和程序规则 |
+| `dsht-program-model-v2.schema.json` | 9B/9C/9F 卡级 Program Model；单局事实留在 Opening，模型可选保存默认模板、受控展示槽位和显式目标能力模块快照 |
+| `dsht-program-config-v1.schema.json` | 9E/9F DSHT 自有卡片级配置交换；包含来源引用、Profile、目标摘要与模型草稿，不包含卡片/世界书/开场正文、Release 或运行状态 |
 | `dsht-program-build-v1.schema.json` | 9A 一次性 Build；校验、编译和诊断，不进入 Binding/Session |
 | `dsht-program-release-v1.schema.json` | 9A 不可变 Release；版本、摘要、Runtime contract 和制品引用 |
 | `dsht-program-binding-v1.schema.json` | 9A 卡级 Binding；只决定下一局默认 Release，不修改旧 Session |
@@ -26,6 +27,8 @@
 | `dsht-release-usage-ref-v1.schema.json` | 按 Release 分片的删除安全引用 sidecar，不提供对局浏览或恢复 |
 | `dsht-opening-selection-v1.schema.json` | 单一作者/自定义开场选择；Page 3 与 Page 4 共享同一引用 |
 | `dsht-program-release-tombstone-v1.schema.json` | Release 物理删除后的最小 tombstone；不保留 payload |
+| `dsht-runtime-presentation-v1.schema.json` | 通用 Runtime 的受控主题、背景与立绘槽位；不保存 URL、CSS、HTML 或可执行内容 |
+| `dsht-runtime-terminal-projection-v1.schema.json` | 通用 Runtime 终端通讯只读投影；有界联系人/消息白名单，不进入 Release、Session、Digest 或 Prompt |
 
 旧 v1 初始化和运行适配协议继续作为迁移基线与第二阶段研究材料保留，不再定义第一阶段的新实现边界。第一阶段以 `dsht-opening-*` 契约为准。
 

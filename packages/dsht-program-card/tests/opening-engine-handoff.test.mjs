@@ -89,6 +89,49 @@ test("handoff requires an explicit target-engine adapter", async () => {
   );
 });
 
+test("an explicit target block cannot be bypassed by a later fallback adapter", async () => {
+  const fallback = {
+    ...adapter(),
+    adapterId: "scene-core-fallback",
+  };
+  const blocking = {
+    ...adapter({ supported: false }),
+    adapterId: "explicit-target",
+    async supports() {
+      return {
+        supported: false,
+        blocking: true,
+        reason: "目标 GameMode 不存在或未加载。",
+      };
+    },
+  };
+  for (const adapters of [
+    [blocking, fallback],
+    [fallback, blocking],
+  ]) {
+    const registry = createOpeningEngineAdapterRegistry({ adapters });
+    const resolved = await registry.resolveAdapter({
+      analysis: analysis(),
+      frozenOpening: frozenOpening(),
+    });
+    assert.equal(resolved?.blocked, true);
+    assert.equal(resolved?.adapterId, "explicit-target");
+    assert.equal(resolved?.adapter, null);
+    assert.match(resolved.reason, /目标 GameMode 不存在/);
+    await assert.rejects(
+      handoffFrozenOpening({
+        registry,
+        gameId: "game:handoff",
+        analysis: analysis(),
+        frozenOpening: frozenOpening(),
+        createdAt: 100,
+      }),
+      error => error?.code === "OPENING_HANDOFF_UNAVAILABLE"
+        && /目标 GameMode 不存在/.test(error.message),
+    );
+  }
+});
+
 test("handoff receipt is generated only from explicit engine readback", async () => {
   const registry = createOpeningEngineAdapterRegistry({
     adapters: [adapter()],

@@ -1,9 +1,15 @@
 import { createHash } from "node:crypto";
 
 import { MAX_OPENINGS } from "./opening-presets.mjs";
+import {
+  cleanStructuredValue,
+  extractStructuredOpeningFields,
+  structuredSituationSummary as stateSituationSummary,
+  structuredTimeLabel as stateTimeLabel,
+} from "./opening-state-hints.mjs";
 
 export const OPENING_EXTRACTION_SCHEMA_VERSION = 1;
-export const OPENING_EXTRACTION_RULE_VERSION = "opening-extraction-rules-v2";
+export const OPENING_EXTRACTION_RULE_VERSION = "opening-extraction-rules-v3";
 
 const MAX_CANDIDATES_PER_SLOT = 3;
 const MAX_EVIDENCE_REFS_PER_CANDIDATE = 3;
@@ -185,6 +191,9 @@ const NON_NARRATIVE_OPENING_KINDS = new Set([
   "empty",
 ]);
 
+const CONTROL_BLOCK_PATTERN = /<(UpdateVariable|JSONPatch|Analysis|StatusPlaceHolderImpl|options|stat_data|initvar|opening_state)\b[^>]*>[\s\S]*?<\/\1>|<StatusPlaceHolderImpl\b[^>]*\/?>/giu;
+const UNRESOLVED_IDENTITY_PLACEHOLDER = /\{\{[^}]*\}\}|\{\s*(?:user|player|char)\s*\}|<\s*(?:user|player|char)\s*>/iu;
+
 function extractionError(code, message, cause) {
   const error = new Error(message || code, cause === undefined ? undefined : { cause });
   error.code = code;
@@ -349,13 +358,17 @@ function openingEvidence(opening) {
 }
 
 function entryEvidence(entry) {
+  const title = normalizeOpeningExtractionText(entry.title, 140);
+  const excerpt = normalizeOpeningExtractionText(entry.excerpt, 120)
+    || normalizeOpeningExtractionText(title, 120)
+    || "（空条目）";
   return {
     kind: "worldbook-entry",
     sourceId: entry.sourceId,
-    sourceName: entry.sourceName,
+    sourceName: normalizeOpeningExtractionText(entry.sourceName, 160),
     entryId: entry.entryId,
-    title: entry.title,
-    excerpt: normalizeOpeningExtractionText(entry.excerpt, 120),
+    title,
+    excerpt,
     digest: entry.digest,
   };
 }
@@ -533,6 +546,20 @@ function stripPresentationMarkup(value) {
     .trim();
 }
 
+function removeControlBlocks(value) {
+  return normalizeOpeningExtractionText(value, 12000)
+    .replace(CONTROL_BLOCK_PATTERN, "\n")
+    .replace(/<(script|style)\b[^>]*>[\s\S]*?<\/\1>/giu, " ")
+    .trim();
+}
+
+function stripQuotedDialogue(value) {
+  return value.replace(
+    /“[^”]{0,400}”|"[^"\n]{0,400}"|「[^」]{0,400}」|『[^』]{0,400}』/gu,
+    " ",
+  );
+}
+
 function openingKindFor(opening, openingCatalog) {
   const preset = openingCatalog?.presets?.find(item =>
     item.presetId === opening.openingId
@@ -567,6 +594,7 @@ function selectedOpeningContext({
       kind: null,
       factsAllowed: false,
       text: "",
+      state: {},
     };
   }
   const preset = openingCatalog?.presets?.find(item =>
@@ -582,8 +610,12 @@ function selectedOpeningContext({
     kind,
     factsAllowed,
     text: factsAllowed
-      ? stripPresentationMarkup(opening.content)
+      ? stripPresentationMarkup(removeControlBlocks(opening.content))
       : "",
+    state: factsAllowed
+      ? (opening.stateHints
+        || extractStructuredOpeningFields(opening.content))
+      : {},
   };
 }
 
@@ -645,13 +677,60 @@ function referencedEntries(entries, textValue, entryType) {
     && entryMentioned(entry, textValue));
 }
 
+export function playerEntryPriority(entry) {
+  const title = normalizeOpeningExtractionText(entry?.title, 120);
+  const heading = [
+    title,
+    ...(Array.isArray(entry?.keys) ? entry.keys : []),
+  ].join(" ");
+  if (!/(?:^|[\s·:：\-—（(\[{<])(?:user|玩家|主角|player|persona)(?=$|[\s·:：\-—）)\]}>]|[\p{Script=Han}])/iu.test(heading)) {
+    return 0;
+  }
+  const normalizedTitle = title
+    .replace(/[{}<>《》[\]()（）·:：\-—|｜/]/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim()
+    .toLocaleLowerCase("zh-Hans-CN");
+  if (/^(?:(?:user|player|persona|玩家|主角)(?:成年|设定|人设|资料|角色|信息)?|(?:user|player|persona|玩家|主角))$/iu.test(normalizedTitle)) {
+    return 2;
+  }
+  return 1;
+}
+
 function playerEntry(entry) {
-  const heading = [entry.title, ...(entry.keys || [])].join(" ");
-  return /(?:^|[\s·:：\-—（(])(?:user|玩家|主角|player|persona)(?:$|[\s·:：\-—）)（(]|[\p{Script=Han}])/iu
-    .test(heading);
+  return playerEntryPriority(entry) > 0;
+}
+
+function playerEntryLines(entry) {
+  return normalizeOpeningExtractionText(
+    entry.matchText || entry.content || entry.excerpt,
+    6000,
+  ).split("\n").map(line =>
+    line
+      .replace(/[`*_]/gu, "")
+      .replace(/^\s*[-#>]+\s*/u, "")
+      .trim());
+}
+
+function structuredPlayerField(entry, pattern) {
+  for (const line of playerEntryLines(entry)) {
+    const match = line.match(pattern);
+    if (!match) continue;
+    const value = cleanStructuredValue(match[1], 240)
+      .replace(/\s+[\/／|｜]\s+.*$/u, "")
+      .trim();
+    if (!value || UNRESOLVED_IDENTITY_PLACEHOLDER.test(value)) continue;
+    return value;
+  }
+  return "";
 }
 
 function playerNameFromEntry(entry) {
+  const lineValue = structuredPlayerField(
+    entry,
+    /^(?:姓名|名字|称呼|name)\s*[:：]\s*(.+)$/iu,
+  );
+  if (lineValue && isPlausibleCharacterName(lineValue)) return lineValue;
   const textValue = normalizeOpeningExtractionText(
     entry.matchText || entry.excerpt,
     600,
@@ -662,8 +741,12 @@ function playerNameFromEntry(entry) {
   ]) {
     const match = textValue.match(pattern);
     const value = normalizeOpeningExtractionText(match?.[1], 120)
-      .replace(/^[*#>\-\s]+|[*#\s]+$/g, "");
-    if (value && isPlausibleCharacterName(value)) return value;
+      .replace(/^[*#>\-\s]+|[*#\s]+$/gu, "");
+    if (value
+      && !UNRESOLVED_IDENTITY_PLACEHOLDER.test(value)
+      && isPlausibleCharacterName(value)) {
+      return value;
+    }
   }
   return "";
 }
@@ -695,6 +778,22 @@ function identityCandidates(card, entries, selected) {
   const candidates = [];
   if (selected.opening && NON_NARRATIVE_OPENING_KINDS.has(selected.kind)) {
     return candidates;
+  }
+  for (const entry of entries) {
+    if (!playerEntry(entry)) continue;
+    const value = structuredPlayerField(
+      entry,
+      /^(?:身份|职业|角色定位|角色身份|身份设定|role|occupation|identity)\s*[:：]\s*(.+)$/iu,
+    );
+    if (!value || !isPlausibleIdentityValue(value)) continue;
+    candidates.push(createCandidate(
+      "protagonist.identity",
+      value,
+      "worldbook",
+      "worldbook.player-entry-identity",
+      0.9,
+      [entryEvidence(entry)],
+    ));
   }
   const patterns = [
     /(?:(?<![与和跟同])你是|你是一位|你是一名|你将扮演(?:一位|一名)?|玩家(?:是|扮演)(?:一位|一名)?|你的身份(?:是|为)?)\s*([^\n，,。！？!?；;]{2,100})/giu,
@@ -836,11 +935,49 @@ function isNarrativeSituation(value) {
 
 function situationCandidates(card, selected) {
   if (selected.opening && NON_NARRATIVE_OPENING_KINDS.has(selected.kind)) return [];
+  const state = selected.state || {};
+  const stateSituation = isNarrativeSituation(state.situation)
+    ? normalizeOpeningExtractionText(state.situation, MAX_SITUATION)
+    : "";
+  if (stateSituation) {
+    return [createCandidate(
+      "scene.situation",
+      stateSituation,
+      "derived",
+      "opening.structured-situation",
+      0.9,
+      [openingEvidence(selected.opening)],
+    )].filter(Boolean);
+  }
   if (selected.text) {
     const situation = situationFromSelectedOpening(
       selected.opening,
       selected.text,
     );
+    const stateSummary = stateSituationSummary(state);
+    if (stateSummary
+      && state.location
+      && situation
+      && !situation.includes(state.location)) {
+      return [createCandidate(
+        "scene.situation",
+        stateSummary,
+        "derived",
+        "opening.structured-situation-summary",
+        0.86,
+        [openingEvidence(selected.opening)],
+      )].filter(Boolean);
+    }
+    if (!situation && stateSummary) {
+      return [createCandidate(
+        "scene.situation",
+        stateSummary,
+        "derived",
+        "opening.structured-situation-summary",
+        0.82,
+        [openingEvidence(selected.opening)],
+      )].filter(Boolean);
+    }
     return situation
       ? [createCandidate(
           "scene.situation",
@@ -1035,8 +1172,33 @@ function locationCandidates(card, entries, selected) {
   if (selected.opening && NON_NARRATIVE_OPENING_KINDS.has(selected.kind)) {
     return candidates;
   }
+  const stateLocation = cleanStructuredValue(selected.state?.location, 120);
+  if (stateLocation && isPlausibleLocation(stateLocation)) {
+    candidates.push(createCandidate(
+      "scene.location",
+      stateLocation,
+      "derived",
+      "opening.structured-current-location",
+      0.94,
+      [openingEvidence(selected.opening)],
+    ));
+    if (candidates.some(Boolean)) return candidates.filter(Boolean);
+  }
   if (selected.text) {
-    for (const entry of referencedEntries(entries, selected.text, "location")) {
+    const locationEntries = referencedEntries(entries, selected.text, "location")
+      .sort((left, right) => {
+        const lower = selected.text.toLocaleLowerCase("zh-Hans-CN");
+        const leftIndex = locationNamesForEntry(left)
+          .map(name => lower.indexOf(name.toLocaleLowerCase("zh-Hans-CN")))
+          .filter(index => index >= 0)
+          .sort((a, b) => a - b)[0] ?? Number.MAX_SAFE_INTEGER;
+        const rightIndex = locationNamesForEntry(right)
+          .map(name => lower.indexOf(name.toLocaleLowerCase("zh-Hans-CN")))
+          .filter(index => index >= 0)
+          .sort((a, b) => a - b)[0] ?? Number.MAX_SAFE_INTEGER;
+        return leftIndex - rightIndex;
+      });
+    for (const entry of locationEntries) {
       const lower = selected.text.toLocaleLowerCase("zh-Hans-CN");
       const value = locationNamesForEntry(entry)
         .filter(name => lower.includes(name.toLocaleLowerCase("zh-Hans-CN")))
@@ -1102,43 +1264,93 @@ function locationCandidates(card, entries, selected) {
     && list.findIndex(item => item?.value === candidate.value) === index);
 }
 
+function timeValuesFromNarrative(textValue) {
+  const cleaned = stripQuotedDialogue(
+    normalizeOpeningExtractionText(textValue, 12000),
+  );
+  const clauses = cleaned.split(/(?<=[。！？!?；;\n])/u)
+    .map(value => value.trim())
+    .filter(Boolean);
+  const collected = [];
+  let offset = 0;
+  for (const clause of clauses) {
+    const matches = [...clause.matchAll(TIME_PATTERN)].map(match => ({
+      value: normalizeOpeningExtractionText(match[1], 160),
+      index: offset + (match.index ?? 0),
+      clauseIndex: match.index ?? 0,
+    })).filter(match => match.value);
+    if (matches.length) {
+      const relative = matches.find(match =>
+        TIME_RELATIVE_VALUES.has(match.value));
+      const daypart = relative
+        ? matches.find(match =>
+            match !== relative
+            && TIME_DAYPART_VALUES.has(match.value)
+            && Math.abs(match.clauseIndex - relative.clauseIndex) <= 28)
+        : null;
+      if (relative && daypart) {
+        collected.push({
+          value: composedTimeLabel(relative.value, daypart.value),
+          index: relative.index,
+          composed: true,
+        });
+      }
+      for (const match of matches) {
+        if (relative && daypart && match.value === relative.value) continue;
+        collected.push(match);
+      }
+    }
+    offset += clause.length;
+  }
+  const hasDaypart = collected.some(match =>
+    TIME_DAYPART_VALUES.has(match.value));
+  const seen = new Set();
+  const result = [];
+  for (const match of collected) {
+    if (hasDaypart
+      && !match.composed
+      && TIME_RELATIVE_VALUES.has(match.value)) {
+      continue;
+    }
+    const key = match.value.toLocaleLowerCase("zh-Hans-CN");
+    if (seen.has(key)) continue;
+    seen.add(key);
+    result.push(match);
+  }
+  return result;
+}
+
 function timeCandidates(card, selected) {
   const candidates = [];
   if (selected.opening && NON_NARRATIVE_OPENING_KINDS.has(selected.kind)) {
     return candidates;
   }
+  const stateTime = stateTimeLabel(selected.state);
+  if (stateTime) {
+    return [createCandidate(
+      "scene.time",
+      stateTime,
+      "derived",
+      "opening.structured-current-time",
+      0.94,
+      [openingEvidence(selected.opening)],
+    )].filter(Boolean);
+  }
   if (selected.text) {
-    const values = [...new Set(
-      [...selected.text.matchAll(TIME_PATTERN)]
-        .map(match => normalizeOpeningExtractionText(match[1], 160))
-        .filter(Boolean),
-    )];
-    const relative = values.find(value => TIME_RELATIVE_VALUES.has(value));
-    const daypart = values.find(value => TIME_DAYPART_VALUES.has(value));
-    if (relative && daypart) {
+    for (const match of timeValuesFromNarrative(selected.text).slice(0, MAX_CANDIDATES_PER_SLOT)) {
+      const isNearStart = match.index <= 800;
       candidates.push(createCandidate(
         "scene.time",
-        composedTimeLabel(relative, daypart),
+        match.value,
         "derived",
-        "opening.composed-time",
-        0.9,
+        match.composed
+          ? "opening.composed-time"
+          : "opening.time-keyword",
+        match.composed ? 0.9 : isNearStart ? 0.82 : 0.66,
         [openingEvidence(selected.opening)],
       ));
     }
-    for (const value of values) {
-      if (relative && daypart && value === relative) continue;
-      candidates.push(createCandidate(
-        "scene.time",
-        value,
-        "derived",
-        "opening.time-keyword",
-        0.82,
-        [openingEvidence(selected.opening)],
-      ));
-    }
-    return candidates.filter((candidate, index, list) =>
-      candidate
-      && list.findIndex(item => item?.value === candidate.value) === index);
+    return candidates.filter(Boolean);
   }
   const sources = [
     { field: "scenario", label: "卡内场景", value: cardScalar(card, "scenario"), origin: "card", confidence: 0.72 },
@@ -1146,11 +1358,10 @@ function timeCandidates(card, selected) {
   ];
   for (const source of sources) {
     if (!source.value) continue;
-    for (const match of source.value.matchAll(TIME_PATTERN)) {
-      const value = normalizeOpeningExtractionText(match[1], 160);
+    for (const match of timeValuesFromNarrative(source.value).slice(0, MAX_CANDIDATES_PER_SLOT)) {
       candidates.push(createCandidate(
         "scene.time",
-        value,
+        match.value,
         source.origin,
         "card.time-keyword",
         source.confidence,

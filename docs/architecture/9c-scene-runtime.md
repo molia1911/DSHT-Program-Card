@@ -1,9 +1,9 @@
 # 9C 最小场景 Runtime
 
 - 状态：已实现，`technical-preview`
-- 更新日期：2026-12-14
+- 更新日期：2026-12-15
 - 范围：自有 `scene-core` Release 的冻结后游玩、单局状态、回合推进和恢复
-- 不包含：完整沙盘、经济、地图、长线事件、第三方 GameMode 兼容、Release 回滚和正式发布
+- 不包含：完整沙盘、经济、地图、长线事件、第三方 GameMode 兼容、Release 物理删除和正式发布；9E 生命周期约束见 [`9e-release-lifecycle.md`](../acceptance/9e-release-lifecycle.md)
 
 ## 1. 目标
 
@@ -30,7 +30,8 @@ Runtime 只消费已经冻结的单局事实，不重新解释 Page 2–4 草稿
 | Program Session 与场景运行状态 | 当前对局的 Runtime sidecar |
 | 浏览器 D1 投影 | 服务端读回后的短期视图 |
 
-同一对局只允许一个 `programSession + sceneRuntime` 信封。Runtime 与 Program Session 必须同时存在或同时为空。
+同一对局只允许一个 Program Runtime sidecar。冻结阶段可以只有 `programSession(status=frozen)`，
+Runtime 启动后变为 `programSession(runtime_linked) + sceneRuntime`；Runtime 不得脱离 Program Session 单独存在。
 
 Program Session 记录：
 
@@ -46,16 +47,17 @@ Program Session 记录：
 
 1. 读取当前对局的冻结开场；
 2. 校验冻结起始包与开场白是场景 Runtime v1 支持的结构；
-3. 读取卡级 Studio Binding，要求状态为 `active`；
-4. 读取 Binding 指向的精确 Release 和 artifact；
+3. 若存在冻结阶段写入的 Program Session，使用其中锁定的 `releaseRef`（不再读取当前 Binding）；否则兼容旧数据，读取卡级 Studio Binding 并要求 `active`；
+4. 读取精确 Release 和 artifacts（旧局在 Archived 状态下仍可读，Revoked 失败关闭）；
 5. 校验 Release 的卡片 revision、Runtime contract、`scene-core` 模块和模型 artifact；
-6. 建立 Program Session，初始化 `scene.turn = 0`、`scene.lastAction = ""` 及模型声明的状态变量；
+6. 建立/转入 `runtime_linked` Program Session，初始化 `scene.turn = 0`、`scene.lastAction = ""` 及模型声明的状态变量；
 7. 持久化到当前对局的 Runtime sidecar；
-8. 通过读回投影返回 D1。
+8. UsageLedger 确认 `reserved → live`；
+9. 通过读回投影返回 D1（含可选受控 presentation，展示槽位不进入 Session/Digest/Prompt）。
 
 约束：
 
-- Session 一旦创建，就锁定精确 Release；Binding 后续变化只影响新局；
+- Session 在冻结时锁定精确 Release；Runtime 首次初始化不读取后续 Binding，Binding 回滚只影响新局；
 - 同一对局再次进入时复用原 Session，不重新初始化；
 - Release Digest、冻结开场或卡片修订不一致时失败关闭；
 - 不建立插件级全局对局索引，也不复制宿主对局历史。
@@ -121,15 +123,34 @@ dsht-program-card/scene-runtime
 
 只接受 `gameId`、`expectedRevision` 和 `action` 等明确字段，拒绝未知字段和非 JSON 投影。
 
-D1 显示：
+D1 是独立的 Runtime 工作区，不显示开局阶段条、Stage 07 或 A1–C2 流程入口。页面结构为：
 
-- 本局开场和冻结 revision；
-- 最近回合历史；
-- 玩家行动输入和快捷行动方向；
-- 玩家、地点、时间、在场人物与 Release；
-- 当前回合、上次行动和确定性边界。
+- 左侧书脊：固定装饰印章、真实回合标签（`卷首` 或 `第 N 回`）与五个工作台快捷入口；
+- 顶栏：真实地点、时间与 Runtime revision、书页/舞台模式切换、本局状态和返回酒馆；
+- 手稿正文主区：冻结开场、真实回合正文与页边事实，底部直接贴近自由行动输入；
+- 局内工作台：默认收起，右缘保留快捷入口；展开后分为“世界 / 人物 / 状态 / 脉络 / 终端”
+  五个模块，桌面可拖拽或用左右方向键在 360–560px 间调宽；
+- 窄屏（≤960px）：工作台改为带遮罩的抽屉，Escape 可关闭并归还焦点；390px 下占满宽度，
+  收起时正文与右缘入口不重叠；
+- 书页模式：默认的简洁手稿阅读结构；
+- 舞台模式：正文保持居中，背景层预留卡片舞台与素材槽位；当前没有美术资源时使用结构占位，
+  不阻塞双模式切换。
 
-玩家仍可通过阶段条返回 A1–C2 查看或重新核对上游，但 Runtime 不会因页面重开而重新解释上游草稿。
+终端页是受控的拟物手机槽位：主屏只显示真实时间、地点与回合；手记只读展示冻结开场与
+已提交回合；版本只读展示 Release、冻结开场与 Digest。通讯页只消费服务端校验后的
+`terminalProjection`：没有注入投影时明确显示 `尚未声明通讯投影`，投影读取或校验失败时显示
+`通讯投影暂不可用`，空投影显示 `暂无通讯记录`，有数据时只读展示联系人与消息；始终不展示
+模拟消息，也不提供发送入口。该投影不进入 Release、Session、Runtime sidecar、State Digest、
+回合历史或模型 Prompt，具体契约见
+[`dsht-runtime-terminal-projection-v1.schema.json`](../../schemas/dsht-runtime-terminal-projection-v1.schema.json)。
+
+书脊和背景中的纯装饰文案属于展示层，不进入 Program Session、冻结快照、Runtime state /
+Digest、回合历史或模型 Prompt。看起来像本局事实的卡名、章节、地点、时间、人物、状态数值
+和终端内容，必须来自服务端校验后的 Session、`frozenOpening` 或显式 Adapter 投影。
+
+快捷行动方向按钮不进入 D1，避免行动提示脱离正文。工作台展示的是服务端读回的只读投影，
+不提供直接改写状态的入口；状态更新只能通过 Runtime 回合提交。Runtime 不会因页面重开而
+重新解释上游草稿，也不会因模式切换、工作台开关或调宽改变 Session。
 
 ## 7. 生命周期
 
@@ -164,7 +185,7 @@ Runtime 至少区分：
 
 - 第三方 `.dshcard` GameMode 已兼容；
 - 完整沙盘、经济、地图或事件系统已经成立；
-- Release 已支持回滚、归档和物理删除；
+- 9E 已支持显式 Binding 回滚和 Archive/Revoke，Release 物理删除仍后置；
 - 真实卡解析质量已经完成 9D 矩阵；
 - 产品已达到 production。
 

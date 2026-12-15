@@ -30,5 +30,15 @@
 - `9a-9a1-lifecycle-opening.md`：9A 生命周期契约、9A.1 单一开场事实源、`rc.46` 页面细节和完整校验记录。
 - `9b-minimal-studio.md`：9B 卡片级 Program Model、Build、不可变 Release、Studio RPC、真实卡上游验收和多卡抽检记录。
 - `9c-scene-runtime.md`：9C 冻结 Session 消费、真实模型回合、刷新/重启恢复、关联/删除生命周期、390px 和 `rc.52` 隔离宿主验收记录。
+- `9d-real-card-host-handoff.md`：9D 真实卡首尾 handoff、宿主读回、解析质量矩阵、同卡双 Session 隔离、三态失败关闭和 `rc.56` 隔离宿主验收记录。
+- `9d-parsing-quality-regression.md`：状态块/叙事分离、跨句时间禁止拼接、玩家条目与身份宏去污、字符边界和真实卡质量矩阵修正。
+- `9e-release-lifecycle.md`：显式 Binding、回滚、Archive/Revoke、冻结锁、UsageLedger、fork 隔离和 `rc.62` 升级恢复验收。
+- `9e-config-import-export.md`：DSHT 自有卡片级配置的只读预览、显式保存、白名单导出与 `rc.65` 目标能力往返验收。
+- `9f-runtime-book-workspace.md`：9F Runtime 书脊双栏工作台、五页签、右缘入口、受控拟物终端、装饰/真实投影分层和 `rc.58` 实机验收记录。
+- `9f-opening-identity-macros.md`：开场 `{{user}}`/`{{char}}` 身份宏投影、Stage 4 草稿/冻结、原始卡只读边界和 `rc.60` 实机验收记录。
+- `9f-terminal-projection.md`：终端通讯只读投影 Schema、服务端注入点、三态失败关闭、无发送入口和 `rc.65` 校验记录。
+- `9f-presentation-and-target-contracts.md`：受控主题/背景/立绘槽位、宿主资产解析、目标能力模块契约，以及后续 Studio 合稿前的三份静态方案记录。
+- `9f-studio-workspace.md`：9F 完整独立 Studio 工作区、浅色五步流程、目标能力只读解析、只读试读、发布/版本管理、`rc.64` 隔离宿主和 1440/390 浏览器验收记录。
+- `9g-internal-beta-readiness.md`：9G 极小范围内部公测发版底座、候选元数据、安装/升级/回滚/卸载运行手册、Adapter 作者指南和兼容矩阵验收记录。
 
 验收矩阵描述必须覆盖的场景；是否通过以对应执行记录和仓库校验结果为准。

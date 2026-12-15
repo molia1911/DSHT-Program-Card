@@ -2,12 +2,48 @@
 
 ## 当前里程碑
 
-保留 4A–4E 技术预览与隔离宿主成果；5A 的旧入口假设已被 5X 设计修订。5B 已批准，5C 基础入口已完成，5D 已完成 A1–B2。6A 已实现本地 `openingExtraction`；6B 已接入 A2–B2；6C 已接通并实测宿主 AI 残差候选、预算、缓存、真实 cache miss 取消和人工审核；6D 已实现并实测 C1 服务端审核、冻结与 stale；6E 已实现显式适配器、读回校验、持久化 Receipt 和无适配器失败关闭。7A 已冻结 Starting Package v2 契约；7B 已实现按局 Repository、v1 只读映射和 core-only RPC；7C 已实现 Target Capability v1、按卡变量 Schema 和沙盘模块校验；7D 已实现沙盘 B1 v2、自动只读目标绑定、动态模块和失败关闭；7E 已实现沙盘 v2 审核、冻结、target 交接和字段级读回；7F 已实现解除关联确认、原生返回提醒、归档语义和宿主删除事件清理。8A–8F 已实现 Opening Preset v1、最多 256 个开场的本地索引、A2–A3 预检、B1 选中开场绑定、B2 开场白投影和 Repository v3。`rc.41` 已用 13 张真实卡和 54 开场复杂卡完成 8G 隔离验收。9A 已形成 Program Lifecycle v1 决策、八份机器 Schema 和 33 项契约测试。9A.1 已完成 A2–A3 唯一作者开场选择、B2 只读绑定开场、恢复完整 Digest 和“来源 / 装配 / 审核”三段式初始分组。9B 已实现卡片级 Program Model、确定性 Build、不可变 Release、Binding 和最小 Studio 入口。9C 已实现自有 `scene-core` 的最小场景 Runtime、Program Session sidecar、D1 游玩页、真实模型回合、刷新/重启恢复以及关联/删除生命周期。真实 `.dshcard` 第三方 GameMode 初始化仍因宿主缺少跨插件调用/读回接口而阻塞。
+保留 4A–4E 技术预览与隔离宿主成果；5A 的旧入口假设已被 5X 设计修订。5B 已批准，5C 基础入口已完成，5D 已完成 A1–B2。6A 已实现本地 `openingExtraction`；6B 已接入 A2–B2；6C 已接通并实测宿主 AI 残差候选、预算、缓存、真实 cache miss 取消和人工审核；6D 已实现并实测 C1 服务端审核、冻结与 stale；6E 已实现显式适配器、读回校验、持久化 Receipt 和无适配器失败关闭。7A 已冻结 Starting Package v2 契约；7B 已实现按局 Repository、v1 只读映射和 core-only RPC；7C 已实现 Target Capability v1、按卡变量 Schema 和沙盘模块校验；7D 已实现沙盘 B1 v2、自动只读目标绑定、动态模块和失败关闭；7E 已实现沙盘 v2 审核、冻结、target 交接和字段级读回；7F 已实现解除关联确认、原生返回提醒、归档语义和宿主删除事件清理。8A–8F 已实现 Opening Preset v1、最多 256 个开场的本地索引、A2–A3 预检、B1 选中开场绑定、B2 开场白投影和 Repository v3。`rc.41` 已用 13 张真实卡和 54 开场复杂卡完成 8G 隔离验收。9A 已形成 Program Lifecycle v1 决策、八份机器 Schema 和 33 项契约测试。9A.1 已完成 A2–A3 唯一作者开场选择、B2 只读绑定开场、恢复完整 Digest 和“来源 / 装配 / 审核”三段式初始分组。9B 已实现卡片级 Program Model、确定性 Build、不可变 Release、Binding 和最小 Studio 入口。9C 已实现自有 `scene-core` 的最小场景 Runtime、Program Session sidecar、D1 游玩页、真实模型回合、刷新/重启恢复以及关联/删除生命周期。9D 已实现宿主 `a540d11` 的受控 `gameModeHandoff` 适配器、自动启动抑制、阻断优先、恢复期重读、真实卡质量矩阵和同卡双 Session 隔离。9E 已实现显式 Binding 选择/回滚、Archive/Revoke、冻结时 Release 锁定、UsageLedger、fork 隔离与 DSHT 配置导入/导出。9F 已落地 Runtime 书脊双栏工作台、五页签、受控终端通讯投影契约、受控展示/目标能力契约、独立全屏 Studio 工作区与配置导入/导出 UI；Release 物理删除和真实第三方 Adapter 仍是后续项。9G 极小范围内部公测发版底座与 rc.65 内部候选已完成。
 
-9C 当前实机候选为 `0.1.0-rc.52`。9B 的 Studio 已完成真实卡《妓院窑姐儿v1.3》上游闭环；9C 在真实卡《猎笼计划 0.9》上完成 `Program Model → Build → Release → Binding → Opening → Session → Runtime`，连接本机 Gemma 模型完成一次真实回合，Runtime revision 从 `1` 推进到 `2`，`scene.turn` 从 `0` 推进到 `1`。刷新页面和重启宿主后，仍恢复同一 Session、Release、冻结开场和回合历史；取消关联会立即释放产品覆层并回到宿主原生输入区，但保留 Runtime sidecar、冻结快照和回合；重新关联后恢复 D1 和同一回合；宿主删除对局时会取消在途模型响应，单局数据跟随宿主生命周期清理。`rc.52` 同时通过 390px 窄屏检查，没有页面级横向溢出。包内 Node 核心测试 686 项、fixture 测试 51 项、Python 契约测试 263 项通过；生产边界为 77 个源文件和 3 个入口文件。
+当前实机候选为 `0.1.0-rc.64`（`technical-preview`、`invited-internal-beta`、`publicRelease: false`、`licenseStatus: unresolved`；Package Digest `sha256:d91ed33fefb9162d21b85bcc258e22ef22c050a14623447ec65640fafda20ec1`，ZIP SHA-256 `7d2a59f0e838a22a06365ba41a9ff2873012bc687c04138d6f23109e125f09a4`）。隔离 4E 宿主已更新到 `a540d11`，`rc.64` 安装重启后 `loaded` / `ok: true`，PID `1182638`；卡片 16 个文件与 plugin-data 52 个文件哈希保持不变。真实浏览器复验 Studio 时，1440×900 与 390×844 均无页面级横向溢出，Studio 相关 pageerror / console error 为 0，只读试读与目标能力 unavailable 状态符合预期。真实卡解析矩阵仍为 16/16 可分析，10 卡人工真值子集自动准确率 40.0%、精确匹配 41.7%、误报 22、歧义 7、需关注 70/96、人工补全 54/60；仍需人工审核。包内 Node 核心测试 765 项、fixture 测试 51 项、Python 契约测试 263 项通过；生产边界为 81 个源文件、3 个入口文件与 23 个生产 Schema。
+
+### 本轮新增完成（2026-12-15）
+
+- 规划修订：撤回宿主“新建游玩对话”接口草案；DSH-Tavern 继续负责新建对局、分支和完整存档，DSHT 不新增插件内新建对局入口，复用配置并微调改由 DSHT 自有配置导入/导出生成新草稿（已在 `rc.65` 实现）；同时建立上游 Issue 类型/宿主变更级别与所有者审批流程（决策 `0017`、`docs/issues/README.md`）。
+- 9D 解析质量回归（`opening-extraction-rules-v3`）：统一玩家条目识别与主次排序，支持 `{{user}}` 等占位标题，拒绝把未解析身份宏当称呼；分离叙事正文与 `<UpdateVariable>` / `<JSONPatch>` 等控制/状态块；结构化当前场景与时间优先；时间只在同句内组合并忽略引号对话；摘要与地点同源；缺失字段显示待确认而不是用“你”伪装已识别。
+- 字符边界处理：保留 12k 正文、2 MiB 总文本、256 开场、240/600 字段上限等安全边界；超长开场有界扫描首 48k 与尾 16k，把尾部结构化状态和 `<initvar>` / `<stat_data>` 状态种子保留为小 hint，不把全文复制到仓库或客户端。
+- 9E 生命周期：`publishRelease` 不再自动改 Binding；新增 `select-binding`、`archive-release`、`revoke-release`；旧 Session 永久锁 Release，Archived 可读、Revoked 失败关闭；冻结阶段写入 frozen Program Session 并先 reserve UsageLedger，首次 Runtime 初始化使用冻结 Release 并 confirm live；fork 异主 sidecar 被清除；11 个 Release 历史不被静默裁剪。
+- 9E 配置复用：新增 `dsht-program-config-v1` Schema、`export-config / preview-config-import / apply-config-import` 与 Studio 导入预览/保存 UI；导出仅含卡片级 Program Model 与有界来源引用，不含卡片/世界书/开场正文、Release 或运行状态；预览不写库，玩家明确保存才生成新草稿，不创建宿主对局、不改旧 Release 引用或已有 Session。
+- 9E 目标能力兼容：导入重新解析当前卡 revision、来源 Digest、Engine Profile 和目标 Adapter 能力，拒绝文件中的完整 `targetCapability`；能力 Digest、模块或派生状态字段不匹配时失败关闭。
+- 9F 受控展示：新增 `dsht-runtime-presentation-v1` Schema；Program Model 支持受控主题、宿主卡片封面背景和宿主 `cast-asset` 立绘槽位；Runtime 从宿主资产解析并在服务端/客户端二次过滤 URL，缺失保持 `unavailable`；解析结果不进入 Session/State Digest/Prompt。
+- 9F 目标能力底座：Program Model 增加显式 `targetCapability` 快照；Studio 新增 `select-target`，只接受注册的 Target Capability、必需模块与字段读回声明；目标 Release 写入目标 `runtimeContractRef`，自有 `scene-core` 拒绝冒充目标引擎；生产组装 `sandboxModeAvailable=false` 时失败关闭。
+- 9F 界面决策与完整 Studio：三份静态草稿经所有者评审后，确定以浅色 B 五步流程为主壳、吸收 A 的审阅/发布检查栏和 C 的 Runtime 只读试读；独立全屏 Studio 工作区随后实现。旧内嵌模态框不再作为活动入口，入口为右侧“通用开局”面板的卡片 `Studio` 按钮，通过宿主 `openOverlay` 打开。
+- 9F Studio 能力：新增只读 `read-targets` 与 `preview` RPC；修复受控展示清除；保存目标模型时校验 `stateVariables` 与启用模块派生字段一致；构建前重新验证目标能力 Digest；试读校验 `gameId` 所绑定卡片，资产仅接受宿主内部 URL；新增只暴露计数的 `usageSummary`。
+- 9F 终端受控投影：新增 `dsht-runtime-terminal-projection-v1` Schema 与服务端校验模块；`scene-runtime` 接入可选受信任 `terminalProjector`，只读投影不进入 Release、Session、Runtime sidecar、Digest 或 Prompt；终端区分未声明/暂不可用/空记录/真实消息，始终无输入框与发送入口，非法投影失败关闭。
+- 9F Studio 实测：`rc.64` 装入隔离 3382 后实际打开工作区并切换第 3–5 步，目标能力按生产组装显示 `unavailable`，只读试读显示未创建 Session/未写 sidecar/未调用模型，卡片与 plugin-data 哈希在浏览前后保持一致。
+- 9G 极小范围内部公测底座：候选构建强制显式版本；元数据增加 `invited-internal-beta`、`publicRelease=false`、`licenseStatus=unresolved`、要求、兼容范围、已知限制和 Digest 范围；新增插件生命周期运行手册、Adapter 作者文档与兼容矩阵；`rc.64` 已在隔离 3382 升级并验证，`rc.65` 补齐配置导入/导出与终端投影契约。
 
 ## 已完成
 
+- 9F 按已确认的 1+3 方向重构 Runtime D1：左侧书脊、居中手稿正文、默认收起的右侧局内工作台、右缘快捷入口与受控拟物手机终端；工作台固定为“世界 / 人物 / 状态 / 脉络 / 终端”五页签，桌面打开面板聚焦关闭按钮、关闭后焦点归还触发入口。
+- 9F 书脊与背景的纯装饰文案不进入 Session、冻结快照、Runtime state/Digest、回合历史或模型 Prompt；地点、时间、人物、状态和终端内容只取服务端校验后的投影。终端没有通讯投影时显示明确空态，不伪造消息或发送入口。
+- 9F Runtime 桌面支持拖拽与左右方向键在 360–560px 间调宽；≤960px 改为带焦点陷阱的抽屉，390px 下正文与右缘入口不重叠，终端版本 Digest 在手机内断行且无横向溢出；长地点/时间/情境在界面顶部限制行数并保留完整投影。
+- 9F 生成并安装 `dsht-program-card@0.1.0-rc.59`：Package Digest `sha256:8d9a57ada963e00761a5128b9b307aeb010f311d03410d62efc8cde2911a5cc4`，ZIP SHA-256 `e6bcfac5b8fc949ddfd20dcb1b627f4d4467c743c41f46e5dff7fe9e43959c5f`；3382 重启后 `loaded` 且 `ok: true`，16 个卡片与 51 个 plugin-data 文件哈希不变。
+- 9F 完整检查通过：718 项 Node 核心测试（含 10 项 Runtime 专项）、51 项 fixture 测试、263 项 Python 契约测试、22 个生产 Schema、78 个生产源文件和 3 个入口文件；`git diff --check` 通过。
+- 开场身份宏修正：`opening-analysis.mjs` 从宿主读取当前玩家称呼（卡级分析用默认称呼，回退 `你`），在开场目录、Stage 4 草稿与冻结前解析 `{{user}}`/`{{char}}`/`<user>`/`<char>`；原始卡与 revision 保持不变，`{user}…{/user}` 与未知宏保持原样；已有冻结快照不原地改写。
+- 9F 生成并安装 `dsht-program-card@0.1.0-rc.60`：Package Digest `sha256:da610db661650ca740e76ea5b3dd78390656449adfce43b66682bf9b629de2e4`，ZIP SHA-256 `4f6462fa3a36e609d22888c2cdd821bef393b5850281f9ec3d936830eba98ef0`；3382 重启后 `loaded` 且 `ok: true`，真实卡 3 个开场候选无身份宏残留，16 个卡片与 51 个 plugin-data 文件哈希不变。
+- 身份宏完整检查通过：722 项 Node 核心测试、51 项 fixture 测试、263 项 Python 契约测试、22 个生产 Schema、78 个生产源文件和 3 个入口文件；`git diff --check` 通过。
+- 9D 新增 `tavern-game-mode-handoff-adapter.mjs`：把宿主 `resolve / initialize / readback` 映射到显式 Engine Adapter，生成稳定 Request ID，验证 `hostProof` 与引擎身份，并保留无适配器失败关闭。
+- 9D 修正显式目标阻断被后续 Adapter 绕过的问题：卡声明的目标未声明 handoff、缺失或停用时优先返回阻断，不允许自有 `scene-core` 回退。
+- 9D 自动启动抑制在待配置阶段持有，并在交接成功、切原生、停用、清空关联、删除对局和 Gate 卸载时释放；`openingEntry` 与模式选择串行化。
+- 9D 恢复宿主对局时重新调用宿主只读 `readback`；目标失效或读回不一致时不再报告可游玩的 `host-game-mode`，也不伪造 Receipt。
+- 9D 宿主对局分析失败时进入独立恢复错误层，不退回 Stage 02 开局设定；原生入口区分“继续开局设定”与“继续游玩”。
+- 9D 真实卡宿主切片完成：`frozen-opening:2f8715f9e7912909dfeb03dd`、Receipt `opening-handoff:d99564aaa12c684c94271907`、Snapshot `sha256:7edc031eb1bb19831fd3ab14ccc519479386b5cf625a91541cebee0197f077e8`、目标 `dsht-9d-target-adapter:life-sim`，7/7 字段读回，目标推进至 revision 2 / turns 1。
+- 9D 真实卡质量矩阵：主目录 16/16 分析成功；覆盖单开场 6、多开场 10、`<initvar>` 4、MVU 6、HTML 封面 1、问询 2、工坊 1、加密占位 5、超长世界书 6、超长开场 5；真实样本未检出 `<stat_data>`，该标签由合成回归覆盖。
+- 9D 人工真值子集：10/10 卡匹配、60 字段；自动准确 24/60（40.0%）、精确 25/60（41.7%）、误报 22、漏报 43、歧义 7、需关注 70/96、人工补全 54/60；确认当前自动解析仍需人工审核。
+- 9D 同卡双 Session：自动化覆盖自有 Runtime 与宿主 GameMode 各两个 Session、不同起始包和互不串值；隔离 4E 同卡已有 4 个已完成交接 Session（3 个 `scene-core`、1 个宿主目标），Snapshot/Receipt 均不同；插件级数据不保存对局索引。
+- 9D Studio/Runtime 前后旧 `extraction.fields` 哈希回归一致；刷新、宿主重启、冻结 Snapshot 与 Runtime sidecar 恢复均通过；390px 下页面宽度保持 390。
+- 9D 生成并安装 `dsht-program-card@0.1.0-rc.56`：Package Digest `sha256:d517b852836b6bb77e958c27a65e24ceef2bb66c21354de9f71357106cefc703`，ZIP SHA-256 `4d1d84d6d50adec070be5f772f9b7240790afaf128793d020a70065ee5b506c9`；安装/重启前后卡片与原有 51 个 plugin-data 文件哈希一致。
+- 9D 完整检查通过：714 项 Node 核心测试、51 项 fixture 测试、263 项 Python 契约测试、22 个生产 Schema、78 个生产源文件和 3 个入口文件；`git diff --check` 通过。
 - 9C 新增最小场景 Runtime：消费冻结 Session，锁定精确 Release，接收行动并调用宿主模型，保存有界回合和状态；真实卡《猎笼计划 0.9》完成一回合，刷新和宿主重启后可恢复。
 - 9C 新增 D1 游玩页、Runtime sidecar 和宿主生命周期处理；取消关联回到宿主原生输入区但不删除单局数据，删除事件会取消在途响应并跟随宿主清理。
 - 9C 生成并安装 `dsht-program-card@0.1.0-rc.52`：Package Digest `sha256:86093efc816ff3108e326ee36ae01115e2271c52656ab0336002b6db3f9e0037`，ZIP SHA-256 `c26013530d106e88ad9d1e85cb77c4220b40193d8bbd07088ba4c4f496ac1a37`，隔离 DSH `3382` 重启后正常。
@@ -236,8 +272,13 @@
 - 没有获批 production Profile、公开 Catalog、License 或正式升级/回滚策略。
 - Page 2 当前使用确定性关键词和结构证据，不调用模型；置信度是提示，不是卡片准入或权威状态。
 - Page 1–4 已完成极光玻璃视觉、返回、未保存保护和窄屏技术验收；产品所有者对最终视觉、复杂世界书卡和实际游玩体验的反馈仍待补充。
-- Page 5 审核冻结已完成；目标 `.dshcard` 初始化、真实读回和通用游玩前端仍未完成。
-- 当前公开宿主 API 不能跨插件枚举/调用/读回任意 GameMode；现有真实程序式卡也不接受起始包注入，因此 Page 6 真实闭环阻塞。
+- Page 5 审核冻结已完成；9D 通过显式 test-only 目标完成宿主 handoff 初始化与读回，测试目标验收后已从 3382 卸载；真实第三方卡仍没有统一 handoff 适配器。
+- 宿主 `a540d11` 已提供窄 `gameModeHandoff` v1（`resolve / initialize / readback / reserve`），但不向消费插件开放通用 `advance / project / view`；真实 Linwei、Newport、Genshin、Pokemon 等卡尚未接入，不能宣称第三方兼容。
+- 真实第三方卡的 Release 与读回仍未在目标引擎上验证；当前已安装样本的 Release 仍主要指向自有 `scene-core` 参考 Consumer，目标能力快照与 `select-target` 目前由测试适配器覆盖。
+- 9D 使当前已安装的真实样本 16/16 可分析；样本未包含 `<stat_data>` 标签，该标签仅由合成回归覆盖；真实解析仍需大量人工审核与补全（真值子集自动准确率 40.0%、精确匹配 41.7%、误报 22、歧义 7、需关注 70/96，人工补全 54/60）。
+- 9F 已完成 Runtime 书脊工作台、受控终端通讯投影契约、受控展示槽位、目标能力模块契约和完整独立 Studio 工作区；候选装配未内置第三方通讯数据源，目标模块单局初始值仍由 Opening 冻结，真实第三方 Adapter 仍未接入。
+- 9E 的 DSHT 配置导入/导出已完成：只处理卡片级 Program Model，预览不落库、确认保存才写入新草稿；不创建宿主对局、不覆盖旧 Release 引用或 Session，也不承担宿主新建对局、分支或完整存档导入/导出职责；Release 物理删除仍后置。
+- 9G 已按项目所有者授权完成极小范围内部公测底座（`rc.65`）；正式公开分发、License、`.dshcard` 导出、指定第三方卡优先级和发布门槛仍未决定。
 - 6C 的真实模型成功返回、缓存复用、cache miss 取消、候选接受、6D 的冻结/刷新和 6E 的 unavailable 已点验；复杂真实卡上的候选密度、返回结构稳定性和人工确认体验仍待验收。
 - 7C–7E 已能按卡注册目标变量 Schema、模块和读回字段，在沙盘 Page 3 编辑、Page 5 冻结并向 Page 6 交接；真实 `.dshcard` 能力描述和真实适配器尚未注册。
 - `rc.28` 已包含 7D–7F，但它仍是隔离技术预览，不是生产发行版。
@@ -247,15 +288,17 @@
 
 ## 下一阶段
 
-9A、9A.1、9B 和 9C 已完成。下一阶段按 9X 后续门禁推进：
+9A–9D 已完成技术预览验收，9E 核心不变量与 DSHT 配置导入/导出已完成验收（Release 物理删除待后续），9F 已完成 Runtime、受控终端投影、受控展示/目标能力底座、完整独立 Studio 工作区和配置导入/导出 UI，9G 已完成极小范围内部公测发版底座。技术预览主体施工已收口，但 9X 尚有明确后续门禁：
 
-1. `9D`：真实卡首尾纵向切片，执行人物/地点/时间/关系质量矩阵和同卡双 Session 隔离。
-2. `9E`：Release 历史、Binding 兼容、旧 Session 锁定、回滚和显式迁移。
-3. `9F/9G`：完整 Studio、沙盘扩展、正式发布和第三方适配器兼容；前端深度视觉优化延后。
+1. `9E` 后续：Release 物理删除继续保持后置，等待完整 ledger 对账、跨存储恢复与容量门禁通过。
+2. `9F` 后续：真实第三方 Adapter 接入终端投影与服务端读回证明仍待后续；完整 Studio 可继续增强版本详情、多目标管理和作者工具。
+3. `9G`：内部候选 `rc.65` 的源码已收口并记录在 9G 验收；正式发布前仍需项目所有者决定 License、公开分发策略、`.dshcard` 与指定第三方卡兼容顺序。
 
-真实 `.dshcard` 的跨插件 GameMode 调用/读回仍受宿主公开 API 阻塞；没有适配器或读回证明时继续失败关闭，不伪造 Receipt。
+DSH-Tavern 负责新建对局、对话分支与完整存档导入/导出；DSHT 不提供插件内新建对局入口，也不请求宿主增加新局创建 API。DSHT 配置导入/导出不是宿主存档，不复制 Runtime 回合、Receipt 或 UsageLedger 引用。
 
-4A–4E 技术基线见 [`docs/roadmap.md`](./docs/roadmap.md)，5X 场景入口见 [`docs/roadmap-5x.md`](./docs/roadmap-5x.md)，6X 执行记录见 [`docs/roadmap-6x.md`](./docs/roadmap-6x.md)，7X 路线见 [`docs/roadmap-7x.md`](./docs/roadmap-7x.md)。
+宿主 `a540d11` 的 `gameModeHandoff` v1 不包含通用 `advance / project / view`，也不能替代显式目标适配器或服务端读回证明；没有适配器或读回失败时继续失败关闭，不伪造 Receipt。
+
+9D 验收见 [`docs/acceptance/9d-real-card-host-handoff.md`](./docs/acceptance/9d-real-card-host-handoff.md) 与 [`docs/acceptance/9d-parsing-quality-regression.md`](./docs/acceptance/9d-parsing-quality-regression.md)，9E 验收见 [`docs/acceptance/9e-release-lifecycle.md`](./docs/acceptance/9e-release-lifecycle.md)，9F Runtime 前端验收见 [`docs/acceptance/9f-runtime-book-workspace.md`](./docs/acceptance/9f-runtime-book-workspace.md) 与 [`docs/acceptance/9f-presentation-and-target-contracts.md`](./docs/acceptance/9f-presentation-and-target-contracts.md)，完整 Studio 验收见 [`docs/acceptance/9f-studio-workspace.md`](./docs/acceptance/9f-studio-workspace.md) 与决策 [`docs/decisions/0016-studio-workspace.md`](./docs/decisions/0016-studio-workspace.md)，9G 验收见 [`docs/acceptance/9g-internal-beta-readiness.md`](./docs/acceptance/9g-internal-beta-readiness.md)。4A–4E 技术基线见 [`docs/roadmap.md`](./docs/roadmap.md)，5X 场景入口见 [`docs/roadmap-5x.md`](./docs/roadmap-5x.md)，6X 执行记录见 [`docs/roadmap-6x.md`](./docs/roadmap-6x.md)，7X 路线见 [`docs/roadmap-7x.md`](./docs/roadmap-7x.md)。
 
 ## 禁止事项
 

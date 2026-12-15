@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 
 import {
+  classifyOpeningHandoff,
   installDialogFocusTrap,
   registerOpeningFlowOverlay,
 } from "../src/client/opening-flow-view.mjs";
@@ -99,12 +100,20 @@ function allElements(node, predicate, found = []) {
   return found;
 }
 
+function textContent(node) {
+  if (Array.isArray(node)) return node.map(textContent).join("");
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (!node || typeof node !== "object") return "";
+  return (node.children || []).map(textContent).join("");
+}
+
 function entryResult({
   decision = null,
   stale = false,
   sandboxAvailable = false,
   resumeOpeningPresetRef,
   resumeOpeningPresetId,
+  runtimeState = "none",
 } = {}) {
   return {
     gameId: "game-1",
@@ -116,6 +125,7 @@ function entryResult({
     decisionStale: stale,
     entryVisible: decision?.status !== "native-opt-out",
     entryState: decision === null ? "choose" : "resume",
+    runtimeState,
     ...(resumeOpeningPresetRef === undefined
       ? {}
       : { resumeOpeningPresetRef }),
@@ -864,6 +874,63 @@ function handoffContext(frozenOpening, status = "unavailable", receipt = null) {
   };
 }
 
+function frozenOpeningResult(overrides = {}) {
+  return {
+    frozenOpeningId: "frozen-opening:test",
+    frozenRevision: 1,
+    snapshotDigest: "sha256:" + "9".repeat(64),
+    usedCandidateIds: [],
+    frozenAt: 100,
+    ...overrides,
+  };
+}
+
+function hostHandoffReceipt(
+  frozenOpening = frozenOpeningResult(),
+  overrides = {},
+) {
+  return {
+    schemaVersion: 1,
+    receiptId: "opening-handoff:host-resume",
+    gameId: "game-1",
+    handoffRevision: 1,
+    status: "consumed",
+    frozenOpeningId: frozenOpening.frozenOpeningId,
+    frozenRevision: frozenOpening.frozenRevision,
+    snapshotDigest: frozenOpening.snapshotDigest,
+    analysisId: "analysis:1",
+    card: structuredClone(analysisResult().card),
+    adapter: {
+      adapterId: "tavern.game-mode-handoff",
+      version: "1.0.0",
+    },
+    engine: {
+      providerKey: "third-party:life-sim",
+      gameMode: "life-sim",
+      version: "2",
+    },
+    appliedSlotIds: [
+      "protagonist.displayName",
+      "scene.location",
+      "scene.situation",
+    ],
+    unsupportedFields: [],
+    readback: {
+      snapshotDigest: frozenOpening.snapshotDigest,
+      stateDigest: "sha256:" + "3".repeat(64),
+      hostProof: {
+        protocol: "tavern-game-mode-handoff@1",
+        gameModeKey: "third-party:life-sim",
+        revision: 1,
+        currentRevision: 2,
+        contractVersion: 1,
+      },
+    },
+    createdAt: 100,
+    ...overrides,
+  };
+}
+
 function runtimeSessionResult(overrides = {}) {
   return {
     schemaVersion: 1,
@@ -926,11 +993,19 @@ function createHarness({
   resumeOpeningPresetId,
   runtimeSession = null,
   sceneRuntimeHandoff = false,
+  thirdPartyHandoff = false,
+  hostHandoffAvailable = false,
+  runtimeReadSequence = [],
+  entryRuntimeState = "none",
+  frozenOpening = null,
+  handoffReceipt = null,
+  analysisError = null,
 } = {}) {
   const calls = [];
   const React = fakeReact();
   let currentDecision = decision === null ? null : structuredClone(decision);
   let currentAnalysis = structuredClone(analysis);
+  let currentAnalysisError = analysisError;
   let currentSceneDraft = sceneDraft === null
     ? null
     : structuredClone(sceneDraft);
@@ -941,11 +1016,16 @@ function createHarness({
     ? null
     : structuredClone(startingPackage);
   let currentAiCandidateSet = null;
-  let currentFrozenOpening = null;
-  let currentHandoffReceipt = null;
+  let currentFrozenOpening = frozenOpening === null
+    ? null
+    : structuredClone(frozenOpening);
+  let currentHandoffReceipt = handoffReceipt === null
+    ? null
+    : structuredClone(handoffReceipt);
   let currentRuntimeSession = runtimeSession === null
     ? null
     : structuredClone(runtimeSession);
+  let currentRuntimeReadSequence = structuredClone(runtimeReadSequence);
   let decisionChanges = 0;
   let closed = 0;
   let descriptor;
@@ -958,6 +1038,7 @@ function createHarness({
           sandboxAvailable,
           resumeOpeningPresetRef,
           resumeOpeningPresetId,
+          runtimeState: entryRuntimeState,
         });
       }
       if (args.op === "selectOpeningMode") {
@@ -968,9 +1049,15 @@ function createHarness({
           cardId: "cards/a",
           cardRevision: 2,
         };
-        return entryResult({ decision: currentDecision });
+        return entryResult({
+          decision: currentDecision,
+          runtimeState: entryRuntimeState,
+        });
       }
       if (args.op === "analyzeOpening") {
+        if (currentAnalysisError) {
+          throw new Error(currentAnalysisError);
+        }
         currentAnalysis = structuredClone(analysis);
         if (typeof args.selectedOpeningId === "string") {
           const preset = currentAnalysis.openingCatalog?.presets?.find(item =>
@@ -1130,31 +1217,56 @@ function createHarness({
         );
       }
       if (args.op === "readOpeningHandoff") {
+        const hasReadyHandoff = thirdPartyHandoff
+          || sceneRuntimeHandoff
+          || currentHandoffReceipt !== null;
         const context = handoffContext(
           currentFrozenOpening,
           currentHandoffReceipt
             ? "consumed"
-            : sceneRuntimeHandoff && currentFrozenOpening
+            : hasReadyHandoff && currentFrozenOpening
               ? "ready"
               : "unavailable",
           currentHandoffReceipt,
         );
-        if (sceneRuntimeHandoff) {
+        context.hostHandoffAvailable = hostHandoffAvailable;
+        if (hasReadyHandoff) {
+          const adapter = thirdPartyHandoff
+            ? { adapterId: "tavern.game-mode-handoff", version: "1.0.0" }
+            : { adapterId: "dsht.scene-runtime", version: "1.0.0" };
           context.adapter = currentHandoffReceipt
-            ? { adapterId: "dsht.scene-runtime", version: "1.0.0" }
+            ? adapter
             : currentFrozenOpening
-              ? { adapterId: "dsht.scene-runtime", version: "1.0.0" }
+              ? adapter
               : null;
-          context.availableAdapters = [{
-            adapterId: "dsht.scene-runtime",
-            version: "1.0.0",
-          }];
+          context.availableAdapters = [adapter];
         }
         return context;
       }
       if (args.op === "handoffOpeningSetup") {
-        if (sceneRuntimeHandoff) {
+        if (sceneRuntimeHandoff || thirdPartyHandoff) {
           assert.ok(currentFrozenOpening);
+          const thirdParty = thirdPartyHandoff;
+          const adapter = thirdParty
+            ? {
+                adapterId: "tavern.game-mode-handoff",
+                version: "1.0.0",
+              }
+            : {
+                adapterId: "dsht.scene-runtime",
+                version: "1.0.0",
+              };
+          const engine = thirdParty
+            ? {
+                providerKey: "third-party:life-sim",
+                gameMode: "life-sim",
+                version: "2",
+              }
+            : {
+                providerKey: "dsht-program-card:scene-runtime",
+                gameMode: "scene-runtime",
+                version: "1.0.0",
+              };
           currentHandoffReceipt = {
             schemaVersion: 1,
             receiptId: "opening-handoff:test",
@@ -1166,15 +1278,8 @@ function createHarness({
             snapshotDigest: currentFrozenOpening.snapshotDigest,
             analysisId: "analysis:1",
             card: structuredClone(analysis.card),
-            adapter: {
-              adapterId: "dsht.scene-runtime",
-              version: "1.0.0",
-            },
-            engine: {
-              providerKey: "dsht-program-card:scene-runtime",
-              gameMode: "scene-runtime",
-              version: "1.0.0",
-            },
+            adapter,
+            engine,
             appliedSlotIds: [
               "protagonist.displayName",
               "scene.location",
@@ -1184,23 +1289,29 @@ function createHarness({
             readback: {
               snapshotDigest: currentFrozenOpening.snapshotDigest,
               stateDigest: "sha256:" + "3".repeat(64),
+              ...(thirdParty
+                ? {
+                    hostProof: {
+                      protocol: "tavern-game-mode-handoff@1",
+                      gameModeKey: "third-party:life-sim",
+                      revision: 1,
+                      currentRevision: 1,
+                      contractVersion: 1,
+                    },
+                  }
+                : {}),
             },
             createdAt: 100,
           };
-          currentRuntimeSession = runtimeSessionResult();
+          if (!thirdParty) currentRuntimeSession = runtimeSessionResult();
           const context = handoffContext(
             currentFrozenOpening,
             "consumed",
             currentHandoffReceipt,
           );
-          context.adapter = {
-            adapterId: "dsht.scene-runtime",
-            version: "1.0.0",
-          };
-          context.availableAdapters = [{
-            adapterId: "dsht.scene-runtime",
-            version: "1.0.0",
-          }];
+          context.hostHandoffAvailable = hostHandoffAvailable || thirdParty;
+          context.adapter = adapter;
+          context.availableAdapters = [adapter];
           return context;
         }
         throw Object.assign(new Error("没有显式引擎适配器"), {
@@ -1208,6 +1319,11 @@ function createHarness({
         });
       }
       if (args.op === "sceneRuntime.read") {
+        if (currentRuntimeReadSequence.length > 0) {
+          const next = currentRuntimeReadSequence.shift();
+          if (next?.error) throw new Error(next.error);
+          return structuredClone(next);
+        }
         return {
           schemaVersion: 1,
           gameId: "game-1",
@@ -1279,12 +1395,50 @@ function createHarness({
     get descriptor() { return descriptor; },
     get decisionChanges() { return decisionChanges; },
     get closed() { return closed; },
+    setAnalysisError(value) { currentAnalysisError = value; },
   };
 }
 
 async function renderWorkspace(harness, close = () => {}) {
   const element = harness.descriptor.render({ close });
-  return harness.React.render(element.type, element.props);
+  let tree = null;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    tree = await harness.React.render(element.type, element.props);
+    const lifecycle = findElement(tree, node =>
+      typeof node.type === "function"
+      && (node.props?.lifecycleView === "runtime"
+        || node.props?.lifecycleView === "opening"));
+    if (lifecycle) {
+      return harness.React.render(lifecycle.type, lifecycle.props);
+    }
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  return tree;
+}
+
+async function renderLifecycleComponent(harness, close = () => {}) {
+  const element = harness.descriptor.render({ close });
+  let tree = await harness.React.render(element.type, element.props);
+  let lifecycle = null;
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    lifecycle = findElement(tree, node =>
+      typeof node.type === "function"
+      && (node.props?.lifecycleView === "runtime"
+        || node.props?.lifecycleView === "opening"));
+    if (lifecycle) break;
+    await new Promise(resolve => setImmediate(resolve));
+    tree = await harness.React.render(element.type, element.props);
+  }
+  assert.ok(lifecycle);
+  const rerender = () => harness.React.render(
+    lifecycle.type,
+    lifecycle.props,
+  );
+  return {
+    lifecycle,
+    tree: await rerender(),
+    rerender,
+  };
 }
 
 async function renderChildComponent(harness, tree, { visible = true } = {}) {
@@ -1331,6 +1485,71 @@ async function renderStageFour(harness) {
   return renderChildComponent(harness, tree);
 }
 
+async function renderFrozenHandoff(harness, close = () => {}) {
+  let tree = await renderWorkspace(harness, close);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness, close);
+  let scene = await renderChildComponent(harness, tree);
+
+  async function change(predicate, value) {
+    const field = findElement(scene.tree, predicate);
+    assert.ok(field);
+    field.props.onChange({ target: { value } });
+    scene.tree = await harness.React.render(
+      scene.element.type,
+      scene.element.props,
+    );
+  }
+
+  await change(
+    node => node.type === "input" && node.props?.id === "flow-scene-name",
+    "林",
+  );
+  await change(
+    node => node.type === "input" && node.props?.id === "flow-scene-location",
+    "海边旅店",
+  );
+  await change(
+    node => node.type === "textarea" && node.props?.id === "flow-scene-situation",
+    "旅店刚刚开门。",
+  );
+  await findElement(scene.tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "保存起始包草稿").props.onClick();
+  scene.tree = await harness.React.render(
+    scene.element.type,
+    scene.element.props,
+  );
+  tree = await renderWorkspace(harness, close);
+  scene = await renderChildComponent(harness, tree);
+  await findElement(scene.tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续到开场白 →").props.onClick();
+  tree = await renderWorkspace(harness, close);
+  const opening = await renderChildComponent(harness, tree);
+  await findElement(opening.tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "保存并继续到审核 →").props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  tree = await renderWorkspace(harness, close);
+  const review = await renderChildComponent(harness, tree);
+  await findElement(review.tree, node =>
+    node.type === "button" && node.props?.["data-freeze-opening"] === "true")
+    .props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  review.tree = await harness.React.render(
+    review.element.type,
+    review.element.props,
+  );
+  await findElement(review.tree, node =>
+    node.type === "button"
+    && node.props?.["data-opening-handoff-entry"] === "true").props.onClick();
+  tree = await renderWorkspace(harness, close);
+  return renderChildComponent(harness, tree);
+}
+
 test("continuous workspace starts on Stage 1 and progresses to Stage 2", async () => {
   const harness = createHarness();
   let tree = await renderWorkspace(harness);
@@ -1338,24 +1557,24 @@ test("continuous workspace starts on Stage 1 and progresses to Stage 2", async (
     node.type === "h1" && node.children?.[0] === "这一局，从哪里开始？"));
   const rail = allElements(tree, node =>
     node.type === "button" && node.props?.className === "dsht-flow__rail-step");
-  assert.equal(rail.length, 7);
+  assert.equal(rail.length, 6);
   assert.equal(rail[1].props.disabled, true);
   const progress = findElement(tree, node =>
     node.props?.role === "progressbar");
   assert.equal(progress.props["aria-valuemin"], 1);
-  assert.equal(progress.props["aria-valuemax"], 7);
+  assert.equal(progress.props["aria-valuemax"], 6);
   assert.equal(progress.props["aria-valuenow"], 1);
   assert.equal(rail[0].props["aria-current"], "step");
   assert.equal(rail[0].children[0].children[0], "A1");
   assert.equal(rail[2].children[0].children[0], "B1");
   assert.equal(rail[4].children[0].children[0], "C1");
-  assert.equal(rail[6].children[0].children[0], "D1");
+  assert.equal(rail.at(-1).children[0].children[0], "C2");
   assert.deepEqual(
     allElements(tree, node =>
       node.type === "div"
       && node.props?.className === "dsht-flow__rail-group")
       .map(node => node.children[0].children[0]),
-    ["来源", "装配", "审核", "运行"],
+    ["来源", "装配", "审核"],
   );
 
   const scene = findElement(tree, node =>
@@ -1865,6 +2084,65 @@ test("Stage 3 uses Release defaults only for empty fields", async () => {
     node.type === "p"
     && node.children?.[0]
       === "开场或资料未提供的空缺字段已参考当前 Release 默认模板；请复核后保存。"));
+});
+
+test("Stage 3 persists Release defaults merged into an existing scene draft", async () => {
+  const draft = completeSceneDraft();
+  draft.values.scene.time = "";
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+    sceneDraft: draft,
+    programDefaults: {
+      schemaVersion: 1,
+      release: {
+        releaseId: "release:1",
+        releaseVersion: "0.1.0",
+        releaseDigest: "sha256:" + "9".repeat(64),
+      },
+      values: {
+        protagonist: {
+          displayName: "默认玩家",
+          identity: "默认身份",
+        },
+        scene: {
+          location: "默认地点",
+          time: "深夜",
+          situation: "默认情境",
+        },
+        cast: ["默认人物"],
+        relationships: [{
+          person: "默认人物",
+          relation: "默认关系",
+        }],
+      },
+    },
+  });
+  let tree = await renderWorkspace(harness);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "继续编排起始包 →").props.onClick();
+  tree = await renderWorkspace(harness);
+  const scene = await renderChildComponent(harness, tree);
+
+  assert.equal(findElement(scene.tree, node =>
+    node.type === "input" && node.props?.id === "flow-scene-time").props.value,
+    "深夜");
+
+  findElement(scene.tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "保存并继续到开场白 →").props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+
+  const saveCall = harness.calls.find(call => call.args.op === "saveSceneDraft");
+  assert.ok(saveCall);
+  assert.equal(saveCall.args.values.scene.time, "深夜");
 });
 
 test("Stage 3 never overwrites an existing scene draft with local candidates", async () => {
@@ -2793,77 +3071,248 @@ test("Stage 5 freezes and Stage 6 fails closed without a real engine adapter", a
       cardRevision: 2,
     },
   });
-  let tree = await renderWorkspace(harness);
-  findElement(tree, node =>
-    node.type === "button"
-    && node.children?.[0] === "继续编排起始包 →").props.onClick();
-  tree = await renderWorkspace(harness);
-  let scene = await renderChildComponent(harness, tree);
-
-  async function change(predicate, value) {
-    const field = findElement(scene.tree, predicate);
-    assert.ok(field);
-    field.props.onChange({ target: { value } });
-    scene.tree = await harness.React.render(scene.element.type, scene.element.props);
-  }
-
-  await change(
-    node => node.type === "input" && node.props?.id === "flow-scene-name",
-    "林",
-  );
-  await change(
-    node => node.type === "input" && node.props?.id === "flow-scene-location",
-    "海边旅店",
-  );
-  await change(
-    node => node.type === "textarea" && node.props?.id === "flow-scene-situation",
-    "旅店刚刚开门。",
-  );
-  await findElement(scene.tree, node =>
-    node.type === "button"
-    && node.children?.[0] === "保存起始包草稿").props.onClick();
-  scene.tree = await harness.React.render(scene.element.type, scene.element.props);
-  tree = await renderWorkspace(harness);
-  scene = await renderChildComponent(harness, tree);
-  await findElement(scene.tree, node =>
-    node.type === "button"
-    && node.children?.[0] === "继续到开场白 →").props.onClick();
-  tree = await renderWorkspace(harness);
-  let opening = await renderChildComponent(harness, tree);
-  await findElement(opening.tree, node =>
-    node.type === "button"
-    && node.children?.[0] === "保存并继续到审核 →").props.onClick();
-  await new Promise(resolve => setImmediate(resolve));
-  tree = await renderWorkspace(harness);
-  let review = await renderChildComponent(harness, tree);
-
-  assert.ok(findElement(review.tree, node =>
-    node.type === "h1"
-    && node.children?.[0] === "这一局，能不能安全地开始？"));
-  assert.ok(findElement(review.tree, node =>
-    node.props?.["data-review-group"] === "narrative"));
-  await findElement(review.tree, node =>
-    node.type === "button" && node.props?.["data-freeze-opening"] === "true")
-    .props.onClick();
-  await new Promise(resolve => setImmediate(resolve));
-  review.tree = await harness.React.render(review.element.type, review.element.props);
-  assert.ok(findElement(review.tree, node =>
-    node.props?.["data-opening-handoff-entry"] === "true"));
-  await findElement(review.tree, node =>
-    node.type === "button"
-    && node.props?.["data-opening-handoff-entry"] === "true").props.onClick();
-  tree = await renderWorkspace(harness);
-  const handoff = await renderChildComponent(harness, tree);
+  const handoff = await renderFrozenHandoff(harness);
   assert.equal(handoff.element.props.visible, true);
   assert.ok(findElement(handoff.tree, node =>
     node.props?.["data-handoff-status"] === "unavailable"));
   assert.ok(findElement(handoff.tree, node =>
+    node.props?.["data-handoff-kind"] === "unavailable"));
+  assert.ok(findElement(handoff.tree, node =>
     node.props?.["data-handoff-unavailable"] === "true"));
   assert.equal(findElement(handoff.tree, node =>
     node.props?.["data-handoff-consume"] === "true"), null);
+  assert.ok(findElement(handoff.tree, node =>
+    node.type === "p" && typeof node.children?.[0] === "string"
+    && node.children[0].includes("当前宿主没有可用的 GameMode handoff 接口")));
 });
 
-test("D1 restores an active Scene Runtime directly and exits safely without handoff UI", async () => {
+test("Stage 6 hands a frozen opening to a third-party host GameMode and closes into it", async () => {
+  let closed = 0;
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+    thirdPartyHandoff: true,
+    hostHandoffAvailable: true,
+  });
+  let handoff = await renderFrozenHandoff(harness, () => {
+    closed += 1;
+  });
+  assert.ok(findElement(handoff.tree, node =>
+    node.props?.["data-handoff-status"] === "ready"));
+  assert.ok(findElement(handoff.tree, node =>
+    node.props?.["data-handoff-kind"] === "third-party"));
+  await findElement(handoff.tree, node =>
+    node.type === "button"
+    && node.props?.["data-handoff-consume"] === "true").props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  handoff.tree = await harness.React.render(
+    handoff.element.type,
+    handoff.element.props,
+  );
+  assert.ok(findElement(handoff.tree, node =>
+    node.props?.["data-handoff-status"] === "consumed"));
+  assert.ok(findElement(handoff.tree, node =>
+    node.props?.["data-handoff-host-proof"] === "true"
+    && node.children?.[0].includes("third-party:life-sim")
+    && node.children[0].includes("revision 1 / 1")));
+  assert.equal(findElement(handoff.tree, node =>
+    node.props?.["data-scene-runtime-enter"] === "true"), null);
+  const enterHost = findElement(handoff.tree, node =>
+    node.type === "button"
+    && node.props?.["data-host-game-mode-enter"] === "true");
+  assert.ok(enterHost);
+  enterHost.props.onClick();
+  assert.equal(closed, 1);
+});
+
+test("an active host GameMode reopens the handoff receipt instead of setup stages", async () => {
+  const frozenOpening = frozenOpeningResult();
+  const handoffReceipt = hostHandoffReceipt(frozenOpening);
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+    thirdPartyHandoff: true,
+    hostHandoffAvailable: true,
+    entryRuntimeState: "host-game-mode",
+    frozenOpening,
+    handoffReceipt,
+  });
+  const rendered = await renderLifecycleComponent(harness);
+  let tree = rendered.tree;
+  let handoffElement = null;
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    await new Promise(resolve => setImmediate(resolve));
+    tree = await rendered.rerender();
+    handoffElement = findElement(tree, node =>
+      typeof node.type === "function"
+      && node.props?.visible === true
+      && typeof node.props?.onEnterHost === "function");
+    if (handoffElement) {
+      break;
+    }
+  }
+  assert.ok(handoffElement);
+  const currentRail = findElement(tree, node =>
+    node.type === "button"
+    && node.props?.className === "dsht-flow__rail-step"
+    && node.props?.["aria-current"] === "step");
+  assert.equal(currentRail.children[0].children[0], "C2");
+  assert.equal(findElement(tree, node =>
+    node.type === "h1"
+    && node.children?.[0] === "把这一局，落到一个具体的地方。"), null);
+
+  let handoffTree = null;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    handoffTree = await harness.React.render(
+      handoffElement.type,
+      handoffElement.props,
+    );
+    if (findElement(handoffTree, node =>
+      node.type === "h1"
+      && node.children?.[0] === "把已冻结的开局，交给目标引擎。")) {
+      break;
+    }
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.ok(findElement(handoffTree, node =>
+    node.type === "h1"
+    && node.children?.[0] === "把已冻结的开局，交给目标引擎。"));
+  assert.ok(findElement(handoffTree, node =>
+    node.props?.["data-handoff-status"] === "consumed"));
+  assert.ok(findElement(handoffTree, node =>
+    node.props?.["data-handoff-host-proof"] === "true"
+    && node.children?.[0].includes("third-party:life-sim")
+    && node.children[0].includes("revision 1 / 2")));
+  assert.ok(findElement(handoffTree, node =>
+    node.props?.["data-host-game-mode-enter"] === "true"));
+});
+
+test("active host GameMode analysis failure stays out of setup stages and retries", async () => {
+  const frozenOpening = frozenOpeningResult();
+  const handoffReceipt = hostHandoffReceipt(frozenOpening);
+  const harness = createHarness({
+    decision: {
+      schemaVersion: 1,
+      mode: "scene",
+      status: "draft",
+      cardId: "cards/a",
+      cardRevision: 2,
+    },
+    thirdPartyHandoff: true,
+    hostHandoffAvailable: true,
+    entryRuntimeState: "host-game-mode",
+    frozenOpening,
+    handoffReceipt,
+    analysisError: "临时无法读取人物卡",
+  });
+  const rendered = await renderLifecycleComponent(harness);
+  let tree = rendered.tree;
+  for (let attempt = 0; attempt < 12; attempt += 1) {
+    await new Promise(resolve => setImmediate(resolve));
+    tree = await rendered.rerender();
+    if (findElement(tree, node =>
+      node.props?.["data-opening-resume-error"] === "true")) {
+      break;
+    }
+  }
+  assert.ok(findElement(tree, node =>
+    node.props?.["data-opening-resume-error"] === "true"));
+  assert.equal(findElement(tree, node =>
+    node.props?.className === "dsht-flow__rail-step"), null);
+  assert.equal(findElement(tree, node =>
+    node.type === "h1"
+    && node.children?.[0] === "我们读到了怎样的世界？"), null);
+  assert.ok(findElement(tree, node =>
+    node.type === "p"
+    && node.children?.[0] === "临时无法读取人物卡"));
+
+  harness.setAnalysisError(null);
+  findElement(tree, node =>
+    node.type === "button"
+    && node.children?.[0] === "重新读取").props.onClick();
+  let handoffElement = null;
+  for (let attempt = 0; attempt < 16; attempt += 1) {
+    await new Promise(resolve => setImmediate(resolve));
+    tree = await rendered.rerender();
+    handoffElement = findElement(tree, node =>
+      typeof node.type === "function"
+      && node.props?.visible === true
+      && typeof node.props?.onEnterHost === "function");
+    if (handoffElement) break;
+  }
+  assert.ok(handoffElement);
+  const currentRail = findElement(tree, node =>
+    node.type === "button"
+    && node.props?.className === "dsht-flow__rail-step"
+    && node.props?.["aria-current"] === "step");
+  assert.equal(currentRail.children[0].children[0], "C2");
+
+  let handoffTree = null;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    handoffTree = await harness.React.render(
+      handoffElement.type,
+      handoffElement.props,
+    );
+    if (findElement(handoffTree, node =>
+      node.props?.["data-handoff-status"] === "consumed")) {
+      break;
+    }
+    await new Promise(resolve => setImmediate(resolve));
+  }
+  assert.ok(findElement(handoffTree, node =>
+    node.props?.["data-handoff-status"] === "consumed"));
+});
+
+test("handoff classification keeps own Runtime, third-party adapters, and unavailable distinct", () => {
+  assert.deepEqual(
+    classifyOpeningHandoff({
+      status: "consumed",
+      receipt: {
+        adapter: { adapterId: "dsht.scene-runtime" },
+        engine: { gameMode: "scene-runtime" },
+      },
+    }),
+    {
+      kind: "own-runtime",
+      activeAdapterId: "dsht.scene-runtime",
+      ownRuntime: true,
+      thirdPartyAdapter: false,
+    },
+  );
+  assert.deepEqual(
+    classifyOpeningHandoff({
+      status: "ready",
+      adapter: { adapterId: "example.third-party-game" },
+      availableAdapters: [{
+        adapterId: "example.third-party-game",
+        version: "1.0.0",
+      }],
+    }),
+    {
+      kind: "third-party",
+      activeAdapterId: "example.third-party-game",
+      ownRuntime: false,
+      thirdPartyAdapter: true,
+    },
+  );
+  assert.equal(
+    classifyOpeningHandoff({ status: "unavailable" }).kind,
+    "unavailable",
+  );
+  assert.equal(classifyOpeningHandoff({ status: "ready" }).kind, "unresolved");
+});
+
+test("Runtime restores as a standalone dual-mode workspace without opening stages", async () => {
   let closed = 0;
   const harness = createHarness({
     decision: {
@@ -2878,83 +3327,708 @@ test("D1 restores an active Scene Runtime directly and exits safely without hand
   let tree = await renderWorkspace(harness, () => {
     closed += 1;
   });
-  await new Promise(resolve => setImmediate(resolve));
+  assert.ok(findElement(tree, node =>
+    node.type === "main"
+    && node.props?.["data-runtime-workspace"] === "true"));
+  let main = findElement(tree, node =>
+    node.type === "main" && node.props?.["data-runtime-workspace"] === "true");
+  assert.equal(main.props?.["data-runtime-view-mode"], "book");
+  assert.ok(findElement(tree, node =>
+    node.props?.["data-runtime-art-slot"] === "stage"));
+  assert.ok(findElement(tree, node =>
+    node.props?.["data-runtime-reading"] === "true"));
+  assert.equal(allElements(tree, node =>
+    node.props?.["data-scene-runtime-action-hint"]).length, 0);
+  assert.equal(findElement(tree, node =>
+    node.type === "div"
+    && node.props?.className === "dsht-runtime__action-hints"), null);
+  assert.ok(findElement(tree, node =>
+    node.props?.["data-scene-runtime-status"] === "active"
+    && node.props?.["data-scene-runtime-revision"] === 1));
+  assert.ok(findElement(tree, node =>
+    node.props?.["data-scene-runtime-opening"] === "true"
+    && node.type === "article"));
+  assert.ok(findElement(tree, node =>
+    node.type === "p"
+    && node.children?.[0] === "清晨，旅店刚刚开门。"));
+  assert.equal(allElements(tree, node =>
+    node.type === "button"
+    && node.props?.className === "dsht-flow__rail-step").length, 6 - 6);
+  assert.equal(findElement(tree, node =>
+    node.type === "span"
+    && typeof node.children?.[0] === "string"
+    && node.children[0].includes("Stage 07")), null);
+  assert.equal(findElement(tree, node =>
+    node.type === "h1"
+    && node.children?.[0] === "这一局，正在发生。"), null);
+
+  const stageButton = findElement(tree, node =>
+    node.type === "button"
+    && node.props?.["data-runtime-mode"] === "stage");
+  assert.ok(stageButton);
+  assert.equal(stageButton.props?.["aria-pressed"], false);
+  stageButton.props.onClick();
   tree = await renderWorkspace(harness, () => {
     closed += 1;
   });
-  const runtimeNode = findElement(tree, node =>
-    typeof node.type === "function"
-    && node.props?.backLabel === "返回酒馆");
-  assert.ok(runtimeNode);
-  let runtimeTree = await harness.React.render(
-    runtimeNode.type,
-    runtimeNode.props,
-  );
-  await new Promise(resolve => setImmediate(resolve));
-  runtimeTree = await harness.React.render(
-    runtimeNode.type,
-    runtimeNode.props,
-  );
-  assert.ok(findElement(runtimeTree, node =>
-    node.type === "h1" && node.children?.[0] === "这一局，正在发生。"));
-  assert.ok(findElement(runtimeTree, node =>
-    node.props?.["data-scene-runtime-status"] === "active"
-    && node.props?.["data-scene-runtime-revision"] === 1));
-  assert.ok(findElement(runtimeTree, node =>
-    node.type === "div"
-    && node.children?.[0] === "清晨，旅店刚刚开门。"));
-  const rail = allElements(tree, node =>
-    node.type === "button" && node.props?.className === "dsht-flow__rail-step");
-  assert.equal(rail.length, 7);
-  assert.equal(rail.at(-1).props["data-state"], "current");
+  main = findElement(tree, node =>
+    node.type === "main" && node.props?.["data-runtime-workspace"] === "true");
+  assert.equal(main.props?.["data-runtime-view-mode"], "stage");
+  assert.equal(findElement(tree, node =>
+    node.type === "button"
+    && node.props?.["data-runtime-mode"] === "stage").props?.["aria-pressed"], true);
 
-  const exit = findElement(runtimeTree, node =>
+  const exit = findElement(tree, node =>
     node.type === "button" && node.children?.[0] === "返回酒馆");
   assert.ok(exit);
   exit.props.onClick();
   assert.equal(closed, 1);
 });
 
-test("D1 submits one player action and updates the visible turn without losing the frozen opening", async () => {
+test("Runtime state console is collapsed by default and switches between information modules", async () => {
   const harness = createHarness({
     runtimeSession: runtimeSessionResult(),
   });
   let tree = await renderWorkspace(harness);
-  await new Promise(resolve => setImmediate(resolve));
-  tree = await renderWorkspace(harness);
-  const runtimeNode = findElement(tree, node =>
-    typeof node.type === "function"
-    && node.props?.backLabel === "返回酒馆");
-  assert.ok(runtimeNode);
-  let runtimeTree = await harness.React.render(
-    runtimeNode.type,
-    runtimeNode.props,
+  assert.equal(findElement(tree, node =>
+    node.props?.["data-runtime-panel"]), null);
+  assert.equal(
+    findElement(tree, node =>
+      node.props?.className === "dsht-runtime__workspace")
+      ?.props?.["data-console-open"],
+    "false",
   );
-  await new Promise(resolve => setImmediate(resolve));
-  runtimeTree = await harness.React.render(
-    runtimeNode.type,
-    runtimeNode.props,
+  const toggle = findElement(tree, node =>
+    node.type === "button"
+    && node.props?.["data-runtime-panel-toggle"] === "true");
+  assert.ok(toggle);
+  assert.equal(toggle.props?.["data-runtime-focus-target"], "toggle");
+  assert.equal(toggle.props?.["aria-expanded"], false);
+  toggle.props.onClick();
+  tree = await renderWorkspace(harness, () => {
+    throw new Error("panel toggle must not close the overlay");
+  });
+  assert.ok(findElement(tree, node =>
+    node.props?.["data-runtime-panel"] === "scene"));
+  let consolePanel = findElement(tree, node =>
+    node.props?.["data-runtime-panel"] === "scene");
+  assert.equal(consolePanel.props?.["aria-labelledby"],
+    "dsht-runtime-console-title");
+  assert.equal(consolePanel.props?.tabIndex, -1);
+  assert.equal(findElement(tree, node =>
+    node.type === "button"
+    && node.props?.["data-runtime-panel-tab"] === "scene")
+    .props?.["aria-pressed"], true);
+  assert.equal(
+    findElement(tree, node =>
+      node.props?.className === "dsht-runtime__workspace")
+      ?.props?.["data-console-open"],
+    "true",
   );
+  assert.ok(findElement(tree, node =>
+    node.type === "h3"
+    && node.children?.[0] === "当前场景"));
 
-  const input = findElement(runtimeTree, node =>
+  const castTab = findElement(tree, node =>
+    node.type === "button"
+    && node.props?.["data-runtime-panel-tab"] === "cast");
+  assert.ok(castTab);
+  castTab.props.onClick();
+  tree = await renderWorkspace(harness);
+  consolePanel = findElement(tree, node =>
+    node.props?.["data-runtime-panel"] === "cast");
+  assert.ok(consolePanel);
+  assert.ok(findElement(consolePanel, node =>
+    node.type === "span" && node.children?.[0] === "旧友"));
+  assert.ok(findElement(consolePanel, node =>
+    node.type === "dd" && node.children?.[0] === "久别重逢"));
+
+  const stateTab = findElement(tree, node =>
+    node.type === "button"
+    && node.props?.["data-runtime-panel-tab"] === "state");
+  stateTab.props.onClick();
+  tree = await renderWorkspace(harness);
+  consolePanel = findElement(tree, node =>
+    node.props?.["data-runtime-panel"] === "state");
+  assert.ok(findElement(consolePanel, node =>
+    node.type === "dt" && node.children?.[0] === "scene.turn"));
+  assert.ok(findElement(consolePanel, node =>
+    node.type === "dt" && node.children?.[0] === "scene.lastAction"));
+
+  const recordTab = findElement(tree, node =>
+    node.type === "button"
+    && node.props?.["data-runtime-panel-tab"] === "record");
+  recordTab.props.onClick();
+  tree = await renderWorkspace(harness);
+  consolePanel = findElement(tree, node =>
+    node.props?.["data-runtime-panel"] === "record");
+  assert.ok(findElement(consolePanel, node =>
+    node.type === "h3"
+    && node.children?.[0] === "冻结与版本"));
+  assert.ok(findElement(consolePanel, node =>
+    node.type === "p"
+    && typeof node.children?.[0] === "string"
+    && node.children[0].includes("不是存档列表")));
+
+  const closePanel = findElement(tree, node =>
+    node.type === "button"
+    && node.props?.["data-runtime-panel-close"] === "true");
+  assert.ok(closePanel);
+  closePanel.props.onClick();
+  tree = await renderWorkspace(harness);
+  assert.equal(findElement(tree, node =>
+    node.props?.["data-runtime-panel"]), null);
+  assert.equal(
+    findElement(tree, node =>
+      node.props?.className === "dsht-runtime__workspace")
+      ?.props?.["data-console-open"],
+    "false",
+  );
+});
+
+test("Runtime book workspace renders a spine, manuscript, and only projected facts", async () => {
+  const harness = createHarness({
+    runtimeSession: runtimeSessionResult(),
+  });
+  let tree = await renderWorkspace(harness);
+  const spine = findElement(tree, node =>
+    node.props?.className === "dsht-runtime__spine");
+  assert.ok(spine);
+  assert.ok(findElement(spine, node =>
+    node.props?.["data-runtime-spine-turn"] === 0
+    && node.children?.[0] === "卷首"));
+  assert.equal(allElements(spine, node =>
+    node.props?.["data-runtime-spine-tab"]).length, 5);
+
+  const manuscript = findElement(tree, node =>
+    node.props?.className === "dsht-runtime__manuscript");
+  assert.ok(manuscript);
+  assert.ok(findElement(manuscript, node =>
+    node.type === "h1" && node.children?.[0] === "海边旅店"));
+  assert.ok(findElement(manuscript, node =>
+    node.type === "p" && node.children?.[0] === "清晨，旅店刚刚开门。"));
+  assert.ok(findElement(manuscript, node =>
+    node.type === "span" && node.children?.[0] === "玩家：林"));
+  assert.ok(findElement(manuscript, node =>
+    node.type === "span" && node.children?.[0] === "在场：旧友"));
+
+  const renderedText = textContent(tree);
+  assert.equal(renderedText.includes("卷三"), false);
+  assert.equal(renderedText.includes("雨夜"), false);
+  assert.equal(renderedText.includes("沈岚"), false);
+  assert.equal(renderedText.includes("周叔"), false);
+
+  const toggle = findElement(tree, node =>
+    node.type === "button"
+    && node.props?.["data-runtime-panel-toggle"] === "true");
+  toggle.props.onClick();
+  tree = await renderWorkspace(harness);
+  const panel = findElement(tree, node =>
+    node.props?.["data-runtime-panel"] === "scene");
+  assert.ok(panel);
+  assert.ok(findElement(panel, node =>
+    node.props?.className === "dsht-runtime__console-summary"));
+  assert.ok(findElement(panel, node =>
+    node.type === "h3" && node.children?.[0] === "本局进度"));
+  assert.equal(textContent(panel).includes("声望"), false);
+  assert.equal(textContent(panel).includes("银两"), false);
+});
+
+test("Runtime side dock opens modules and the resizer adjusts rail width", async () => {
+  const harness = createHarness({
+    runtimeSession: runtimeSessionResult(),
+  });
+  let tree = await renderWorkspace(harness);
+  const dock = findElement(tree, node =>
+    node.props?.["data-runtime-side-dock"] === "true");
+  assert.ok(dock);
+  assert.equal(allElements(dock, node =>
+    node.props?.["data-runtime-open-tab"]).length, 5);
+
+  const terminalShortcut = findElement(dock, node =>
+    node.props?.["data-runtime-open-tab"] === "terminal");
+  assert.ok(terminalShortcut);
+  assert.equal(
+    terminalShortcut.props?.["data-runtime-focus-target"],
+    "dock-terminal",
+  );
+  terminalShortcut.props.onClick();
+  tree = await renderWorkspace(harness);
+  assert.ok(findElement(tree, node =>
+    node.props?.["data-runtime-panel"] === "terminal"));
+  assert.equal(findElement(tree, node =>
+    node.props?.["data-runtime-side-dock"] === "true"), null);
+
+  const resizer = findElement(tree, node =>
+    node.props?.["data-runtime-resizer"] === "true");
+  assert.ok(resizer);
+  resizer.props.onKeyDown({
+    key: "ArrowLeft",
+    preventDefault() {},
+  });
+  tree = await renderWorkspace(harness);
+  assert.equal(findElement(tree, node =>
+    node.props?.className === "dsht-runtime__workspace")
+    .props.style["--runtime-rail-width"], "462px");
+
+  const spineCast = findElement(tree, node =>
+    node.props?.["data-runtime-spine-tab"] === "cast");
+  assert.ok(spineCast);
+  spineCast.props.onClick();
+  tree = await renderWorkspace(harness);
+  assert.ok(findElement(tree, node =>
+    node.props?.["data-runtime-panel"] === "cast"));
+
+  const closePanel = findElement(tree, node =>
+    node.props?.["data-runtime-panel-close"] === "true");
+  assert.ok(closePanel);
+  closePanel.props.onClick();
+  tree = await renderWorkspace(harness);
+  assert.equal(
+    findElement(tree, node =>
+      node.props?.className === "dsht-runtime__workspace")
+      ?.props?.["data-console-open"],
+    "false",
+  );
+  assert.ok(findElement(tree, node =>
+    node.props?.["data-runtime-open-tab"] === "terminal"
+    && node.props?.["data-runtime-focus-target"] === "dock-terminal"));
+});
+
+test("Runtime terminal phone stays read-only and renders real Session projections", async () => {
+  const session = runtimeSessionResult({
+    revision: 2,
+    variables: {
+      scene: {
+        turn: 1,
+        lastAction: "推门进去",
+      },
+    },
+    turns: [{
+      turnNumber: 1,
+      action: "推门进去",
+      narrative: "门后亮起了灯。",
+      at: 101,
+    }],
+    stateDigest: "sha256:" + "4".repeat(64),
+  });
+  const harness = createHarness({ runtimeSession: session });
+  let tree = await renderWorkspace(harness);
+  const terminalShortcut = findElement(tree, node =>
+    node.props?.["data-runtime-open-tab"] === "terminal");
+  terminalShortcut.props.onClick();
+  tree = await renderWorkspace(harness);
+
+  const phone = findElement(tree, node =>
+    node.props?.["data-runtime-phone"] === "true");
+  assert.ok(phone);
+  assert.ok(findElement(phone, node =>
+    node.props?.["data-runtime-phone-view"] === "home"));
+  assert.ok(findElement(phone, node =>
+    node.props?.className === "dsht-runtime__phone-clock"
+    && node.children?.[0] === "清晨"));
+  assert.ok(findElement(phone, node =>
+    node.props?.className === "dsht-runtime__phone-date"
+    && node.children?.[0] === "海边旅店 · 第 1 回合"));
+  assert.equal(allElements(phone, node =>
+    ["INPUT", "TEXTAREA"].includes(node.type)).length, 0);
+  assert.equal(textContent(phone).includes("雨夜"), false);
+
+  const messagesShortcut = findElement(phone, node =>
+    node.props?.["data-runtime-phone-app"] === "messages");
+  messagesShortcut.props.onClick();
+  tree = await renderWorkspace(harness);
+  let activePhone = findElement(tree, node =>
+    node.props?.["data-runtime-phone"] === "true");
+  let messagesView = findElement(activePhone, node =>
+    node.props?.["data-runtime-phone-view"] === "messages");
+  assert.ok(messagesView);
+  assert.ok(textContent(messagesView).includes("尚未声明通讯投影"));
+  assert.equal(textContent(messagesView).includes("雨停之前别走远"), false);
+
+  const phoneHome = findElement(activePhone, node =>
+    node.props?.className === "dsht-runtime__phone-homebar");
+  phoneHome.props.onClick();
+  tree = await renderWorkspace(harness);
+  activePhone = findElement(tree, node =>
+    node.props?.["data-runtime-phone"] === "true");
+  const notesShortcut = findElement(activePhone, node =>
+    node.props?.["data-runtime-phone-app"] === "notes");
+  notesShortcut.props.onClick();
+  tree = await renderWorkspace(harness);
+  activePhone = findElement(tree, node =>
+    node.props?.["data-runtime-phone"] === "true");
+  const notesView = findElement(activePhone, node =>
+    node.props?.["data-runtime-phone-view"] === "notes");
+  assert.ok(notesView);
+  const notesText = textContent(notesView);
+  assert.ok(notesText.includes("冻结开场"));
+  assert.ok(notesText.includes("清晨，旅店刚刚开门。"));
+  assert.ok(notesText.includes("第 1 回 · 推门进去"));
+  assert.ok(notesText.includes("门后亮起了灯。"));
+
+  const homeAgain = findElement(activePhone, node =>
+    node.props?.className === "dsht-runtime__phone-homebar");
+  homeAgain.props.onClick();
+  tree = await renderWorkspace(harness);
+  activePhone = findElement(tree, node =>
+    node.props?.["data-runtime-phone"] === "true");
+  const recordShortcut = findElement(activePhone, node =>
+    node.props?.["data-runtime-phone-app"] === "record");
+  assert.ok(recordShortcut);
+  recordShortcut.props.onClick();
+  tree = await renderWorkspace(harness);
+  activePhone = findElement(tree, node =>
+    node.props?.["data-runtime-phone"] === "true");
+  const recordView = findElement(activePhone, node =>
+    node.props?.["data-runtime-phone-view"] === "record");
+  assert.ok(recordView);
+  const recordText = textContent(recordView);
+  assert.ok(recordText.includes("0.1.0 · release:1"));
+  assert.ok(recordText.includes("sha256:" + "1".repeat(64)));
+  assert.ok(recordText.includes("sha256:" + "4".repeat(64)));
+});
+
+test("Runtime terminal renders declared read-only messages and fails closed on invalid projections", async () => {
+  const session = runtimeSessionResult({
+    revision: 2,
+    variables: {
+      scene: {
+        turn: 1,
+        lastAction: "走到码头",
+      },
+    },
+    terminalProjectionStatus: "available",
+    terminalProjection: {
+      schemaVersion: 1,
+      contacts: [
+        { contactId: "contact-1", displayName: "旧友" },
+        { contactId: "contact-2", displayName: "旅店掌柜" },
+      ],
+      messages: [
+        {
+          messageId: "message-1",
+          contactId: "contact-1",
+          direction: "incoming",
+          text: "今晚别走远。\n我去码头。",
+          time: "22:10",
+          turn: 1,
+        },
+        {
+          messageId: "message-2",
+          contactId: "contact-2",
+          direction: "outgoing",
+          text: "知道了。",
+          turn: 2,
+        },
+      ],
+    },
+  });
+  const harness = createHarness({ runtimeSession: session });
+  let tree = await renderWorkspace(harness);
+  const terminalShortcut = findElement(tree, node =>
+    node.props?.["data-runtime-open-tab"] === "terminal");
+  terminalShortcut.props.onClick();
+  tree = await renderWorkspace(harness);
+  let phone = findElement(tree, node =>
+    node.props?.["data-runtime-phone"] === "true");
+  const messagesShortcut = findElement(phone, node =>
+    node.props?.["data-runtime-phone-app"] === "messages");
+  messagesShortcut.props.onClick();
+  tree = await renderWorkspace(harness);
+  phone = findElement(tree, node =>
+    node.props?.["data-runtime-phone"] === "true");
+  const view = findElement(phone, node =>
+    node.props?.["data-runtime-phone-view"] === "messages");
+  const viewText = textContent(view);
+  assert.ok(viewText.includes("通讯录"));
+  assert.ok(viewText.includes("旧友、旅店掌柜"));
+  assert.ok(viewText.includes("来自 旧友"));
+  assert.ok(viewText.includes("今晚别走远。"));
+  assert.ok(viewText.includes("我去码头。"));
+  assert.ok(viewText.includes("22:10"));
+  assert.ok(viewText.includes("第 1 回合"));
+  assert.ok(viewText.includes("发给 旅店掌柜"));
+  assert.ok(viewText.includes("知道了。"));
+  assert.equal(allElements(view, node =>
+    ["INPUT", "TEXTAREA", "SCRIPT"].includes(node.type)).length, 0);
+  assert.equal(allElements(view, node =>
+    node.type === "button" && textContent(node).includes("发送")).length, 0);
+
+  const emptyHarness = createHarness({
+    runtimeSession: runtimeSessionResult({
+      terminalProjectionStatus: "available",
+      terminalProjection: {
+        schemaVersion: 1,
+        contacts: [],
+        messages: [],
+      },
+    }),
+  });
+  tree = await renderWorkspace(emptyHarness);
+  findElement(tree, node =>
+    node.props?.["data-runtime-open-tab"] === "terminal").props.onClick();
+  tree = await renderWorkspace(emptyHarness);
+  phone = findElement(tree, node =>
+    node.props?.["data-runtime-phone"] === "true");
+  findElement(phone, node =>
+    node.props?.["data-runtime-phone-app"] === "messages").props.onClick();
+  tree = await renderWorkspace(emptyHarness);
+  phone = findElement(tree, node =>
+    node.props?.["data-runtime-phone"] === "true");
+  const emptyView = findElement(phone, node =>
+    node.props?.["data-runtime-phone-view"] === "messages");
+  assert.ok(textContent(emptyView).includes("暂无通讯记录"));
+
+  const unavailableHarness = createHarness({
+    runtimeSession: runtimeSessionResult({
+      terminalProjectionStatus: "unavailable",
+      terminalProjection: null,
+    }),
+  });
+  tree = await renderWorkspace(unavailableHarness);
+  findElement(tree, node =>
+    node.props?.["data-runtime-open-tab"] === "terminal").props.onClick();
+  tree = await renderWorkspace(unavailableHarness);
+  phone = findElement(tree, node =>
+    node.props?.["data-runtime-phone"] === "true");
+  findElement(phone, node =>
+    node.props?.["data-runtime-phone-app"] === "messages").props.onClick();
+  tree = await renderWorkspace(unavailableHarness);
+  phone = findElement(tree, node =>
+    node.props?.["data-runtime-phone"] === "true");
+  const unavailableView = findElement(phone, node =>
+    node.props?.["data-runtime-phone-view"] === "messages");
+  assert.ok(textContent(unavailableView).includes("通讯投影暂不可用"));
+
+  const invalidEnvelope = {
+    schemaVersion: 1,
+    gameId: "game-1",
+    available: true,
+    session: runtimeSessionResult({
+      terminalProjectionStatus: "available",
+      terminalProjection: {
+        schemaVersion: 1,
+        contacts: [],
+        messages: [{
+          messageId: "message-1",
+          contactId: "contact-1",
+          direction: "incoming",
+          text: "<script>alert(1)</script>",
+        }],
+      },
+    }),
+  };
+  const invalidHarness = createHarness({
+    runtimeReadSequence: [
+      invalidEnvelope,
+      {
+        schemaVersion: 1,
+        gameId: "game-1",
+        available: true,
+        session: runtimeSessionResult(),
+      },
+    ],
+  });
+  tree = await renderWorkspace(invalidHarness);
+  assert.ok(findElement(tree, node =>
+    node.props?.["role"] === "alert"));
+  assert.equal(textContent(tree).includes("<script>"), false);
+  assert.equal(textContent(tree).includes("alert(1)"), false);
+});
+
+test("Runtime applies controlled presentation slots and renders only host asset URLs", async () => {
+  const harness = createHarness({
+    runtimeSession: runtimeSessionResult({
+      presentation: {
+        schemaVersion: 1,
+        themeId: "mist",
+        background: {
+          kind: "card-cover",
+          status: "available",
+          url: "/api/dsh-tavern/card-image?path=cards%2Fone.json",
+          mediaType: "image/png",
+        },
+        portraits: [
+          {
+            slotId: "portrait-1",
+            characterName: "旧友",
+            source: "cast-asset",
+            status: "available",
+            url: "/api/dsh-tavern/cast-asset?card=test&file=old.png",
+          },
+          {
+            slotId: "portrait-2",
+            characterName: "陌生人",
+            source: "cast-asset",
+            status: "available",
+            url: "javascript:alert(1)",
+          },
+        ],
+      },
+    }),
+  });
+  let tree = await renderWorkspace(harness);
+  const main = findElement(tree, node =>
+    node.props?.["data-runtime-workspace"] === "true");
+  assert.equal(main.props["data-theme"], "mist");
+  assert.equal(main.props["data-presentation-theme"], "mist");
+  const background = findElement(tree, node =>
+    node.props?.className === "dsht-runtime__stage-image");
+  assert.ok(background);
+  assert.equal(
+    background.props.src,
+    "/api/dsh-tavern/card-image?path=cards%2Fone.json",
+  );
+  assert.equal(background.props.alt, "");
+
+  const castShortcut = findElement(tree, node =>
+    node.props?.["data-runtime-open-tab"] === "cast");
+  castShortcut.props.onClick();
+  tree = await renderWorkspace(harness);
+  const portraitGrid = findElement(tree, node =>
+    node.props?.["data-runtime-portrait-slots"] === "2");
+  assert.ok(portraitGrid);
+  const portraitImage = findElement(portraitGrid, node =>
+    node.type === "img"
+    && node.props?.src === "/api/dsh-tavern/cast-asset?card=test&file=old.png");
+  assert.ok(portraitImage);
+  const unavailable = findElement(portraitGrid, node =>
+    node.props?.["data-portrait-status"] === "unavailable");
+  assert.ok(unavailable);
+  assert.equal(
+    JSON.stringify(portraitGrid).includes("javascript:"),
+    false,
+  );
+});
+
+test("Runtime keeps long projected scene fields accessible while bounding chrome", async () => {
+  const longTime = "很长的时间".repeat(40);
+  const longLocation = "很长的地点".repeat(40);
+  const longSituation = "很长的情境".repeat(400);
+  const harness = createHarness({
+    runtimeSession: runtimeSessionResult({
+      scene: {
+        protagonist: { displayName: "林", identity: "旅人" },
+        scene: {
+          location: longLocation,
+          time: longTime,
+          situation: longSituation,
+        },
+        cast: ["旧友"],
+        relationships: [{ person: "旧友", relation: "久别重逢" }],
+      },
+    }),
+  });
+  const tree = await renderWorkspace(harness);
+  const deck = findElement(tree, node =>
+    node.props?.className === "dsht-runtime__manuscript-deck");
+  assert.ok(deck);
+  assert.equal(deck.props.title, longSituation);
+  assert.equal(deck.children[0], longSituation);
+  const brandTime = findElement(tree, node =>
+    node.type === "small"
+    && node.props?.title?.includes(longTime));
+  assert.ok(brandTime);
+
+  const toggle = findElement(tree, node =>
+    node.props?.["data-runtime-panel-toggle"] === "true");
+  toggle.props.onClick();
+  const withConsole = await renderWorkspace(harness);
+  const panel = findElement(withConsole, node =>
+    node.props?.["data-runtime-panel"] === "scene");
+  assert.ok(panel);
+  const panelText = textContent(panel);
+  assert.ok(panelText.includes(longLocation));
+  assert.ok(panelText.includes(longTime));
+  assert.ok(panelText.includes(longSituation));
+});
+
+test("Runtime unavailable state retries into a recovered session", async () => {
+  const readyEnvelope = {
+    schemaVersion: 1,
+    gameId: "game-1",
+    available: true,
+    session: runtimeSessionResult(),
+  };
+  const harness = createHarness({
+    runtimeReadSequence: [
+      readyEnvelope,
+      { schemaVersion: 1, gameId: "game-1", available: false, session: null },
+      readyEnvelope,
+    ],
+  });
+  const rendered = await renderLifecycleComponent(harness);
+  assert.ok(findElement(rendered.tree, node =>
+    node.type === "strong"
+    && node.children?.[0] === "这一局没有可恢复的 Runtime。"));
+  const retry = findElement(rendered.tree, node =>
+    node.type === "button" && node.children?.[0] === "重新读取");
+  assert.ok(retry);
+  retry.props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  rendered.tree = await rendered.rerender();
+  assert.ok(findElement(rendered.tree, node =>
+    node.props?.["data-scene-runtime-status"] === "active"));
+  assert.ok(findElement(rendered.tree, node =>
+    node.type === "p"
+    && node.children?.[0] === "清晨，旅店刚刚开门。"));
+});
+
+test("Runtime read failure stays retryable without fabricating a session", async () => {
+  const readyEnvelope = {
+    schemaVersion: 1,
+    gameId: "game-1",
+    available: true,
+    session: runtimeSessionResult(),
+  };
+  const harness = createHarness({
+    runtimeReadSequence: [
+      readyEnvelope,
+      { error: "Runtime 读取暂时不可用" },
+      readyEnvelope,
+    ],
+  });
+  const rendered = await renderLifecycleComponent(harness);
+  assert.ok(findElement(rendered.tree, node =>
+    node.props?.["role"] === "alert"
+    && node.children?.[0] === "Runtime 读取暂时不可用"));
+  assert.equal(findElement(rendered.tree, node =>
+    node.props?.["data-scene-runtime-status"] === "active"), null);
+  const retry = findElement(rendered.tree, node =>
+    node.type === "button" && node.children?.[0] === "重新读取");
+  assert.ok(retry);
+  retry.props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  await new Promise(resolve => setImmediate(resolve));
+  rendered.tree = await rendered.rerender();
+  assert.ok(findElement(rendered.tree, node =>
+    node.props?.["data-scene-runtime-status"] === "active"));
+});
+
+test("Runtime submits one action as the next floor without losing the frozen opening", async () => {
+  const harness = createHarness({
+    runtimeSession: runtimeSessionResult(),
+  });
+  let tree = await renderWorkspace(harness);
+  const input = findElement(tree, node =>
     node.type === "textarea" && node.props?.id === "flow-runtime-action");
   assert.ok(input);
   input.props.onChange({ target: { value: "推门进去" } });
-  runtimeTree = await harness.React.render(
-    runtimeNode.type,
-    runtimeNode.props,
-  );
-  const submit = findElement(runtimeTree, node =>
+  tree = await renderWorkspace(harness);
+  const submit = findElement(tree, node =>
     node.type === "button"
     && node.props?.["data-scene-runtime-submit"] === "true");
   assert.ok(submit);
   assert.equal(submit.props.disabled, false);
-  await submit.props.onClick();
+  const form = findElement(tree, node =>
+    node.type === "form"
+    && node.props?.className === "dsht-runtime__composer");
+  assert.ok(form);
+  await form.props.onSubmit({ preventDefault() {} });
   await new Promise(resolve => setImmediate(resolve));
-  runtimeTree = await harness.React.render(
-    runtimeNode.type,
-    runtimeNode.props,
-  );
+  tree = await renderWorkspace(harness);
 
   const advance = harness.calls.find(call =>
     call.args.op === "sceneRuntime.advance");
@@ -2964,10 +4038,13 @@ test("D1 submits one player action and updates the visible turn without losing t
     expectedRevision: 1,
     action: "推门进去",
   });
-  assert.ok(findElement(runtimeTree, node =>
+  assert.ok(findElement(tree, node =>
+    node.props?.["data-scene-runtime-opening"] === "true"));
+  assert.ok(findElement(tree, node =>
     node.props?.["data-scene-runtime-turn"] === 1));
-  assert.ok(findElement(runtimeTree, node =>
-    node.type === "div" && node.children?.[0] === "模型续写：推门进去"));
-  assert.ok(findElement(runtimeTree, node =>
-    node.type === "span" && node.children?.[0] === "1 / 1 回合"));
+  assert.ok(findElement(tree, node =>
+    node.type === "p"
+    && node.children?.[0] === "模型续写：推门进去"));
+  assert.ok(findElement(tree, node =>
+    node.type === "span" && node.children?.[0] === "已推进 1 回合"));
 });

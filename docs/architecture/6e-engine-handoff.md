@@ -1,8 +1,10 @@
 # 6E 目标引擎交接与 Receipt
 
-- 状态：适配器协议、读回校验与失败关闭已实现；真实目标引擎闭环受阻
+- 状态：适配器协议、读回校验与失败关闭已实现；公开宿主 handoff 阻塞已由 DSH Tavern `a540d11` 解除，本文保留 6E 历史基线
 - 日期：2026-12-12
 - 前置：[`6D Page 5 审核与冻结`](./6d-opening-review-freeze.md)
+
+> 历史阶段说明：本文记录的公开宿主 API 能力阻塞属于 6E 阶段；当前 9D/9F 的产品边界与受控 `gameModeHandoff` 结论以 [`9X 路线`](../roadmap-9x.md) 和 [`0013`](../decisions/0013-confirmed-9d-9f-scope.md) 为准。
 
 ## 1. 结论
 

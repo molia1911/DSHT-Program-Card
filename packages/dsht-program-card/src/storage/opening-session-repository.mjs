@@ -1004,6 +1004,32 @@ export function createOpeningSessionRepository({
     });
   }
 
+  async function clearProgramRuntime({
+    gameId,
+    expectedRevision,
+  } = {}) {
+    validateGameId(gameId);
+    validateExpectedObjectRevision(expectedRevision, "program_runtime");
+    return runInGameQueue(gameId, async () => {
+      const current = await readStored(gameId);
+      const currentRevision = current.programRuntime === undefined
+        || current.programRuntime === null
+        ? 0
+        : current.programRuntime.revision;
+      if (currentRevision !== expectedRevision) {
+        throw repositoryError(
+          "PROGRAM_RUNTIME_REVISION_CONFLICT",
+          "Expected Program Runtime revision " + expectedRevision
+            + ", found " + currentRevision,
+        );
+      }
+      const candidate = cloneJsonValue(current);
+      candidate.programRuntime = null;
+      await persistCandidate(gameId, current, candidate);
+      return null;
+    });
+  }
+
   async function persistCandidate(gameId, current, candidate) {
     validateOpeningSessionEnvelope(candidate, { gameId: gameId.trim() });
     const measuredBytes = serializedByteLength(candidate);
@@ -1431,6 +1457,53 @@ export function createOpeningSessionRepository({
     });
   }
 
+  async function resetForkedGame({ gameId, fromGameId = null } = {}) {
+    validateGameId(gameId);
+    if (fromGameId !== null
+      && (typeof fromGameId !== "string" || !fromGameId.trim())) {
+      throw repositoryError(
+        "INVALID_GAME_ID",
+        "fromGameId must be null or a non-empty string",
+      );
+    }
+    const normalized = gameId.trim();
+    return runInGameQueue(normalized, async () => {
+      const raw = await tavern.readGameData({ gameId: normalized });
+      if (raw === null || raw === undefined) {
+        return { reset: false, reason: "empty" };
+      }
+      if (!isPlainObject(raw)) {
+        throw repositoryError(
+          "INVALID_STORAGE_ENVELOPE",
+          "Forked game data must be a plain object",
+        );
+      }
+      const sessionGameIds = [
+        raw.openingSession?.runtimeLink?.gameId,
+        raw.frozenOpening?.gameId,
+        raw.openingHandoff?.gameId,
+        raw.programRuntime?.programSession?.gameId,
+        raw.programRuntime?.sceneRuntime?.gameId,
+      ].filter(value => typeof value === "string" && value.trim());
+      const foreign = sessionGameIds.some(value => value !== normalized);
+      const hasInheritedState = Boolean(
+        raw.openingDecision
+        || raw.sceneDraft
+        || raw.startingPackageDraft
+        || raw.openingDraft
+        || raw.frozenOpening
+        || raw.openingHandoff
+        || raw.openingSession
+        || raw.programRuntime,
+      );
+      if (!foreign && !(fromGameId && hasInheritedState)) {
+        return { reset: false, reason: "no-inherited-state" };
+      }
+      await tavern.saveGameData({ gameId: normalized, data: null });
+      return { reset: true, cleared: true };
+    });
+  }
+
   async function readAiCandidateSet({ gameId } = {}) {
     validateGameId(gameId);
     return runInGameQueue(gameId, async () => {
@@ -1734,6 +1807,7 @@ export function createOpeningSessionRepository({
     read,
     readProgramRuntime,
     saveProgramRuntime,
+    clearProgramRuntime,
     readOpeningDecision,
     setOpeningDecision,
     readSceneDraft,
@@ -1753,6 +1827,7 @@ export function createOpeningSessionRepository({
     dismissUnlinkReminder,
     clearUnlinkReminder,
     discardGame,
+    resetForkedGame,
     transact,
     maxBytes,
   });

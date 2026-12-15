@@ -1689,3 +1689,67 @@ test("starting package v2 persists target modules and rejects card switches", as
     assertErrorCode("STARTING_PACKAGE_CARD_CONFLICT"),
   );
 });
+
+test("an inherited Program Runtime sidecar can be cleared with an exact revision", async () => {
+  const host = createFakeTavern();
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+  await repository.saveProgramRuntime({
+    gameId: "game-001",
+    expectedRevision: 0,
+    envelope: {
+      revision: 1,
+      programSession: { gameId: "game-source" },
+      sceneRuntime: null,
+    },
+  });
+  assert.equal(
+    (await repository.readProgramRuntime({ gameId: "game-001" })).revision,
+    1,
+  );
+  await assert.rejects(
+    () => repository.clearProgramRuntime({
+      gameId: "game-001",
+      expectedRevision: 0,
+    }),
+    error => error.code === "PROGRAM_RUNTIME_REVISION_CONFLICT",
+  );
+  assert.equal(
+    await repository.clearProgramRuntime({
+      gameId: "game-001",
+      expectedRevision: 1,
+    }),
+    null,
+  );
+  assert.equal(
+    await repository.readProgramRuntime({ gameId: "game-001" }),
+    null,
+  );
+});
+
+test("forked game data from another gameId is reset without touching the source game", async () => {
+  const host = createFakeTavern(["game-source", "game-fork"]);
+  const repository = createOpeningSessionRepository({ tavern: host.tavern });
+  host.files.get("game-fork").owners[PRODUCT_OWNER].game = {
+    ...createEmptyOpeningSessionEnvelope(),
+    openingSession: sampleSession("game-source", "os-source"),
+    programRuntime: {
+      revision: 2,
+      programSession: { gameId: "game-source" },
+      sceneRuntime: null,
+    },
+  };
+  const sourceBefore = clone(host.files.get("game-source").owners[PRODUCT_OWNER].game);
+  const result = await repository.resetForkedGame({
+    gameId: "game-fork",
+    fromGameId: "game-source",
+  });
+  assert.deepEqual(result, { reset: true, cleared: true });
+  assert.equal(host.files.get("game-fork").owners[PRODUCT_OWNER].game, null);
+  assert.deepEqual(
+    host.files.get("game-source").owners[PRODUCT_OWNER].game,
+    sourceBefore,
+  );
+  const reset = await repository.read({ gameId: "game-fork" });
+  assert.equal(reset.openingSession, null);
+  assert.equal(reset.programRuntime, undefined);
+});

@@ -1,5 +1,7 @@
 import { createHash } from "node:crypto";
 
+import { extractStructuredOpeningFields } from "./opening-state-hints.mjs";
+
 export const OPENING_PRESET_SCHEMA_VERSION = 1;
 export const OPENING_CATALOG_SCHEMA_VERSION = 1;
 export const OPENING_PRESET_RULE_VERSION = "opening-preset-rules-v1";
@@ -257,6 +259,12 @@ export function openingsFromCard(card, {
     const preview = isHtmlShowcase(fullContent)
       ? HTML_SHOWCASE_PREVIEW
       : previewFor(content);
+    const stateHints = fullContent.length > MAX_OPENING_TEXT
+      ? extractStructuredOpeningFields(fullContent)
+      : null;
+    const stateSeedHint = fullContent.length > MAX_OPENING_TEXT
+      ? stateSeedFor(fullContent)
+      : null;
     return {
       openingId: openingIdFor(
         cardId,
@@ -273,6 +281,8 @@ export function openingsFromCard(card, {
       contentLength: Array.from(fullContent).length,
       preview,
       digest,
+      ...(stateHints && Object.keys(stateHints).length ? { stateHints } : {}),
+      ...(stateSeedHint ? { stateSeedHint } : {}),
     };
   }).filter(Boolean);
 }
@@ -965,7 +975,7 @@ function buildPreset(raw, entries, baseline) {
     ? worldbookRefsFor(visible, entries)
     : [];
   const stateSeed = factsApplicable
-    ? stateSeedFor(content)
+    ? (raw.stateSeedHint ?? stateSeedFor(content))
     : {
         kind: "none",
         status: "absent",
@@ -1085,7 +1095,7 @@ function baselineFrom(openings, entries, cardId, cardRevision) {
   const visible = displayText(primary.content);
   const worldbookRefs = worldbookRefsFor(visible, entries);
   const bindings = buildBindings({ visible, worldbookRefs, entries }).bindings;
-  const stateSeed = stateSeedFor(primary.content);
+  const stateSeed = primary.stateSeedHint ?? stateSeedFor(primary.content);
   return {
     cardId,
     cardRevision,
