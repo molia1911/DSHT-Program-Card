@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- 9D 解析 v4：新增纯 JS `opening-candidate-recall.mjs`（标点/引号感知切句与原文 span、Aho-Corasick 实体词典、字段 BM25、有界 top-K、可选 `semanticScores` 接口），不引入模型、embedding 或第三方依赖；`opening-extraction.mjs` 升级为 `opening-extraction-rules-v4`，强化显式开局句、`作为「身份」的<称呼>，你...`、在场人物枚举与玩家指向关系，未解析身份宏不冒充称呼，开局设定句不进入情境摘要。
+- 9D 字段级质量门禁：`acceptance-9d-quality.mjs` 增加每字段 P/R/F1、候选命中率、状态分布、证据 grounding、Schema 校验失败率与 `fieldGate`；主卡库 17/17、隔离 4E 16/16 分析成功，102/102 与 96/96 字段 grounding 通过，0 Schema 失败；主卡库仅“灰轮行会”主角称呼与身份由 missing 变 ready，其余字段状态无变化。当前无人工真值文件，不更新也不伪造准确率结论。
+- 9D 多开场多视角与当前状态锚定：禁用世界书过滤并保留人物/时间线核心条目；按开场识别第二人称直接称呼与第三人称限知主角；从末尾状态块确定当前地点，情境取当前末尾；在场人物限于末尾窗口和状态块；引号/动作地点清洗与叙事时钟冲突歧义化；修正“男朋友”子串关系误报；Studio 显式校验 `openingId`/`openingDigest` 并只在显式选择时填充作用域默认模板。
+- 最新完整检查通过：797 项 Node 核心测试、51 项 fixture 测试、263 项 Python 契约测试、25 个生产 Schema、83 个生产源文件与 3 个入口文件；`git diff --check` 通过。
 - 9E 配置导入/导出：新增 `dsht-program-config-v1` Schema 与 Studio 的 `export-config / preview-config-import / apply-config-import`；只交换卡片级 Program Model 与有界来源引用，不含卡片/世界书/开场正文、Release、Binding、Session 或运行状态；预览不落库，显式保存才创建新草稿，不创建宿主对局、不改旧 Release 引用或已有 Session。
 - 9E 目标兼容：导入重新解析当前卡 revision、来源 Digest、Engine Profile 与目标 Adapter 能力，拒绝文件中的完整 `targetCapability`；目标能力 Digest、模块或派生状态字段不匹配均失败关闭。
 - 9F 终端投影：新增 `dsht-runtime-terminal-projection-v1` Schema 与 `runtime-terminal-projection.mjs`；`scene-runtime` 接入可选受信任 `terminalProjector`，支持 `initialize/read/advance` 只读投影；无投影显示未声明空态，失败降级 `unavailable`，不写入 Release、Session、sidecar、Digest 或 Prompt。
@@ -9,6 +13,7 @@
 - 9G 候选元数据修正：宿主最低要求改为 DSH Tavern `3.7.0+`（含持久化 `gameModeHandoff` 读回修复）；已知限制更新为“终端契约完成但候选无第三方数据源、配置导入/导出仅卡片级草稿、Release 物理删除待后续”，不再写已撤回的宿主新局复制。
 - 本轮完整检查通过：780 项 Node 核心测试、51 项 fixture 测试、263 项 Python 契约测试、25 个生产 Schema、82 个生产源文件与 3 个入口文件；`git diff --check` 通过。
 - 9G 生成仓库外内部候选 `dsht-program-card@0.1.0-rc.65`（来自干净提交 `fc2c148412d2aa99b08497229b8bc97a94804a54`，`dirty: false`）：Package Digest `sha256:1a2cbc1acec702c6a9faadd6e2c9989e7efd3b383dce2ab194288d4f5116f07e`，ZIP SHA-256 `a74f898dc5e438b4d60be6a8182d4668a51bb4477df941d5bd80b45c8a17f8ba`；未替换隔离 3382 的前序安装，未创建 tag/Release。
+- 9D 生成并安装 `dsht-program-card@0.1.0-rc.66`（来源 HEAD `be8894e`，`dirty: true`）：Package Digest `sha256:e1782937cf023ce50f35fa0aae35ec6cbe4ac473b29951a4aeef2b0d373f4ff0`，ZIP SHA-256 `3037be654b204b44f295f604821e81d8e3c8f2aa1d798122f504347970a27646`；通过隔离宿主安装器升级 3382 并重启，`listUserPlugins` 为 `loaded`、`enabled: true`，`.tavern-status.json` 为 `ok: true`；16 张卡哈希不变。详见 `docs/acceptance/9d-multiview-current-anchor.md`。
 - 规划修订：撤回“宿主提供新建游玩对话接口”方向；DSH-Tavern 继续负责新建对局、分支和完整存档，DSHT 不新增插件内新建对局入口，复用配置并微调由 DSHT 自有配置导入/导出生成新草稿。新增决策 `0017` 与宿主 Issue 类型/变更级别/所有者审批流程，撤下未提交的 `createPlayConversation` 草稿。
 - 解析规则升级为 `opening-extraction-rules-v3`：识别 `{{user}}`/`{user}`/`<user>` 玩家条目并优先保留主玩家条目；拒绝把未解析身份宏当称呼；解析玩家条目结构化 `身份/职业/角色定位`；分离叙事正文与 `UpdateVariable`/`JSONPatch`/状态块，结构化当前地点/时间优先；时间只在同句内近邻组合并忽略引号对话；地点与情境同源；缺失字段的 UI 摘要改为“待确认”，不再伪造“你/某个时刻”。
 - 保留 12k 开场正文、2 MiB 总文本、256 开场与字段上限等安全边界，并为超长开场增加首 48k + 尾 16k 的有界状态/状态种子扫描；新增 `opening-state-hints.mjs` 只保存有界结构化 hints，不复制完整正文。

@@ -10,6 +10,7 @@ src/services/
   initialization-decision.mjs
   initialization-receipt-validation.mjs
   opening-ai-candidates.mjs
+  opening-candidate-recall.mjs
   opening-engine-handoff.mjs
   opening-extraction.mjs
   opening-package-review.mjs
@@ -80,4 +81,4 @@ client.js
 npm run test:core
 ```
 
-当前 Node 测试为 686 项；两个 test-only fixture 共 51 项测试，由根目录 `npm run test:fixtures` 执行。交付用 `client.js` 由 `npm --prefix packages/dsht-program-card run build:client` 从连续开局客户端源文件生成。`build:opening-client` 生成独立命名的声明式客户端文件；`build:legacy-client` 只用于保留旧 v1 回归，不作为候选包默认产物。6C 已通过本地 Gemma4-26B 真实候选验收，6D 已验证 AI provenance 和冻结；6E 的显式适配器和无适配器失败关闭已完成。7B–7E 已实现按局 Starting Package、目标能力、沙盘 B1、v2 冻结和字段级交接；7F 已实现解除关联提醒和宿主删除墓碑。8A–8F 已实现 Opening Preset v1、最多 256 个开场的本地索引、A2–A3 预检、B1 选中开场绑定、B2 开场白投影和 Repository v3。9A.1 已完成 A2–A3 唯一开场选择、B2 绑定来源和自定义正文隔离。9B 新增卡片级 Studio、最小 Program Model、确定性 Build、不可变 Release 和 Binding；真实卡《妓院窑姐儿v1.3》已完成上游闭环。9C 新增自有 `scene-core` Runtime、D1 最小游玩页和 Program Session sidecar；真实卡《猎笼计划 0.9》完成一回合、刷新/重启恢复和关联/删除生命周期验收。`rc.52` 已在隔离宿主安装并重启，最终玩家视觉、真实卡质量矩阵和第三方目标引擎闭环仍未完成。
+当前 Node 测试为 797 项；两个 test-only fixture 共 51 项测试，由根目录 `npm run test:fixtures` 执行。交付用 `client.js` 由 `npm --prefix packages/dsht-program-card run build:client` 从连续开局客户端源文件生成。`build:opening-client` 生成独立命名的声明式客户端文件；`build:legacy-client` 只用于保留旧 v1 回归，不作为候选包默认产物。6C 已通过本地真实候选验收，6D 已验证 AI provenance 和冻结；6E 的显式适配器和无适配器失败关闭已完成。7B–7E 已实现按局 Starting Package、目标能力、沙盘 B1、v2 冻结和字段级交接；7F 已实现解除关联提醒和宿主删除墓碑。8A–8F 已实现 Opening Preset v1、最多 256 个开场的本地索引、A2–A3 预检、B1 选中开场绑定、B2 开场白投影和 Repository v3。9A.1 已完成 A2–A3 唯一开场选择、B2 绑定来源和自定义正文隔离。9B 新增卡片级 Studio、最小 Program Model、确定性 Build、不可变 Release 和 Binding。9C 新增自有 `scene-core` Runtime、D1 最小游玩页和 Program Session sidecar。9D 已接入宿主受控 handoff、真实卡质量矩阵、同卡双 Session 隔离，以及纯 JS 候选召回/高精度解析 v4 与字段级门禁；补充多开场多视角主角识别、禁用世界书过滤、状态块当前地点/在场人物/情境锚定、叙事时钟冲突歧义化，以及 Studio 显式开场参数校验与作用域默认模板。9E 已实现显式 Binding/回滚、Archive/Revoke、冻结锁定 Release、UsageLedger 和 DSHT 配置导入/导出。9F 已落地 Runtime 书脊工作台、受控终端投影、受控展示/目标能力与独立全屏 Studio。9G 已完成极小范围内部公测发版底座；真实第三方 Adapter、Release 物理删除和正式公开发布仍未完成。

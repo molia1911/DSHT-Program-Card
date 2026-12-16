@@ -47,6 +47,8 @@ export function extractStructuredOpeningFields(value, maxChars = 64000) {
     ["当前情境", "situation"],
     ["情境", "situation"],
     ["场景描述", "situation"],
+    ["她在", "sheLocation"],
+    ["他在", "heLocation"],
   ]);
   for (const rawLine of lines) {
     if (rawLine.length > 320) continue;

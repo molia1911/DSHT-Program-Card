@@ -4,8 +4,8 @@ DSHT 程序式人物卡的独立后续仓库，用于重新建立产品边界、
 
 ## 当前状态
 
-> **阶段：8A–8G、9A–9D 已完成技术预览验收，9E 核心不变量与 DSHT 配置导入/导出已完成验收（Release 物理删除待后续）；9F 已落地 Runtime 书脊双栏工作台、受控终端通讯投影契约、受控展示/目标能力契约、完整独立 Studio 与配置导入/导出；9G 已完成极小范围内部公测发版底座；最新内部候选为 `dsht-program-card@0.1.0-rc.65`；判定为 `technical-preview` / `invited-internal-beta`，不是 production。**
-> 9D 使用宿主 DSH Tavern `a540d11` 的受控 `gameModeHandoff` v1 和隔离 Profile 中**仅在验收期间临时安装**的 test-only 显式目标，在真实 54 开场卡上完成 `Studio → Release → Binding → Opening → Session → 宿主交接 → 读回 → 恢复`；测试目标验收后已从 3382 卸载，不属于产品页面或规划内容。C2 区分自有 `scene-core` 参考 Consumer、显式目标与 `unavailable`；无适配器或读回失效不生成 Receipt，阻断结果不可被后续 Adapter 绕过。真实卡扫描 16/16 成功；提取规则 v3 后 10 卡人工真值子集自动准确率 40.0%、精确匹配 41.7%、误报 35→22、歧义 17→7、需关注 81→70，人工补全仍为 54/60；解析质量仍需人工审核。9E 已实现显式 Binding/回滚、Archive/Revoke、冻结时锁定 Release、UsageLedger、fork 隔离，以及只交换卡片级 Program Model 的 DSHT 配置导入/导出：预览不落库，确认保存才生成新草稿，不创建宿主对局也不覆盖旧 Release 的指向或 Session。9F 已完成 Runtime 书脊工作台、受控终端通讯投影契约、受控展示和独立全屏 Studio（浅色五步流程、只读目标解析、只读试读与发布管理）；装饰文案不进入游玩上下文，终端只读且无发送入口，Studio 试读不创建 Session。9G 已完成内部公测候选元数据、运行手册、Adapter 作者文档与兼容矩阵；正式公开分发、License、`.dshcard` 和指定第三方卡兼容未决。Node 核心测试 780 项、fixture 测试 51 项、Python 契约测试 263 项全部通过；生产边界为 25 个 Schema、82 个源文件和 3 个入口文件。
+> **阶段：8A–8G、9A–9D 已完成技术预览验收，9E 核心不变量与 DSHT 配置导入/导出已完成验收（Release 物理删除待后续）；9F 已落地 Runtime 书脊双栏工作台、受控终端通讯投影契约、受控展示/目标能力契约、完整独立 Studio 与配置导入/导出；9G 已完成极小范围内部公测发版底座；最新隔离候选为 `dsht-program-card@0.1.0-rc.66`；判定为 `technical-preview` / `invited-internal-beta`，不是 production。**
+> 9D 使用宿主 DSH Tavern `a540d11` 的受控 `gameModeHandoff` v1 和隔离 Profile 中**仅在验收期间临时安装**的 test-only 显式目标，在真实 54 开场卡上完成 `Studio → Release → Binding → Opening → Session → 宿主交接 → 读回 → 恢复`；测试目标验收后已从 3382 卸载，不属于产品页面或规划内容。C2 区分自有 `scene-core` 参考 Consumer、显式目标与 `unavailable`；无适配器或读回失效不生成 Receipt，阻断结果不可被后续 Adapter 绕过。解析 v4 新增纯 JS 候选句召回、高精度显式开局/人物枚举规则、多视角主角、禁用世界书过滤、当前状态锚定与字段级 P/R/F1、证据 grounding、Schema 门禁，不引入模型或新依赖；隔离真实卡 3 个开场已通过多视角/当前状态只读验收，主卡库 17/17、隔离 4E 16/16 分析成功，真实卡正文不进入仓库。此前 v3 的 10 卡人工真值子集自动准确率 40.0%、精确匹配 41.7% 仅保留为历史基线，当前仍需人工审核。9E 已实现显式 Binding/回滚、Archive/Revoke、冻结时锁定 Release、UsageLedger、fork 隔离，以及只交换卡片级 Program Model 的 DSHT 配置导入/导出：预览不落库，确认保存才生成新草稿，不创建宿主对局也不覆盖旧 Release 的指向或 Session。9F 已完成 Runtime 书脊工作台、受控终端通讯投影契约、受控展示和独立全屏 Studio（浅色五步流程、只读目标解析、只读试读与发布管理）；装饰文案不进入游玩上下文，终端只读且无发送入口，Studio 试读不创建 Session。9G 已完成内部公测候选元数据、运行手册、Adapter 作者文档与兼容矩阵；正式公开分发、License、`.dshcard` 和指定第三方卡兼容未决。Node 核心测试 797 项、fixture 测试 51 项、Python 契约测试 263 项全部通过；生产边界为 25 个 Schema、83 个源文件和 3 个入口文件。
 
 旧仓库 `molia1911/DSHT-Program-Card-Issue` 已转为私密，保持为历史来源，不再作为新开发的默认入口。审查与迁移基线为 `38e03270559ef3bbd0111d37c4c8f81491044b27`。
 
@@ -66,12 +66,12 @@ npm run check
 - `codex-rules@v1.0.0` 快照是否与 `rules.lock.json` 完全一致；
 - 二十五个生产 Schema 的文件集合、摘要、Draft 标识、`$id` 和本地 `$ref` 是否合法；
 - test-only Schema 的文件集合和摘要是否与独立来源锁一致；
-- 生产核心源码是否与来源锁一致（82 个源文件、3 个入口文件），且没有引用 fixtures、test-plugin 或旧身份；
+- 生产核心源码是否与来源锁一致（83 个源文件、3 个入口文件），且没有引用 fixtures、test-plugin 或旧身份；
 - Markdown 相对链接是否有效；
 - 两个 fixture 的逐文件来源与摘要模式是否合法；
 - 项目文本中是否出现常见密钥模式；
 - 根规则是否保留关键边界；
-- 263 项 Python 契约测试、780 项 Node 核心测试和 51 项 fixture 测试是否全部通过。
+- 263 项 Python 契约测试、797 项 Node 核心测试和 51 项 fixture 测试是否全部通过。
 
 仅运行 Node 侧的仓库校验可执行 `npm test`；Python 测试单独执行 `npm run test:python`。
 
@@ -97,7 +97,7 @@ npm run build:candidate -- \
 
 `0.1.0-rc.41` 已由宿主 ZIP 安装器装入隔离 DSH `3382`，ZIP SHA-256 为 `5d78d6c739083cb293a156079051185b0a3d7d2ba2004114d1d9995ff769ee4e`，Package Digest 为 `sha256:d21a5060141b246113c9e4992566a968c52b5a9f1b4f3e040bb221c71cf320cb`，重启后 `.tavern-status.json` 为 `ok: true`。13 张真实卡均完成 Stage 2–3 抽检；问询/工坊、MVU、加密开场器、多开场、超长世界书和同卡双局覆盖无崩溃。54 开场卡完成 Stage 4–6：沿用卡内开场、冻结 revision 1、Page 6 无适配器 unavailable。相关证据见 8C、8D–8G 验收文档。
 
-最新内部候选为 `dsht-program-card@0.1.0-rc.65`（`technical-preview`、`invited-internal-beta`、`private: true`、`publishable: false`、`publicRelease: false`、`licenseStatus: unresolved`），Package Digest 为 `sha256:1a2cbc1acec702c6a9faadd6e2c9989e7efd3b383dce2ab194288d4f5116f07e`，ZIP SHA-256 为 `a74f898dc5e438b4d60be6a8182d4668a51bb4477df941d5bd80b45c8a17f8ba`，来自干净提交 `fc2c148412d2aa99b08497229b8bc97a94804a54`，构建于仓库外；本轮未替换隔离 3382 上前序验证的 `rc.64` 安装，未创建 tag/GitHub Release，也未公开分发候选 ZIP。9E 生命周期与配置导入/导出验收见 [`docs/acceptance/9e-release-lifecycle.md`](./docs/acceptance/9e-release-lifecycle.md)、[`docs/acceptance/9e-config-import-export.md`](./docs/acceptance/9e-config-import-export.md)，解析质量见 [`docs/acceptance/9d-parsing-quality-regression.md`](./docs/acceptance/9d-parsing-quality-regression.md)，9F 展示/目标能力、终端投影与 Studio 验收见 [`docs/acceptance/9f-presentation-and-target-contracts.md`](./docs/acceptance/9f-presentation-and-target-contracts.md)、[`docs/acceptance/9f-terminal-projection.md`](./docs/acceptance/9f-terminal-projection.md)、[`docs/acceptance/9f-studio-workspace.md`](./docs/acceptance/9f-studio-workspace.md) 与 [`docs/decisions/0016-studio-workspace.md`](./docs/decisions/0016-studio-workspace.md)，9G 发版底座与候选记录见 [`docs/acceptance/9g-internal-beta-readiness.md`](./docs/acceptance/9g-internal-beta-readiness.md)。Runtime 工作台与开场身份宏验收见 [`docs/acceptance/9f-runtime-book-workspace.md`](./docs/acceptance/9f-runtime-book-workspace.md)、[`docs/acceptance/9f-opening-identity-macros.md`](./docs/acceptance/9f-opening-identity-macros.md)。
+最新隔离候选为 `dsht-program-card@0.1.0-rc.66`（`technical-preview`、`invited-internal-beta`、`private: true`、`publishable: false`、`publicRelease: false`、`licenseStatus: unresolved`），Package Digest 为 `sha256:e1782937cf023ce50f35fa0aae35ec6cbe4ac473b29951a4aeef2b0d373f4ff0`，ZIP SHA-256 为 `3037be654b204b44f295f604821e81d8e3c8f2aa1d798122f504347970a27646`，来自 HEAD `be8894e` 的未提交工作树（`dirty: true`），构建于仓库外；已通过隔离宿主安装器升级 3382 并重启，插件状态为 `loaded`、`enabled: true`，16 张卡片哈希不变；未创建 tag/GitHub Release，也未公开分发候选 ZIP。前序 `rc.65` 记录保留。9E 生命周期与配置导入/导出验收见 [`docs/acceptance/9e-release-lifecycle.md`](./docs/acceptance/9e-release-lifecycle.md)、[`docs/acceptance/9e-config-import-export.md`](./docs/acceptance/9e-config-import-export.md)，解析质量见 [`docs/acceptance/9d-parsing-quality-regression.md`](./docs/acceptance/9d-parsing-quality-regression.md)、[`docs/acceptance/9d-lexical-recall-and-field-gate.md`](./docs/acceptance/9d-lexical-recall-and-field-gate.md) 与 [`docs/acceptance/9d-multiview-current-anchor.md`](./docs/acceptance/9d-multiview-current-anchor.md)，9F 展示/目标能力、终端投影与 Studio 验收见 [`docs/acceptance/9f-presentation-and-target-contracts.md`](./docs/acceptance/9f-presentation-and-target-contracts.md)、[`docs/acceptance/9f-terminal-projection.md`](./docs/acceptance/9f-terminal-projection.md)、[`docs/acceptance/9f-studio-workspace.md`](./docs/acceptance/9f-studio-workspace.md) 与 [`docs/decisions/0016-studio-workspace.md`](./docs/decisions/0016-studio-workspace.md)，9G 发版底座与候选记录见 [`docs/acceptance/9g-internal-beta-readiness.md`](./docs/acceptance/9g-internal-beta-readiness.md)。Runtime 工作台与开场身份宏验收见 [`docs/acceptance/9f-runtime-book-workspace.md`](./docs/acceptance/9f-runtime-book-workspace.md)、[`docs/acceptance/9f-opening-identity-macros.md`](./docs/acceptance/9f-opening-identity-macros.md)。
 
 ## 下一步
 
@@ -105,7 +105,7 @@ npm run build:candidate -- \
 
 1. **9E 后续**：Release 物理删除等待完整 ledger 对账、跨存储恢复与容量门禁；配置导入/导出已完成，不向宿主请求新局创建接口。
 2. **9F 后续**：完整 Studio、受控终端投影契约与配置导入/导出已交付；真实第三方 Adapter 接入通信投影与读回证明仍待后续。
-3. **9G 正式发布决策**：内部公测候选 `rc.65` 已收口；公开分发、License、`.dshcard` 导出和指定第三方卡兼容顺序仍待项目所有者决定。
+3. **9G 正式发布决策**：内部公测底座候选 `rc.65` 已收口（隔离 3382 现行为 9D 的 `rc.66` 迭代）；公开分发、License、`.dshcard` 导出和指定第三方卡兼容顺序仍待项目所有者决定。
 
 DSH-Tavern 宿主负责新建对局、对话分支与完整存档导入/导出；DSHT 插件只管理自己的配置、Release 与 Opening 数据，不以配置导入/导出替代宿主存档。
 

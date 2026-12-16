@@ -1,5 +1,10 @@
 import { createHash } from "node:crypto";
 
+import {
+  OPENING_RECALL_RULE_VERSION,
+  recallOpeningCandidates,
+  segmentOpeningSentences,
+} from "./opening-candidate-recall.mjs";
 import { MAX_OPENINGS } from "./opening-presets.mjs";
 import {
   cleanStructuredValue,
@@ -9,7 +14,7 @@ import {
 } from "./opening-state-hints.mjs";
 
 export const OPENING_EXTRACTION_SCHEMA_VERSION = 1;
-export const OPENING_EXTRACTION_RULE_VERSION = "opening-extraction-rules-v3";
+export const OPENING_EXTRACTION_RULE_VERSION = "opening-extraction-rules-v4";
 
 const MAX_CANDIDATES_PER_SLOT = 3;
 const MAX_EVIDENCE_REFS_PER_CANDIDATE = 3;
@@ -541,6 +546,8 @@ function stripPresentationMarkup(value) {
     .replace(/```(?:html|css|javascript|js|xml)?/giu, " ")
     .replace(/<\/?[a-z][^>]*>/giu, " ")
     .replace(/&(?:nbsp|amp|lt|gt|quot|#\d+|#x[0-9a-f]+);/giu, " ")
+    .replace(/\*\*([^\n*]{1,400})\*\*/gu, "$1")
+    .replace(/__([^\n_]{1,400})__/gu, "$1")
     .replace(/[ \t]+/g, " ")
     .replace(/\n{3,}/g, "\n\n")
     .trim();
@@ -558,6 +565,391 @@ function stripQuotedDialogue(value) {
     /“[^”]{0,400}”|"[^"\n]{0,400}"|「[^」]{0,400}」|『[^』]{0,400}』/gu,
     " ",
   );
+}
+
+function openingNarrativeAndStatus(value) {
+  const textValue = normalizeOpeningExtractionText(value, 12000);
+  const markers = [...textValue.matchAll(
+    /(?:^|\n)\s*[〔【\[]状态[〕】\]]\s*(?:\n|$)/gu,
+  )];
+  if (!markers.length) {
+    return { narrative: textValue, status: "" };
+  }
+  const marker = markers.at(-1);
+  const start = marker.index ?? 0;
+  const end = start + marker[0].length;
+  return {
+    narrative: textValue.slice(0, start).trim(),
+    status: textValue.slice(end).trim(),
+  };
+}
+
+function extractQuotedSegments(value) {
+  const segments = [];
+  for (const match of String(value || "").matchAll(
+    /“[^”]{0,400}”|"[^"\n]{0,400}"|「[^」]{0,400}」|『[^』]{0,400}』/gu,
+  )) {
+    segments.push(match[0].slice(1, -1).trim());
+  }
+  return segments;
+}
+
+function isDirectVocativeQuote(quote, alias) {
+  if (!quote || !alias || !/(?:你|您)/u.test(quote)) return false;
+  const escaped = escapeRegex(alias);
+  return new RegExp(
+    "^\\s*" + escaped + "(?:[，,！!：:、\\s]|$)",
+    "u",
+  ).test(quote);
+}
+
+function cleanCharacterNameValue(value) {
+  let name = normalizeOpeningExtractionText(value, 120)
+    .replace(/[`*_]/gu, "")
+    .replace(/^[\s#>:\-]+|[\s#*]+$/gu, "")
+    .replace(/^[「『“"'《]+|[」』”"'》]+$/gu, "")
+    .trim();
+  const parenthetical = name.match(/^(.+?)\s*[（(]([^）)]*)[）)]\s*$/u);
+  if (parenthetical) {
+    if (/(?:可换|可替换|提案|占位|示例|待定|placeholder|可选)/iu.test(
+      parenthetical[2],
+    )) {
+      return "";
+    }
+    name = parenthetical[1].trim();
+  }
+  if (/(?:可换|可替换|提案名|占位|placeholder)/iu.test(name)) return "";
+  if (/^\{\{\s*(?:user|player|char)\s*\}\}$/iu.test(name)) return "";
+  if (UNRESOLVED_IDENTITY_PLACEHOLDER.test(name)
+    && !isEntityPlaceholder(name)
+    && !/^\{\{\s*(?:user|player|char)\s*\}\}$/iu.test(name)) {
+    return "";
+  }
+  return name;
+}
+
+function isNonPersonRoleLabel(value) {
+  const label = normalizeOpeningExtractionText(value, 80)
+    .replace(/^[「『“"'《]+|[」』”"'》]+$/gu, "")
+    .trim();
+  return /^(?:第三者|未婚夫|未婚妻|男朋友|女朋友|男友|女友|原配|苦主|黄毛|男主|女主角?|主角|配角|人物|角色|登场人物|npc|character)$/iu.test(label);
+}
+
+function structuredEntryField(entry, pattern) {
+  for (const line of playerEntryLines(entry)) {
+    const match = line.match(pattern);
+    if (!match) continue;
+    const value = cleanStructuredValue(match[1], 240)
+      .replace(/\s+[\/／|｜]\s+.*$/u, "")
+      .trim();
+    if (!value || UNRESOLVED_IDENTITY_PLACEHOLDER.test(value)) continue;
+    return value;
+  }
+  return "";
+}
+
+function characterGender(entry) {
+  if (!entry || typeof entry !== "object") return "";
+  const value = structuredEntryField(
+    entry,
+    /^(?:性别|gender|sex)\s*[:：]\s*(.+)$/iu,
+  ).toLocaleLowerCase("zh-Hans-CN");
+  if (/^(?:女|女性|female|f)\b/iu.test(value) || /^女/u.test(value)) {
+    return "female";
+  }
+  if (/^(?:男|男性|male|m)\b/iu.test(value) || /^男/u.test(value)) {
+    return "male";
+  }
+  return "";
+}
+
+function nicknameAliasesFromEntry(entry) {
+  const textValue = entryScanText(entry);
+  const aliases = [];
+  for (const match of textValue.matchAll(
+    /(?:人称|叫他|叫她|称呼(?:他|她)?为|称为|绰号|别名|外号|昵称)\s*[「『“"]?([\p{Script=Han}A-Za-z0-9·]{2,8})(?=[，。；;：:、"'”」』\s]|$)/gu,
+  )) {
+    const alias = match[1].trim();
+    if (!alias
+      || unresolvedPlayerReference(alias)
+      || /^(?:过去|过来|回去|回来|起来|出去|进来|走开|不要|一起|一声|一下|一声不吭)/u.test(alias)) {
+      continue;
+    }
+    aliases.push(alias);
+  }
+  return aliases;
+}
+
+function escapeRegex(value) {
+  return value.replace(/[.*+?^${}()|[\]\\]/gu, "\\$&");
+}
+
+function unresolvedPlayerReference(value) {
+  const text = normalizeOpeningExtractionText(value, 120);
+  if (!text) return true;
+  if (UNRESOLVED_IDENTITY_PLACEHOLDER.test(text)) return true;
+  return /^(?:你|您|我|我们|你们|玩家|主角|主人公|用户|某人|自己|对方|user|player|you)$/iu.test(text);
+}
+
+function looksLikeTimeText(value) {
+  const text = normalizeOpeningExtractionText(value, 160);
+  if (!text || text.length > 48) return false;
+  TIME_PATTERN.lastIndex = 0;
+  const matched = TIME_PATTERN.test(text);
+  TIME_PATTERN.lastIndex = 0;
+  if (matched) return true;
+  return /(?:\d{1,4}\s*年|\d{1,2}\s*月|\d{1,2}\s*[日号]|\d{1,2}\s*[:：]\s*\d{2})/u.test(text);
+}
+
+function knownOtherCharacterNames(entries) {
+  const names = new Set();
+  for (const entry of entries) {
+    if (entry.entryType !== "character" || playerEntry(entry)) continue;
+    const name = characterName(entry);
+    if (name) names.add(name.toLocaleLowerCase("zh-Hans-CN"));
+  }
+  return names;
+}
+
+function inferNarratorCharacter(entries, selected) {
+  if (!selected?.opening || !selected.text) return null;
+  const { narrative } = openingNarrativeAndStatus(selected.text);
+  if (!narrative) return null;
+  const withoutQuotes = stripQuotedDialogue(narrative);
+  const youCount = (withoutQuotes.match(/[你您]/gu) || []).length;
+  const sheCount = (withoutQuotes.match(/她/gu) || []).length;
+  const heCount = (withoutQuotes.match(/他/gu) || []).length;
+  const characters = entries
+    .filter(entry => entry.enabled !== false
+      && entry.entryType === "character"
+      && !playerEntry(entry))
+    .map(entry => ({
+      entry,
+      name: characterName(entry),
+      aliases: entryAliases(entry),
+    }))
+    .filter(item => item.name
+      && !isNonPersonRoleLabel(item.name)
+      && !/^\{\{\s*(?:user|player|char)\s*\}\}$/iu.test(item.name));
+  if (!characters.length) return null;
+
+  if (youCount > 0) {
+    const quotes = extractQuotedSegments(selected.text);
+    const scored = characters.map(item => {
+      const aliases = uniqueTextList(
+        [item.name, ...item.aliases],
+        24,
+        100,
+      );
+      let score = 0;
+      for (const alias of aliases) {
+        for (const quote of quotes) {
+          if (isDirectVocativeQuote(quote, alias)) score += 1;
+        }
+        const directPattern = new RegExp(
+          "(?:叫|称呼|称)你(?:为|做)?\\s*[「『“']?"
+            + escapeRegex(alias),
+          "gu",
+        );
+        score += [...narrative.matchAll(directPattern)].length * 2;
+      }
+      return { ...item, score };
+    })
+      .filter(item => item.score > 0)
+      .sort((left, right) => right.score - left.score);
+    if (scored.length
+      && (scored.length === 1 || scored[0].score > scored[1].score)) {
+      return {
+        entry: scored[0].entry,
+        name: scored[0].name,
+        gender: characterGender(scored[0].entry),
+        ruleId: "opening.vocative-protagonist",
+        confidence: 0.88,
+      };
+    }
+  }
+
+  if (youCount <= 2 && sheCount + heCount >= 4) {
+    const targetGender = sheCount >= heCount ? "female" : "male";
+    const sentences = withoutQuotes
+      .split(/(?<=[。！？!?；;])/u)
+      .map(value => value.trim())
+      .filter(Boolean);
+    const lead = sentences.slice(0, 2).join("");
+    if (!lead) return null;
+    const matches = [];
+    for (const item of characters) {
+      const gender = characterGender(item.entry);
+      if (gender && gender !== targetGender) continue;
+      const aliases = uniqueTextList(
+        [item.name, ...item.aliases],
+        24,
+        100,
+      );
+      let index = -1;
+      let matched = "";
+      for (const alias of aliases) {
+        const at = lead.indexOf(alias);
+        if (at >= 0 && (index < 0
+          || at < index
+          || (at === index && alias.length > matched.length))) {
+          index = at;
+          matched = alias;
+        }
+      }
+      if (index >= 0) matches.push({ ...item, index, matched });
+    }
+    matches.sort((left, right) =>
+      left.index - right.index
+      || right.matched.length - left.matched.length);
+    if (matches.length
+      && (matches.length === 1 || matches[0].index < matches[1].index)) {
+      return {
+        entry: matches[0].entry,
+        name: matches[0].name,
+        gender: targetGender,
+        ruleId: "opening.third-person-protagonist",
+        confidence: 0.86,
+      };
+    }
+  }
+  return null;
+}
+
+function isPlausibleProtagonistName(value, knownOtherNames = new Set()) {
+  const name = normalizeOpeningExtractionText(value, 120)
+    .replace(/^[「『“"'《]+|[」』”"'》]+$/gu, "")
+    .trim();
+  if (!name || Array.from(name).length < 2 || name.length > 40) return false;
+  if (unresolvedPlayerReference(name)) return false;
+  if (!/^[\p{L}\p{M}·・'’\- ]+$/u.test(name)) return false;
+  if (/(?:老板|学生|老师|教师|医生|护士|工人|农民|警察|骑士|法师|战士|仆人|助手|管家|母亲|父亲|姐姐|妹妹|哥哥|弟弟|妻子|丈夫|女友|男友|朋友|同学|同事|上司|下属|主人|客人|顾客|孩子|少女|少年|男人|女人|男孩|女孩|团长|队长|主角|玩家|用户)$/u.test(name)) {
+    return false;
+  }
+  if (knownOtherNames.has(name.toLocaleLowerCase("zh-Hans-CN"))) {
+    return false;
+  }
+  return isPlausibleCharacterName(name);
+}
+
+function splitTimeLocationFrameClause(value) {
+  const clause = normalizeOpeningExtractionText(
+    String(value || "").replace(/\*\*/gu, ""),
+    120,
+  );
+  const separated = clause.match(/^(.{2,40}?)\s*的\s*(.{2,60})$/u);
+  if (separated && looksLikeTimeText(separated[1])) {
+    return {
+      time: normalizeOpeningExtractionText(separated[1], 160),
+      location: normalizeOpeningExtractionText(separated[2], 120),
+    };
+  }
+  return { time: "", location: clause };
+}
+
+function parseOpeningFrameStatements(
+  textValue,
+  { knownOtherNames = new Set() } = {},
+) {
+  const result = {
+    names: [],
+    identities: [],
+    times: [],
+    locations: [],
+  };
+  const text = normalizeOpeningExtractionText(textValue, 12000);
+  if (!text) return result;
+  const add = (list, value) => {
+    const normalized = normalizeOpeningExtractionText(value, 160);
+    if (!normalized) return;
+    const key = normalized.toLocaleLowerCase("zh-Hans-CN");
+    if (!list.some(item =>
+      item.toLocaleLowerCase("zh-Hans-CN") === key)) {
+      list.push(normalized);
+    }
+  };
+
+  const framePattern = /你将作为\s*([^，,。！？!?\n]{1,40})\s*[，,]\s*(?:于|在)\s*([^。！？!?\n]{2,80}?)\s*(?:开始|开场|展开|醒来|苏醒)/gu;
+  for (const match of text.matchAll(framePattern)) {
+    const role = normalizeOpeningExtractionText(match[1], 80)
+      .replace(/^[「『“"《]+|[」』”"》]+$/gu, "")
+      .trim();
+    if (role
+      && !unresolvedPlayerReference(role)
+      && isPlausibleIdentityValue(role)) {
+      add(result.identities, role);
+    }
+    const timeLocation = splitTimeLocationFrameClause(match[2]);
+    if (timeLocation.time) add(result.times, timeLocation.time);
+    if (timeLocation.location
+      && !unresolvedPlayerReference(timeLocation.location)
+      && isPlausibleLocation(timeLocation.location)) {
+      add(result.locations, timeLocation.location);
+    }
+  }
+
+  const roleNamePatterns = [
+    /(?:作为|身为)\s*[「『“"]([^」』”"]{2,60})[」』”"]\s*的\s*([^，,。！？!?\n]{1,40})\s*[，,]\s*你/gu,
+    /(?:作为|身为)\s*([\p{Script=Han}]{2,16})\s*的\s*([^，,。！？!?\n]{1,40})\s*[，,]\s*你/gu,
+  ];
+  for (const pattern of roleNamePatterns) {
+    for (const match of text.matchAll(pattern)) {
+      const role = normalizeOpeningExtractionText(match[1], 80).trim();
+      const name = normalizeOpeningExtractionText(match[2], 120).trim();
+      if (!isPlausibleIdentityValue(role)
+        || unresolvedPlayerReference(role)) {
+        continue;
+      }
+      add(result.identities, role);
+      if (isPlausibleProtagonistName(name, knownOtherNames)) {
+        add(result.names, name);
+      }
+    }
+  }
+  return result;
+}
+
+function isOpeningFrameSentence(value) {
+  const sentence = normalizeOpeningExtractionText(value, 240)
+    .replace(/\*\*/gu, "")
+    .trim();
+  return /^(?:你将作为|你将扮演)\s*[^。！？!?\n]{1,80}[，,]\s*(?:在|于)\s*[^。！？!?\n]{2,80}\s*(?:开始|开场|展开|醒来|苏醒)[。.!！]?$/u.test(sentence);
+}
+
+function buildOpeningRecallContext({
+  entries,
+  selected,
+  protagonistNames,
+}) {
+  const lexicon = [];
+  for (const entry of entries) {
+    if (entry.entryType === "character") {
+      for (const alias of entryAliases(entry)) {
+        lexicon.push({ term: alias, kind: "character" });
+      }
+    } else if (entry.entryType === "location") {
+      for (const name of locationNamesForEntry(entry)) {
+        lexicon.push({ term: name, kind: "location" });
+      }
+    }
+  }
+  for (const name of protagonistNames) {
+    if (name) lexicon.push({ term: name, kind: "player" });
+  }
+  const selectedRecall = selected.text
+    ? recallOpeningCandidates({
+        text: selected.text,
+        lexicon,
+        limitPerField: 5,
+      })
+    : null;
+  return {
+    selected: selectedRecall,
+  };
+}
+
+function recallSentencesFor(recall, slotId) {
+  return recall?.fields?.[slotId]?.candidates ?? [];
 }
 
 function openingKindFor(opening, openingCatalog) {
@@ -628,7 +1020,8 @@ function entryAliases(entry) {
     ...(Array.isArray(entry.keys) ? entry.keys : []),
     entry.title,
     ...titleParts,
-  ], 16, 120)
+    ...nicknameAliasesFromEntry(entry),
+  ], 24, 120)
     .filter(value => value.length >= 2)
     .filter(value => !/^\{\{\s*(?:user|player|char)\s*\}\}$/iu.test(value))
     .filter(value => !/^(?:人物|角色|登场人物|npc|character)$/iu.test(value));
@@ -751,7 +1144,13 @@ function playerNameFromEntry(entry) {
   return "";
 }
 
-function protagonistNameCandidates(entries, selected) {
+function protagonistNameCandidates(
+  card,
+  entries,
+  selected,
+  frame,
+  narratorProfile = null,
+) {
   const candidates = [];
   for (const entry of entries) {
     if (!playerEntry(entry)) continue;
@@ -771,14 +1170,109 @@ function protagonistNameCandidates(entries, selected) {
       [entryEvidence(entry)],
     ));
   }
+  if (selected.opening) {
+    for (const name of frame?.names || []) {
+      candidates.push(createCandidate(
+        "protagonist.displayName",
+        name,
+        "derived",
+        "opening.explicit-role-name",
+        0.92,
+        [openingEvidence(selected.opening)],
+      ));
+    }
+  }
+  const knownOtherNames = knownOtherCharacterNames(entries);
+  const namePatterns = [
+    /(?:^|[\n。！？!?，,])\s*你(?:叫|名叫|名为|本名是|的名字是|的姓名是|的称呼是)\s*[「『“"'《]?([\p{L}\p{M}·・'’\- ]{1,24}?)(?=[」』”"'》]?[，,。！？!?；;\n]|$)/gu,
+    /(?:^|[\n。！？!?，,])\s*(?:主角|玩家|主人公)(?:是|叫|名叫|名为)\s*[「『“"'《]?([\p{L}\p{M}·・'’\- ]{1,24}?)(?=[」』”"'》]?[，,。！？!?；;\n]|$)/gu,
+  ];
+  for (const source of cardFields(card)) {
+    if (!["description", "scenario"].includes(source.field)) continue;
+    for (const pattern of namePatterns) {
+      for (const match of source.value.matchAll(pattern)) {
+        const name = normalizeOpeningExtractionText(match[1], 120);
+        if (!isPlausibleProtagonistName(name, knownOtherNames)) continue;
+        candidates.push(createCandidate(
+          "protagonist.displayName",
+          name,
+          "card",
+          "card.explicit-player-name",
+          0.84,
+          [cardEvidence(source.field, source.label, source.value)],
+        ));
+      }
+    }
+  }
+  if (selected.opening && selected.text) {
+    for (const pattern of namePatterns) {
+      for (const match of selected.text.matchAll(pattern)) {
+        const name = normalizeOpeningExtractionText(match[1], 120);
+        if (!isPlausibleProtagonistName(name, knownOtherNames)) continue;
+        candidates.push(createCandidate(
+          "protagonist.displayName",
+          name,
+          "derived",
+          "opening.explicit-player-name",
+          0.88,
+          [openingEvidence(selected.opening)],
+        ));
+      }
+    }
+  }
+  if (candidates.filter(Boolean).length === 0
+    && narratorProfile?.name
+    && selected.opening) {
+    candidates.push(createCandidate(
+      "protagonist.displayName",
+      narratorProfile.name,
+      "derived",
+      narratorProfile.ruleId,
+      narratorProfile.confidence,
+      [
+        openingEvidence(selected.opening),
+        entryEvidence(narratorProfile.entry),
+      ],
+    ));
+  }
   return candidates.filter(Boolean);
 }
 
-function identityCandidates(card, entries, selected) {
+function identityCandidates(
+  card,
+  entries,
+  selected,
+  recall,
+  frame,
+  protagonistProfile = null,
+) {
   const candidates = [];
   if (selected.opening && NON_NARRATIVE_OPENING_KINDS.has(selected.kind)) {
     return candidates;
   }
+  const addIdentityMatches = (
+    textValue,
+    origin,
+    ruleId,
+    confidence,
+    ref,
+    patterns,
+  ) => {
+    for (const candidate of candidateMatches(
+      "protagonist.identity",
+      textValue,
+      origin,
+      ruleId,
+      confidence,
+      ref,
+      patterns,
+    )) {
+      if (isPlausibleIdentityValue(candidate.value)
+        && !unresolvedPlayerReference(candidate.value)) {
+        candidates.push(candidate);
+      }
+    }
+  };
   for (const entry of entries) {
     if (!playerEntry(entry)) continue;
     const value = structuredPlayerField(
@@ -795,65 +1289,121 @@ function identityCandidates(card, entries, selected) {
       [entryEvidence(entry)],
     ));
   }
+  if (protagonistProfile?.entry) {
+    const value = structuredEntryField(
+      protagonistProfile.entry,
+      /^(?:身份|职业|角色定位|角色身份|身份设定|role|occupation|identity)\s*[:：]\s*(.+)$/iu,
+    );
+    if (value
+      && isPlausibleIdentityValue(value)
+      && !unresolvedPlayerReference(value)) {
+      candidates.push(createCandidate(
+        "protagonist.identity",
+        value,
+        "worldbook",
+        "worldbook.narrator-entry-identity",
+        0.88,
+        [entryEvidence(protagonistProfile.entry)],
+      ));
+    }
+  }
+  if (selected.opening) {
+    for (const value of frame?.identities || []) {
+      candidates.push(createCandidate(
+        "protagonist.identity",
+        value,
+        "derived",
+        "opening.explicit-role-identity",
+        0.94,
+        [openingEvidence(selected.opening)],
+      ));
+    }
+  }
   const patterns = [
     /(?:(?<![与和跟同])你是|你是一位|你是一名|你将扮演(?:一位|一名)?|玩家(?:是|扮演)(?:一位|一名)?|你的身份(?:是|为)?)\s*([^\n，,。！？!?；;]{2,100})/giu,
     /(?:^|[\n。.!?])\s*you are (?:a |an |the )?([^\n,.!?;]{2,100})/giu,
   ];
+  const explicitPatterns = [
+    /(?:作为|身为)\s*[「『“"]([^」』”"]{2,60})[」』”"]\s*的\s*[^，,。！？!?\n]{1,40}\s*[，,]\s*你/gu,
+    /(?:作为|身为)\s*([\p{Script=Han}]{2,16})\s*的\s*[^，,。！？!?\n]{1,40}\s*[，,]\s*你/gu,
+    /你将(?:作为|扮演)\s*([^，,。！？!?\n]{2,40})\s*[，,]\s*(?:在|于)/gu,
+    /你(?:将|要)?扮演\s*[「『“"]([^」』”"]{2,60})[」』”"]/gu,
+    /你的?身份(?:是|为)?\s*[「『“"]([^」』”"]{2,60})[」』”"]/gu,
+  ];
+  const allPatterns = [...patterns, ...explicitPatterns];
   const rolePatterns = [
     /(?:你(?:叫|是|作为|身为)[^。！？\n]{0,30}[。！？\n]\s*)([\p{Script=Han}]{1,12}(?:独苗|独子|独女|少爷|小姐|公子|千金|少主|继承人))/gu,
   ];
   for (const source of cardFields(card)) {
     if (!["description", "scenario", "personality"].includes(source.field)) continue;
-    candidates.push(...candidateMatches(
-      "protagonist.identity",
+    addIdentityMatches(
       source.value,
       "card",
       "card.explicit-player-identity",
       source.field === "personality" ? 0.72 : 0.84,
       cardEvidence(source.field, source.label, source.value),
-      patterns,
-    ).filter(candidate => isPlausibleIdentityValue(candidate.value)));
+      allPatterns,
+    );
     if (source.field === "description") {
-      candidates.push(...candidateMatches(
-        "protagonist.identity",
+      addIdentityMatches(
         source.value,
         "card",
         "card.player-role-phrase",
         0.68,
         cardEvidence(source.field, source.label, source.value),
         rolePatterns,
-      ).filter(candidate => isPlausibleIdentityValue(candidate.value)));
+      );
     }
   }
   for (const entry of entries) {
     if (!["character", "culture"].includes(entry.entryType)) continue;
-    candidates.push(...candidateMatches(
-      "protagonist.identity",
+    addIdentityMatches(
       entry.excerpt,
       "worldbook",
       "worldbook.explicit-player-identity",
       0.7,
       entryEvidence(entry),
-      patterns,
-    ).filter(candidate => isPlausibleIdentityValue(candidate.value)));
+      allPatterns,
+    );
   }
   if (selected.text) {
-    candidates.push(...candidateMatches(
+    const openingRef = openingEvidence(selected.opening);
+    addIdentityMatches(
+      selected.text,
+      "derived",
+      "opening.explicit-player-identity",
+      0.9,
+      openingRef,
+      explicitPatterns,
+    );
+    for (const sentence of recallSentencesFor(
+      recall?.selected,
       "protagonist.identity",
+    )) {
+      addIdentityMatches(
+        sentence.text,
+        "derived",
+        "opening.recalled-player-identity",
+        0.84,
+        openingRef,
+        allPatterns,
+      );
+    }
+    addIdentityMatches(
       selected.text,
       "derived",
       "opening.explicit-player-identity",
       0.78,
-      openingEvidence(selected.opening),
+      openingRef,
       patterns,
-    ).filter(candidate => isPlausibleIdentityValue(candidate.value)));
+    );
   }
   return candidates;
 }
 
 function isPlausibleIdentityValue(value) {
   const identity = normalizeOpeningExtractionText(value, 120);
-  if (!identity || identity.length < 2 || identity.length > 60) return false;
+  if (!identity || identity.length < 2 || identity.length > 120) return false;
   if (/^(?:普通|好|旧|男|女|\u4f34\u4fa3)?(?:朋友|同学|恋人|未婚妻|未婚夫|妻子|丈夫|母亲|父亲|姐姐|妹妹|哥哥|弟弟)$/u.test(identity)) {
     return false;
   }
@@ -871,6 +1421,7 @@ function isPlausibleIdentityValue(value) {
 function isNarrativeMetadata(value) {
   const line = normalizeOpeningExtractionText(value, 240);
   if (!line) return true;
+  if (isOpeningFrameSentence(line)) return true;
   if (/^#{1,6}\s/u.test(line)) return true;
   if (/^(?:day|turn|chapter|scene)\s*[0-9:：/_-]*/iu.test(line)) return true;
   if (/^(?:日|夜|昼|晨|清晨|上午|中午|下午|傍晚|黄昏|晚上|深夜)$/u.test(line)) {
@@ -887,8 +1438,49 @@ function isNarrativeMetadata(value) {
   return false;
 }
 
-function situationFromSelectedOpening(opening, textValue) {
-  const cleaned = stripPresentationMarkup(textValue)
+function firstStatusPlace(value) {
+  const line = cleanStructuredValue(value, 240);
+  if (!line) return "";
+  const first = line.split(/[，,；;。]/u)
+    .map(part => part.trim())
+    .find(Boolean) || "";
+  const normalized = trimLocationLead(first);
+  return normalized && isPlausibleLocation(normalized) ? normalized : "";
+}
+
+function statusLocationFromState(state, protagonistProfile = null) {
+  if (!state) return "";
+  const she = cleanStructuredValue(state.sheLocation, 240);
+  const he = cleanStructuredValue(state.heLocation, 240);
+  const withProtagonist = value =>
+    /(?:和你(?:一起|在一起)?|与你(?:一起|同处)?|同处|在一起|在你身边|同在一处)/u.test(value);
+  let chosen = "";
+  if (protagonistProfile?.gender === "female") {
+    chosen = firstStatusPlace(she);
+  } else if (protagonistProfile?.gender === "male") {
+    if (withProtagonist(she)) chosen = firstStatusPlace(she);
+    else if (withProtagonist(he)) chosen = firstStatusPlace(he);
+  } else if (withProtagonist(she)) {
+    chosen = firstStatusPlace(she);
+  } else if (withProtagonist(he)) {
+    chosen = firstStatusPlace(he);
+  }
+  return chosen;
+}
+
+function currentSituationLocation(state, protagonistProfile = null) {
+  const structured = cleanStructuredValue(state?.location, 120);
+  if (structured && isPlausibleLocation(structured)) return structured;
+  return statusLocationFromState(state, protagonistProfile);
+}
+
+function situationFromSelectedOpening(
+  opening,
+  textValue,
+  maxTailSentences = 3,
+) {
+  const { narrative } = openingNarrativeAndStatus(textValue);
+  const cleaned = stripPresentationMarkup(narrative)
     .replace(/\{\{\s*(?:user|player)\s*\}\}|\{\s*(?:user|player)\s*\}/giu, "你")
     .replace(/^\s*(?:【[^】]{1,24}】|\[[^\]]{1,24}\])\s*/u, "");
   if (!cleaned || /(?:HTML\s*展示内容|不包含可直接作为叙事的开场文本)/iu.test(cleaned)) {
@@ -902,21 +1494,36 @@ function situationFromSelectedOpening(opening, textValue) {
       .filter(line => line && !isNarrativeMetadata(line))
       .join(" "))
     .filter(Boolean);
-  const sentences = paragraphs
-    .flatMap(value => value.split(/(?<=[。！？!?；;])/u))
+  if (!paragraphs.length) return "";
+  const sentences = segmentOpeningSentences(paragraphs.join("\n\n"))
+    .map(item => item.text)
     .map(value => value.trim())
-    .filter(Boolean);
+    .filter(sentence =>
+      sentence && !isOpeningFrameSentence(sentence));
+  if (!sentences.length) return "";
   const selectedSentences = [];
   let length = 0;
-  for (const sentence of sentences) {
-    if (selectedSentences.length >= 2 || length + sentence.length > MAX_SITUATION) {
+  for (let index = sentences.length - 1; index >= 0; index -= 1) {
+    const sentence = sentences[index];
+    if (selectedSentences.length >= maxTailSentences) {
       break;
     }
-    selectedSentences.push(sentence);
+    if (length + sentence.length > MAX_SITUATION) {
+      if (selectedSentences.length === 0) {
+        selectedSentences.unshift(normalizeOpeningExtractionText(
+          sentence.slice(-MAX_SITUATION),
+          MAX_SITUATION,
+        ));
+      }
+      break;
+    }
+    selectedSentences.unshift(sentence);
     length += sentence.length;
+    if (length >= 32 && selectedSentences.length >= 2) break;
   }
   const situation = normalizeOpeningExtractionText(
-    selectedSentences.join("") || paragraphs[0] || cleaned,
+    selectedSentences.join("")
+      || normalizeOpeningExtractionText(sentences[0], MAX_SITUATION),
     MAX_SITUATION,
   );
   return isNarrativeSituation(situation) ? situation : "";
@@ -933,7 +1540,7 @@ function isNarrativeSituation(value) {
   return situation.length >= 12 && situation.length <= MAX_SITUATION;
 }
 
-function situationCandidates(card, selected) {
+function situationCandidates(card, selected, protagonistProfile = null) {
   if (selected.opening && NON_NARRATIVE_OPENING_KINDS.has(selected.kind)) return [];
   const state = selected.state || {};
   const stateSituation = isNarrativeSituation(state.situation)
@@ -950,23 +1557,42 @@ function situationCandidates(card, selected) {
     )].filter(Boolean);
   }
   if (selected.text) {
+    const structuredLocation = cleanStructuredValue(state.location, 120);
     const situation = situationFromSelectedOpening(
       selected.opening,
       selected.text,
+      structuredLocation ? 1 : 3,
     );
-    const stateSummary = stateSituationSummary(state);
-    if (stateSummary
-      && state.location
-      && situation
-      && !situation.includes(state.location)) {
-      return [createCandidate(
-        "scene.situation",
-        stateSummary,
-        "derived",
-        "opening.structured-situation-summary",
-        0.86,
-        [openingEvidence(selected.opening)],
-      )].filter(Boolean);
+    const location = currentSituationLocation(state, protagonistProfile);
+    const time = stateTimeLabel(state);
+    const stateSummary = stateSituationSummary({
+      ...state,
+      ...(location ? { location } : {}),
+    });
+    if (situation && stateSummary) {
+      const prefix = [];
+      if (location && !situation.includes(location)) {
+        prefix.push("当前场景：" + location);
+      }
+      if (time && !situation.includes(time)) {
+        prefix.push("当前时间：" + time);
+      }
+      if (prefix.length) {
+        const combined = normalizeOpeningExtractionText(
+          prefix.join("；") + "。" + situation,
+          MAX_SITUATION,
+        );
+        if (isNarrativeSituation(combined)) {
+          return [createCandidate(
+            "scene.situation",
+            combined,
+            "derived",
+            "opening.structured-situation-summary",
+            0.86,
+            [openingEvidence(selected.opening)],
+          )].filter(Boolean);
+        }
+      }
     }
     if (!situation && stateSummary) {
       return [createCandidate(
@@ -1011,9 +1637,18 @@ function isPlausibleLocation(value) {
   if (/^(?:地点资料|场景资料|位置资料|地点|场景|位置|place|location|setting)$/iu.test(location)) {
     return false;
   }
+  if (/^(?:未知|无|不详|不清楚|不在|未定|不明)$/u.test(location)) return false;
   if (/(?:版本|正则|日志|台词|物品|关系动态|主角|推荐使用|请确认|请提供)/iu.test(location)) {
     return false;
   }
+  if (/(?:举着|拿着|绕着|推开|打开|关上|走到|回到|来到|说道|问道|喊道|笑道|掏出|刷卡|听见|看见|响起|震动)/u.test(location)) {
+    return false;
+  }
+  if (/(?:有(?:一)?(?:家|座|间|处|个)|等下|等会儿|叫你|喊你|叫巷|就在|一桌旧识)/u.test(location)) {
+    return false;
+  }
+  if (/(?:^|[^现正存])在/u.test(location)) return false;
+  if (/^[的着了地]/u.test(location)) return false;
   if (/(?:怀里|怀抱|脸蛋|小脸|脸肉|肉里|温水里|水里|梦里|心里|嘴里|手里|眼里|身上|腿上|脚上|房门的时候|的时候|之后|之前|瞬间|突然|已经|正在|不由|忍不住|还没|似乎|仿佛)/iu.test(location)) {
     return false;
   }
@@ -1117,10 +1752,18 @@ function entryLocationName(entry) {
 
 function trimLocationLead(value) {
   let current = normalizeOpeningExtractionText(value, 120);
-  for (let index = 0; index < 4; index += 1) {
+  for (let index = 0; index < 6; index += 1) {
     const next = current
       .replace(
+        /^(?:(?:今天|今日|当天|昨日|翌日|次日|今晚|今夜|当晚)\s*(?:凌晨|黎明|清晨|早晨|上午|中午|正午|下午|午后|傍晚|黄昏|晚上|夜晚|夜里|深夜|午夜)?|(?:凌晨|黎明|清晨|早晨|上午|中午|正午|下午|午后|傍晚|黄昏|晚上|夜晚|夜里|深夜|午夜|春天|春季|夏天|夏季|秋天|秋季|冬天|冬季|monday|tuesday|wednesday|thursday|friday|saturday|sunday|dawn|morning|noon|afternoon|dusk|evening|night|midnight|spring|summer|autumn|winter))(?:\s*的\s*|\s+)/iu,
+        "",
+      )
+      .replace(
         /^(?:(?:故事始于|故事发生(?:在)?|背景设定(?:在)?|设定在|你|他|她|我们|玩家|正在|刚刚|已经|来到|走进|进入|身处|抵达|住在|前往|回到|返回|站在|在|于|把|将|这|那)+|(?:you|he|she|we|they|at|in|on|to|from|the|a|an)\s+)/iu,
+        "",
+      )
+      .replace(
+        /^(?:这里|那里|这儿|那儿|当前|此时|此刻|就在|就|到|在|于|从|往|向|去|回)\s*/u,
         "",
       )
       .trim();
@@ -1132,19 +1775,28 @@ function trimLocationLead(value) {
 
 function locationCaptures(textValue) {
   const values = [];
+  const unquoted = stripQuotedDialogue(textValue);
+  const clauses = unquoted
+    .split(/[。！？!?；;\n，,]/u)
+    .map(value => value.trim())
+    .filter(Boolean);
   const explicitPatterns = [
     /(?:地点|场景|位置)\s*[:：]\s*([^\n，。；！？!?;]{2,40})/gmu,
     /(?:位于|坐落于|来到|走进|进入|进了|进到|推开|身处|抵达|住在|前往|回到|返回|站在)\s*[：:]?\s*([^\n，。；！？!?;]{2,40})/giu,
     /(?:location|setting|place)\s*[:：]\s*([^\n,.;!?]{2,60})/gi,
   ];
-  for (const pattern of explicitPatterns) {
-    for (const match of textValue.matchAll(pattern)) {
-      values.push(match[1]);
+  for (const clause of clauses) {
+    for (const pattern of explicitPatterns) {
+      for (const match of clause.matchAll(pattern)) {
+        values.push(match[1]);
+      }
     }
   }
   const nounPattern = /([\p{Script=Han}0-9A-Za-z_·'\-\s]{1,40}(?:旅店|旅馆|酒店|客栈|公寓|宅邸|庄园|学校|学院|大学|医院|公司|咖啡馆|酒吧|餐厅|小镇|城市|村庄|岛屿|港口|车站|机场|宫殿|城堡|森林|沙漠|洞穴|楼|阁|院|府|宅|馆|店|厅|堂|房间|房|屋|室|码头|街|巷|坊|教室|办公室|办公楼|教学楼|走廊|宿舍|食堂|操场|图书馆|实验室|公安分局|分局|派出所|警局|inn|hotel|hostel|apartment|manor|school|college|university|hospital|company|cafe|bar|restaurant|town|city|village|island|port|station|airport|palace|castle|forest|desert|cave))/giu;
-  for (const match of textValue.matchAll(nounPattern)) {
-    values.push(match[1]);
+  for (const clause of clauses) {
+    for (const match of clause.matchAll(nounPattern)) {
+      values.push(match[1]);
+    }
   }
   const unique = uniqueTextList(
     values.map(trimLocationLead).filter(isPlausibleLocation),
@@ -1167,70 +1819,149 @@ function locationCaptures(textValue) {
   return (specific.length ? specific : unique).slice(0, MAX_CANDIDATES_PER_SLOT);
 }
 
-function locationCandidates(card, entries, selected) {
+function locationCandidates(
+  card,
+  entries,
+  selected,
+  recall,
+  frame,
+  protagonistProfile = null,
+) {
   const candidates = [];
   if (selected.opening && NON_NARRATIVE_OPENING_KINDS.has(selected.kind)) {
     return candidates;
   }
   const stateLocation = cleanStructuredValue(selected.state?.location, 120);
   if (stateLocation && isPlausibleLocation(stateLocation)) {
-    candidates.push(createCandidate(
+    return [createCandidate(
       "scene.location",
       stateLocation,
       "derived",
       "opening.structured-current-location",
       0.94,
       [openingEvidence(selected.opening)],
-    ));
-    if (candidates.some(Boolean)) return candidates.filter(Boolean);
+    )].filter(Boolean);
+  }
+  if (selected.opening && frame?.locations?.length) {
+    return frame.locations.map(value => createCandidate(
+      "scene.location",
+      value,
+      "derived",
+      "opening.explicit-frame-location",
+      0.94,
+      [openingEvidence(selected.opening)],
+    )).filter(Boolean);
+  }
+  const statusLocation = statusLocationFromState(
+    selected.state,
+    protagonistProfile,
+  );
+  if (statusLocation) {
+    return [createCandidate(
+      "scene.location",
+      statusLocation,
+      "derived",
+      "opening.structured-status-location",
+      0.94,
+      [openingEvidence(selected.opening)],
+    )].filter(Boolean);
   }
   if (selected.text) {
-    const locationEntries = referencedEntries(entries, selected.text, "location")
-      .sort((left, right) => {
-        const lower = selected.text.toLocaleLowerCase("zh-Hans-CN");
+    const { narrative } = openingNarrativeAndStatus(selected.text);
+    const tailLength = 1600;
+    const tail = narrative.slice(-tailLength);
+    const scopes = tail && tail !== narrative
+      ? [{
+          text: tail,
+          minIndex: Math.max(0, narrative.length - tailLength),
+          maxIndex: narrative.length,
+        }, {
+          text: narrative,
+          minIndex: 0,
+          maxIndex: narrative.length,
+        }]
+      : [{
+          text: narrative,
+          minIndex: 0,
+          maxIndex: narrative.length,
+        }];
+    for (const scope of scopes) {
+      const scopeLower = scope.text.toLocaleLowerCase("zh-Hans-CN");
+      const locationEntries = referencedEntries(
+        entries,
+        scope.text,
+        "location",
+      ).sort((left, right) => {
         const leftIndex = locationNamesForEntry(left)
-          .map(name => lower.indexOf(name.toLocaleLowerCase("zh-Hans-CN")))
+          .map(name => scopeLower.indexOf(
+            name.toLocaleLowerCase("zh-Hans-CN"),
+          ))
           .filter(index => index >= 0)
           .sort((a, b) => a - b)[0] ?? Number.MAX_SAFE_INTEGER;
         const rightIndex = locationNamesForEntry(right)
-          .map(name => lower.indexOf(name.toLocaleLowerCase("zh-Hans-CN")))
+          .map(name => scopeLower.indexOf(
+            name.toLocaleLowerCase("zh-Hans-CN"),
+          ))
           .filter(index => index >= 0)
           .sort((a, b) => a - b)[0] ?? Number.MAX_SAFE_INTEGER;
         return leftIndex - rightIndex;
       });
-    for (const entry of locationEntries) {
-      const lower = selected.text.toLocaleLowerCase("zh-Hans-CN");
-      const value = locationNamesForEntry(entry)
-        .filter(name => lower.includes(name.toLocaleLowerCase("zh-Hans-CN")))
-        .sort((left, right) =>
-          right.length - left.length
-          || lower.indexOf(left.toLocaleLowerCase("zh-Hans-CN"))
-            - lower.indexOf(right.toLocaleLowerCase("zh-Hans-CN")))[0]
-        || entryLocationName(entry);
-      if (!value) continue;
-      candidates.push(createCandidate(
+      for (const entry of locationEntries) {
+        const value = locationNamesForEntry(entry)
+          .filter(name =>
+            scopeLower.includes(name.toLocaleLowerCase("zh-Hans-CN")))
+          .sort((left, right) =>
+            right.length - left.length
+            || scopeLower.indexOf(left.toLocaleLowerCase("zh-Hans-CN"))
+              - scopeLower.indexOf(right.toLocaleLowerCase("zh-Hans-CN")))[0]
+          || entryLocationName(entry);
+        if (!value) continue;
+        candidates.push(createCandidate(
+          "scene.location",
+          value,
+          "worldbook",
+          "worldbook.opening-location-entry",
+          0.88,
+          [entryEvidence(entry), openingEvidence(selected.opening)],
+        ));
+      }
+      if (candidates.length > 0) return candidates.filter(Boolean);
+      for (const sentence of recallSentencesFor(
+        recall?.selected,
         "scene.location",
-        value,
-        "worldbook",
-        "worldbook.opening-location-entry",
-        0.88,
-        [entryEvidence(entry), openingEvidence(selected.opening)],
-      ));
+      )) {
+        if (sentence.start < scope.minIndex
+          || sentence.start >= scope.maxIndex) {
+          continue;
+        }
+        for (const value of locationCaptures(sentence.text)) {
+          candidates.push(createCandidate(
+            "scene.location",
+            value,
+            "derived",
+            "opening.recalled-location-phrase",
+            sentence.start >= scope.maxIndex - 1600 ? 0.84 : 0.74,
+            [openingEvidence(selected.opening)],
+          ));
+        }
+      }
+      if (candidates.length > 0) return candidates.filter(Boolean);
+      for (const value of locationCaptures(scope.text)) {
+        candidates.push(createCandidate(
+          "scene.location",
+          value,
+          "derived",
+          "opening.location-phrase",
+          0.68,
+          [openingEvidence(selected.opening)],
+        ));
+      }
+      if (candidates.length > 0) {
+        return candidates.filter((candidate, index, list) =>
+          candidate
+          && list.findIndex(item => item?.value === candidate.value) === index);
+      }
     }
-    if (candidates.length > 0) return candidates.filter(Boolean);
-    for (const value of locationCaptures(selected.text)) {
-      candidates.push(createCandidate(
-        "scene.location",
-        value,
-        "derived",
-        "opening.location-phrase",
-        0.68,
-        [openingEvidence(selected.opening)],
-      ));
-    }
-    return candidates.filter((candidate, index, list) =>
-      candidate
-      && list.findIndex(item => item?.value === candidate.value) === index);
   }
   for (const entry of entries.filter(item => item.entryType === "location")) {
     const value = entryLocationName(entry);
@@ -1320,24 +2051,249 @@ function timeValuesFromNarrative(textValue) {
   return result;
 }
 
-function timeCandidates(card, selected) {
+function parseClockNumber(value) {
+  const textValue = normalizeOpeningExtractionText(value, 12);
+  if (/^\d{1,3}$/u.test(textValue)) return Number(textValue);
+  const digits = new Map([
+    ["零", 0],
+    ["一", 1],
+    ["二", 2],
+    ["两", 2],
+    ["三", 3],
+    ["四", 4],
+    ["五", 5],
+    ["六", 6],
+    ["七", 7],
+    ["八", 8],
+    ["九", 9],
+  ]);
+  let total = 0;
+  let current = 0;
+  for (const char of textValue) {
+    if (digits.has(char)) {
+      current = digits.get(char);
+    } else if (char === "十") {
+      total += (current || 1) * 10;
+      current = 0;
+    } else {
+      return NaN;
+    }
+  }
+  return total + current;
+}
+
+function daypartClockBias(value) {
+  const textValue = normalizeOpeningExtractionText(value, 80);
+  if (/(?:凌晨|黎明|清晨|早晨|上午)/u.test(textValue)) return "am";
+  if (/(?:中午|正午)/u.test(textValue)) return "noon";
+  if (/(?:下午|午后|傍晚|黄昏|晚上|夜晚|夜里|深夜|午夜)/u.test(textValue)) {
+    return "pm";
+  }
+  return "";
+}
+
+function clockMinutesFor(hour, minute, bias, referenceMinutes) {
+  if (!Number.isSafeInteger(hour) || !Number.isSafeInteger(minute)
+    || hour < 0 || hour > 23 || minute < 0 || minute > 59) {
+    return null;
+  }
+  let normalizedHour = hour;
+  if (hour <= 12) {
+    if (bias === "am") {
+      normalizedHour = hour === 12 ? 0 : hour;
+    } else if (bias === "noon") {
+      normalizedHour = 12;
+    } else if (bias === "pm") {
+      normalizedHour = hour === 12 ? 12 : hour + 12;
+    } else if (Number.isFinite(referenceMinutes)) {
+      if (referenceMinutes >= 12 * 60 && hour < 12) {
+        normalizedHour = hour + 12;
+      } else if (referenceMinutes < 12 * 60 && hour >= 12) {
+        normalizedHour = hour % 12;
+      }
+    }
+  }
+  return normalizedHour * 60 + minute;
+}
+
+function clockMentionsFromNarrative(textValue, referenceMinutes) {
+  const { narrative } = openingNarrativeAndStatus(textValue);
+  const tail = narrative.slice(-1600);
+  const segments = tail
+    .split(/(?<=[。！？!?；;\n])/u)
+    .map(value => value.trim())
+    .filter(Boolean);
+  const mentions = [];
+  const pattern = /(?:(凌晨|黎明|清晨|早晨|上午|中午|正午|下午|午后|傍晚|黄昏|晚上|夜晚|夜里|深夜|午夜)\s*)?(?:([0-9零一二两三四五六七八九十]{1,3})\s*点\s*(半|过一刻|过三刻|过[零一二两三四五六七八九十0-9]{1,3}分?|整|钟)?|([01]?\d|2[0-3])\s*[:：]\s*([0-5]\d))/gu;
+  for (const segment of segments) {
+    if (/(?:昨天|昨日|昨夜|明天|明日|明晚|次日|翌日|后天|前天|曾经|当年|回忆)/u.test(segment)) {
+      continue;
+    }
+    for (const match of segment.matchAll(pattern)) {
+      const daypart = match[1] || "";
+      let hour = NaN;
+      let minute = 0;
+      if (match[4] !== undefined) {
+        hour = Number(match[4]);
+        minute = Number(match[5]);
+      } else {
+        if (match[2] === "一" && !daypart && !match[3]) continue;
+        hour = parseClockNumber(match[2]);
+        const suffix = match[3] || "";
+        if (suffix === "半") minute = 30;
+        else if (suffix === "过一刻") minute = 15;
+        else if (suffix === "过三刻") minute = 45;
+        else if (suffix.startsWith("过")) {
+          minute = parseClockNumber(suffix.slice(1).replace(/分$/u, ""));
+        }
+      }
+      const minutes = clockMinutesFor(
+        hour,
+        minute,
+        daypartClockBias(daypart || segment),
+        referenceMinutes,
+      );
+      if (minutes === null) continue;
+      mentions.push({
+        minutes,
+        phrase: match[0].trim(),
+        index: match.index ?? 0,
+      });
+    }
+  }
+  return mentions;
+}
+
+function statusClockReference(stateTime) {
+  const textValue = normalizeOpeningExtractionText(stateTime, 160);
+  const numeric = textValue.match(/(\d{1,2})\s*[:：]\s*(\d{2})/u);
+  if (numeric) {
+    const hour = Number(numeric[1]);
+    const minute = Number(numeric[2]);
+    if (hour <= 23 && minute <= 59) {
+      return hour * 60 + minute;
+    }
+  }
+  const mentions = clockMentionsFromNarrative(textValue, NaN);
+  return mentions.length ? mentions[0].minutes : NaN;
+}
+
+function detectNarrativeClockConflict(textValue, stateTime) {
+  const referenceMinutes = statusClockReference(stateTime);
+  const mentions = clockMentionsFromNarrative(textValue, referenceMinutes);
+  if (mentions.length < 2) return null;
+  for (let index = 1; index < mentions.length; index += 1) {
+    const previous = mentions[index - 1];
+    const current = mentions[index];
+    if (current.minutes < previous.minutes
+      && previous.minutes - current.minutes <= 240) {
+      return { previous, current };
+    }
+  }
+  return null;
+}
+
+function conflictingTimeLabel(conflict, stateTime) {
+  if (!conflict?.previous) return "";
+  const minutes = conflict.previous.minutes;
+  const hour = String(Math.floor(minutes / 60) % 24).padStart(2, "0");
+  const minute = String(minutes % 60).padStart(2, "0");
+  const clock = hour + ":" + minute;
+  const statusClock = normalizeOpeningExtractionText(stateTime, 160)
+    .match(/\d{1,2}\s*[:：]\s*\d{2}/u)?.[0];
+  if (statusClock) {
+    return normalizeOpeningExtractionText(
+      stateTime.replace(statusClock, clock),
+      160,
+    );
+  }
+  const daypart = normalizeOpeningExtractionText(stateTime, 160)
+    .match(/(?:凌晨|黎明|清晨|早晨|上午|中午|正午|下午|午后|傍晚|黄昏|晚上|夜晚|夜里|深夜|午夜)/u)?.[0] || "";
+  return normalizeOpeningExtractionText(
+    (daypart ? daypart + " " : "") + clock,
+    160,
+  );
+}
+
+function timeCandidates(card, selected, recall, frame) {
   const candidates = [];
   if (selected.opening && NON_NARRATIVE_OPENING_KINDS.has(selected.kind)) {
     return candidates;
   }
   const stateTime = stateTimeLabel(selected.state);
   if (stateTime) {
-    return [createCandidate(
+    const openingRef = openingEvidence(selected.opening);
+    const candidates = [createCandidate(
       "scene.time",
       stateTime,
       "derived",
       "opening.structured-current-time",
       0.94,
-      [openingEvidence(selected.opening)],
-    )].filter(Boolean);
+      [openingRef],
+    )];
+    const conflict = detectNarrativeClockConflict(selected.text, stateTime);
+    if (conflict) {
+      const label = conflictingTimeLabel(conflict, stateTime);
+      if (label && label !== stateTime) {
+        candidates.push(createCandidate(
+          "scene.time",
+          label,
+          "derived",
+          "opening.narrative-time-conflict",
+          0.62,
+          [openingRef],
+        ));
+      }
+    }
+    return candidates.filter(Boolean);
+  }
+  if (selected.opening && frame?.times?.length) {
+    return frame.times.slice(0, MAX_CANDIDATES_PER_SLOT)
+      .map(value => createCandidate(
+        "scene.time",
+        value,
+        "derived",
+        "opening.explicit-frame-time",
+        0.94,
+        [openingEvidence(selected.opening)],
+      ))
+      .filter(Boolean);
   }
   if (selected.text) {
-    for (const match of timeValuesFromNarrative(selected.text).slice(0, MAX_CANDIDATES_PER_SLOT)) {
+    const openingRef = openingEvidence(selected.opening);
+    const baselineTimes = timeValuesFromNarrative(selected.text)
+      .slice(0, MAX_CANDIDATES_PER_SLOT);
+    const baselineKeys = new Set(
+      baselineTimes.map(match =>
+        match.value.toLocaleLowerCase("zh-Hans-CN")),
+    );
+    for (const sentence of recallSentencesFor(
+      recall?.selected,
+      "scene.time",
+    )) {
+      for (const match of timeValuesFromNarrative(sentence.text)
+        .slice(0, MAX_CANDIDATES_PER_SLOT)) {
+        if (!baselineKeys.has(
+          match.value.toLocaleLowerCase("zh-Hans-CN"),
+        )) {
+          continue;
+        }
+        const absoluteIndex = sentence.start + match.index;
+        candidates.push(createCandidate(
+          "scene.time",
+          match.value,
+          "derived",
+          match.composed
+            ? "opening.composed-time"
+            : "opening.recalled-time",
+          match.composed
+            ? 0.9
+            : absoluteIndex <= 800 ? 0.84 : 0.72,
+          [openingRef],
+        ));
+      }
+    }
+    for (const match of baselineTimes) {
       const isNearStart = match.index <= 800;
       candidates.push(createCandidate(
         "scene.time",
@@ -1347,7 +2303,7 @@ function timeCandidates(card, selected) {
           ? "opening.composed-time"
           : "opening.time-keyword",
         match.composed ? 0.9 : isNearStart ? 0.82 : 0.66,
-        [openingEvidence(selected.opening)],
+        [openingRef],
       ));
     }
     return candidates.filter(Boolean);
@@ -1375,6 +2331,18 @@ function timeCandidates(card, selected) {
 }
 
 function characterName(entry) {
+  const explicitName = structuredEntryField(
+    entry,
+    /^(?:姓名|名字|名称|name)\s*[:：]\s*(.+)$/iu,
+  );
+  if (explicitName) {
+    const cleaned = cleanCharacterNameValue(explicitName);
+    return cleaned
+      && isPlausibleCharacterName(cleaned)
+      && !isNonPersonRoleLabel(cleaned)
+      ? cleaned
+      : "";
+  }
   let stripped = normalizeOpeningExtractionText(
     entry.title.replace(
       /^(?:人物资料|角色资料|登场人物|人物|角色|npc|character)\s*[·:：\-—]\s*/iu,
@@ -1389,6 +2357,7 @@ function characterName(entry) {
     .trim();
   if (stripped
     && !/^(?:人物|角色|登场人物|npc|character)$/iu.test(stripped)
+    && !isNonPersonRoleLabel(stripped)
     && isPlausibleCharacterName(stripped)) {
     return stripped;
   }
@@ -1396,6 +2365,8 @@ function characterName(entry) {
     const value = normalizeOpeningExtractionText(key, 120);
     if (value
       && !/(?:地点|场景|位置|location|place)/iu.test(value)
+      && !isNonPersonRoleLabel(value)
+      && !/^\{\{\s*(?:user|player|char)\s*\}\}$/iu.test(value)
       && isPlausibleCharacterName(value)) {
       return value;
     }
@@ -1403,34 +2374,286 @@ function characterName(entry) {
   return "";
 }
 
-function castCandidates(entries, selected, protagonistNames) {
-  if (selected.opening && NON_NARRATIVE_OPENING_KINDS.has(selected.kind)) {
-    return [];
-  }
-  if (!selected.text) return [];
-  const names = [];
-  const evidenceRefs = [];
+function splitExplicitCastList(value) {
+  return normalizeOpeningExtractionText(value, 2000)
+    .split(/[、，,；;]|(?:以及|还有)/u)
+    .flatMap(part => {
+      const trimmed = part.trim();
+      if (trimmed
+        && !/\s/u.test(trimmed)
+        && /[和与及]/u.test(trimmed)) {
+        const pieces = trimmed
+          .split(/[和与及]/u)
+          .map(piece => piece.trim())
+          .filter(Boolean);
+        if (pieces.length > 1
+          && pieces.every(piece =>
+            Array.from(piece).length >= 2
+            && Array.from(piece).length <= 8)) {
+          return pieces;
+        }
+      }
+      return [trimmed];
+    })
+    .map(part => normalizeOpeningExtractionText(
+      part
+        .replace(/^[（(][^）)]{1,40}[）)]\s*/u, "")
+        .replace(/[（(][^）)]{0,80}[）)]\s*$/u, "")
+        .replace(/^[\s#*>\-]+|[\s#*]+$/gu, ""),
+      60,
+    ))
+    .filter(Boolean);
+}
+
+function explicitCastNamesFromText(textValue, protagonistNames) {
+  const text = normalizeOpeningExtractionText(textValue, 12000);
+  if (!text) return [];
   const protagonistKeys = new Set(
     protagonistNames.map(value =>
       value.toLocaleLowerCase("zh-Hans-CN")),
   );
-  for (const entry of referencedEntries(entries, selected.text, "character")) {
+  const names = [];
+  const seen = new Set();
+  const addName = value => {
+    const name = normalizeOpeningExtractionText(value, 60)
+      .replace(/^[「『“"'《]+|[」』”"'》]+$/gu, "")
+      .trim();
+    if (!name || Array.from(name).length > 24) return;
+    const key = name.toLocaleLowerCase("zh-Hans-CN");
+    if (protagonistKeys.has(key)
+      || unresolvedPlayerReference(name)
+      || !isPlausibleCharacterName(name)
+      || /(?:正在|站在|坐在|说道|看着|拿着|擦|清点|敲打|走来|走向|望向|手里)/u.test(name)) {
+      return;
+    }
+    if (seen.has(key)) return;
+    seen.add(key);
+    names.push(name);
+  };
+  const patterns = [
+    /(?:在场人物|在场角色|同场人物|同场角色|登场人物|出场人物|在场)\s*[:：]\s*([^\n。！？!?]{2,160})/gu,
+    /(?:身边|身旁|旁边)(?:还)?(?:站着|坐着|有|是)\s*([^\n。！？!?]{2,120})/gu,
+  ];
+  for (const pattern of patterns) {
+    for (const match of text.matchAll(pattern)) {
+      for (const part of splitExplicitCastList(match[1])) {
+        addName(part);
+      }
+    }
+  }
+  return names.slice(0, 12);
+}
+
+function personNamesFromEntryLists(entries) {
+  const names = [];
+  const blocked = new Set([
+    "世界",
+    "现实",
+    "未知",
+    "玩家",
+    "主角",
+    "角色",
+    "人物",
+    "女性",
+    "男性",
+    "朋友",
+    "旧识",
+    "上帝",
+    "系统",
+    "众人",
+    "大家",
+  ]);
+  for (const entry of entries) {
+    const textValue = entryScanText(entry);
+    for (const match of textValue.matchAll(
+      /(?:朋友|好友|旧识|同伴|伙伴|同事|同学|家人|成员|角色|人物)(?:[^（(\n]{0,24})[（(]([^）)\n]{2,80})[）)]/gu,
+    )) {
+      for (const raw of match[1].split(/[、，,和与及]/u)) {
+        const name = raw.trim()
+          .replace(/(?:等(?:人)?|他们|她们|等等)$/u, "")
+          .trim();
+        if (name.length < 2
+          || name.length > 8
+          || !/^[\p{Script=Han}A-Za-z][\p{Script=Han}A-Za-z0-9·]{1,7}$/u.test(name)
+          || blocked.has(name)
+          || isNonPersonRoleLabel(name)
+          || unresolvedPlayerReference(name)
+          || !isPlausibleCharacterName(name)) {
+          continue;
+        }
+        names.push(name);
+      }
+    }
+  }
+  return uniqueTextList(names, 24, 60);
+}
+
+function resolvePronounCharacter(pronoun, entries, contextText) {
+  const targetGender = pronoun === "她" ? "female" : "male";
+  const candidates = entries
+    .filter(entry => entry.enabled !== false
+      && entry.entryType === "character")
+    .map(entry => ({
+      name: characterName(entry),
+      gender: characterGender(entry),
+    }))
+    .filter(item => item.name
+      && item.gender === targetGender
+      && !isNonPersonRoleLabel(item.name)
+      && !/^\{\{\s*(?:user|player|char)\s*\}\}$/iu.test(item.name));
+  const unique = [...new Map(candidates.map(item => [
+    item.name.toLocaleLowerCase("zh-Hans-CN"),
+    item,
+  ])).values()];
+  if (unique.length === 1) return unique[0].name;
+  const lower = String(contextText || "").toLocaleLowerCase("zh-Hans-CN");
+  const ranked = unique.map(item => ({
+    ...item,
+    lastIndex: lower.lastIndexOf(item.name.toLocaleLowerCase("zh-Hans-CN")),
+  })).filter(item => item.lastIndex >= 0)
+    .sort((left, right) => right.lastIndex - left.lastIndex);
+  return ranked.length
+    && (ranked.length === 1 || ranked[0].lastIndex > ranked[1].lastIndex)
+    ? ranked[0].name
+    : "";
+}
+
+function explicitStatusCastNames(state) {
+  const names = [];
+  for (const value of [
+    state?.sheLocation,
+    state?.heLocation,
+    state?.situation,
+  ]) {
+    const line = normalizeOpeningExtractionText(value, 600);
+    if (!line) continue;
+    for (const segment of line.split(/[，,；;。]/u)) {
+      const part = segment.trim();
+      const match = part.match(/^([\p{Script=Han}A-Za-z0-9·]{2,8})在场$/u)
+        || part.match(/(?:还有|以及|和|与|有)([\p{Script=Han}A-Za-z0-9·]{2,8})在场$/u);
+      if (match?.[1]) names.push(match[1]);
+    }
+  }
+  return uniqueTextList(names, 12, 40);
+}
+
+function castCandidates(
+  entries,
+  selected,
+  protagonistNames,
+  recall,
+  protagonistProfile = null,
+) {
+  if (selected.opening && NON_NARRATIVE_OPENING_KINDS.has(selected.kind)) {
+    return [];
+  }
+  if (!selected.text) return [];
+  const nameIndex = new Map();
+  const evidenceRefs = [];
+  const { narrative, status } = openingNarrativeAndStatus(selected.text);
+  const tail = narrative.slice(-1000);
+  const anchorText = [stripQuotedDialogue(tail), status]
+    .filter(Boolean)
+    .join("\n");
+  const anchorLower = anchorText.toLocaleLowerCase("zh-Hans-CN");
+  const protagonistKeys = new Set(
+    protagonistNames.map(value =>
+      value.toLocaleLowerCase("zh-Hans-CN")),
+  );
+  const addName = (name, ref, position = null) => {
+    const normalized = normalizeOpeningExtractionText(name, 60)
+      .replace(/^[「『“"'《]+|[」』”"'》]+$/gu, "")
+      .trim();
+    if (!normalized || isNonPersonRoleLabel(normalized)) return false;
+    if (/^\{\{\s*(?:user|player|char)\s*\}\}$/iu.test(normalized)) return false;
+    if (unresolvedPlayerReference(normalized) && !isEntityPlaceholder(normalized)) {
+      return false;
+    }
+    const key = normalized.toLocaleLowerCase("zh-Hans-CN");
+    if (protagonistKeys.has(key)) return false;
+    if (nameIndex.has(key)) return false;
+    const index = Number.isSafeInteger(position)
+      ? position
+      : anchorLower.indexOf(key);
+    nameIndex.set(key, {
+      name: normalized,
+      index: index >= 0 ? index : Number.MAX_SAFE_INTEGER,
+    });
+    if (ref) evidenceRefs.push(ref);
+    return true;
+  };
+  const openingRef = openingEvidence(selected.opening);
+  const state = selected.state || {};
+  const usedCurrentAnchor = Boolean(status);
+  for (const entry of entries.filter(entry =>
+    entry.enabled !== false && entry.entryType === "character")) {
     const name = characterName(entry);
-    if (!name
-      || /^\{\{\s*(?:user|player|char)\s*\}\}$/iu.test(name)
-      || protagonistKeys.has(name.toLocaleLowerCase("zh-Hans-CN"))) {
+    if (!name) continue;
+    const aliases = uniqueTextList(
+      [name, ...entryAliases(entry)],
+      24,
+      100,
+    );
+    if (aliases.some(alias =>
+      anchorLower.includes(alias.toLocaleLowerCase("zh-Hans-CN")))) {
+      addName(name, entryEvidence(entry));
+    }
+  }
+  for (const name of personNamesFromEntryLists(entries)) {
+    if (anchorLower.includes(name.toLocaleLowerCase("zh-Hans-CN"))) {
+      addName(name, openingRef);
+    }
+  }
+  for (const name of explicitCastNamesFromText(
+    selected.text,
+    protagonistNames,
+  )) {
+    addName(name, openingRef);
+  }
+  const sheLine = cleanStructuredValue(state.sheLocation, 240);
+  const heLine = cleanStructuredValue(state.heLocation, 240);
+  const withProtagonist = value =>
+    /(?:和你(?:一起|在一起)?|与你(?:一起|同处)?|同处|在一起|在你身边|同在一处)/u.test(value);
+  if (withProtagonist(sheLine)
+    && protagonistProfile?.gender !== "female") {
+    const name = resolvePronounCharacter("她", entries, anchorText);
+    if (name) addName(name, openingRef);
+  }
+  if (withProtagonist(heLine)
+    && protagonistProfile?.gender !== "male") {
+    const name = resolvePronounCharacter("他", entries, anchorText);
+    if (name) addName(name, openingRef);
+  }
+  for (const name of explicitStatusCastNames(state)) {
+    addName(name, openingRef);
+  }
+  for (const sentence of recallSentencesFor(recall?.selected, "cast.present")) {
+    if (!anchorLower.includes(
+      stripQuotedDialogue(sentence.text).toLocaleLowerCase("zh-Hans-CN"),
+    )) {
       continue;
     }
-    if (!names.includes(name)) names.push(name);
-    evidenceRefs.push(entryEvidence(entry));
+    for (const name of explicitCastNamesFromText(
+      sentence.text,
+      protagonistNames,
+    )) {
+      addName(name, openingRef);
+    }
   }
+  const names = [...nameIndex.values()]
+    .sort((left, right) =>
+      left.index - right.index
+      || left.name.localeCompare(right.name, "zh-Hans-CN"))
+    .map(item => item.name);
   return names.length
     ? [createCandidate(
         "cast.present",
         names,
         "derived",
-        "opening.referenced-character-entries",
-        0.78,
+        usedCurrentAnchor
+          ? "opening.current-cast"
+          : "opening.referenced-character-entries",
+        0.82,
         evidenceRefs,
       )].filter(Boolean)
     : [];
@@ -1455,6 +2678,7 @@ function relationPhrase(entry, protagonistNames) {
     .split(/(?<=[。！？!?；;])|\n+/u)
     .map(value => value.trim())
     .filter(Boolean);
+  const entryName = characterName(entry);
   for (const sentence of sentences) {
     const lower = sentence.toLocaleLowerCase("zh-Hans-CN");
     if (!playerAliases.some(alias =>
@@ -1462,7 +2686,34 @@ function relationPhrase(entry, protagonistNames) {
       continue;
     }
     for (const term of SORTED_RELATION_TERMS) {
-      if (lower.includes(term.toLocaleLowerCase("zh-Hans-CN"))) {
+      const escapedTerm = escapeRegex(term);
+      const directPatterns = playerAliases.map(alias =>
+        new RegExp(
+          escapeRegex(alias) + "\\s*(?:的|之)\\s*" + escapedTerm,
+          "iu",
+        ));
+      if (entryName) {
+        directPatterns.push(
+          new RegExp(
+            escapeRegex(entryName) + "\\s*(?:是|为)\\s*(?:"
+              + playerAliases.map(escapeRegex).join("|")
+              + ")\\s*(?:的|之)?\\s*" + escapedTerm,
+            "iu",
+          ),
+          new RegExp(
+            "(?:" + playerAliases.map(escapeRegex).join("|")
+              + ")\\s*(?:是|为)\\s*" + escapeRegex(entryName)
+              + "\\s*(?:的|之)?\\s*" + escapedTerm,
+            "iu",
+          ),
+        );
+        if (term.toLocaleLowerCase("zh-Hans-CN")
+          === entryName.toLocaleLowerCase("zh-Hans-CN")
+          && lower.includes(entryName.toLocaleLowerCase("zh-Hans-CN"))) {
+          return normalizeOpeningExtractionText(term, 120);
+        }
+      }
+      if (directPatterns.some(pattern => pattern.test(sentence))) {
         return normalizeOpeningExtractionText(term, 120);
       }
     }
@@ -1470,9 +2721,106 @@ function relationPhrase(entry, protagonistNames) {
   return "";
 }
 
-function relationshipCandidates(entries, presentNames, protagonistNames) {
+function relationshipKey(person, relation) {
+  return person.toLocaleLowerCase("zh-Hans-CN")
+    + "\u0000"
+    + relation.toLocaleLowerCase("zh-Hans-CN");
+}
+
+function explicitRelationshipsFromSentence(
+  sentence,
+  presentNames,
+  protagonistNames,
+) {
+  const results = [];
+  if (!sentence || !presentNames.length) return results;
+  const playerReferences = uniqueTextList([
+    ...protagonistNames,
+    "{{user}}",
+    "{user}",
+    "<user>",
+    "玩家",
+    "你",
+    "您",
+  ], 20, 80)
+    .sort((left, right) =>
+      right.length - left.length
+      || left.localeCompare(right));
+  if (!playerReferences.length) return results;
+  const playerPattern = playerReferences.map(escapeRegex).join("|");
+  const relationPattern = SORTED_RELATION_TERMS.map(escapeRegex).join("|");
+  for (const person of presentNames) {
+    const personPattern = escapeRegex(person);
+    const patterns = [
+      new RegExp(
+        personPattern
+          + "\\s*(?:是|为|乃)\\s*(?:"
+          + playerPattern
+          + ")\\s*的\\s*("
+          + relationPattern
+          + ")",
+        "iu",
+      ),
+      new RegExp(
+        "(?:"
+          + playerPattern
+          + ")\\s*的\\s*("
+          + relationPattern
+          + ")\\s*(?:是|叫|名为)\\s*"
+          + personPattern,
+        "iu",
+      ),
+      new RegExp(
+        personPattern
+          + "\\s*(?:与|和)\\s*(?:"
+          + playerPattern
+          + ")\\s*(?:是|为|乃)?\\s*(?:彼此的|一对)?\\s*("
+          + relationPattern
+          + ")",
+        "iu",
+      ),
+      new RegExp(
+        "(?:"
+          + playerPattern
+          + ")\\s*(?:与|和)\\s*"
+          + personPattern
+          + "\\s*(?:是|为|乃)\\s*("
+          + relationPattern
+          + ")",
+        "iu",
+      ),
+    ];
+    for (const pattern of patterns) {
+      const match = sentence.match(pattern);
+      const relation = normalizeOpeningExtractionText(match?.[1], 120);
+      if (!relation) continue;
+      results.push({ person, relation });
+      break;
+    }
+  }
+  return results;
+}
+
+function relationshipCandidates(
+  entries,
+  presentNames,
+  protagonistNames,
+  selected,
+  recall,
+) {
   const relationships = [];
   const evidenceRefs = [];
+  const seen = new Set();
+  let worldbookCount = 0;
+  let openingCount = 0;
+  const addRelationship = (person, relation, ref) => {
+    const key = relationshipKey(person, relation);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    relationships.push({ person, relation });
+    if (ref) evidenceRefs.push(ref);
+    return true;
+  };
   const presentKeys = new Set(
     presentNames.map(value => value.toLocaleLowerCase("zh-Hans-CN")),
   );
@@ -1483,15 +2831,44 @@ function relationshipCandidates(entries, presentNames, protagonistNames) {
     }
     const relation = relationPhrase(entry, protagonistNames);
     if (!person || !relation) continue;
-    relationships.push({ person, relation });
-    evidenceRefs.push(entryEvidence(entry));
+    if (addRelationship(person, relation, entryEvidence(entry))) {
+      worldbookCount += 1;
+    }
   }
+  if (selected.opening && selected.text) {
+    const openingRef = openingEvidence(selected.opening);
+    const sentences = recallSentencesFor(recall?.selected, "relationships")
+      .map(sentence => sentence.text);
+    const textValues = sentences.length ? sentences : [selected.text];
+    for (const sentence of textValues) {
+      for (const relationship of explicitRelationshipsFromSentence(
+        sentence,
+        presentNames,
+        protagonistNames,
+      )) {
+        if (addRelationship(
+          relationship.person,
+          relationship.relation,
+          openingRef,
+        )) {
+          openingCount += 1;
+        }
+      }
+    }
+  }
+  if (!relationships.length) return [];
+  const origin = openingCount > 0 && worldbookCount === 0
+    ? "derived"
+    : "worldbook";
+  const ruleId = openingCount > 0
+    ? "worldbook-or-opening.explicit-player-relationship"
+    : "worldbook.explicit-player-relationship";
   return [createCandidate(
     "relationships",
     relationships,
-    "worldbook",
-    "worldbook.explicit-player-relationship",
-    0.72,
+    origin,
+    ruleId,
+    openingCount > 0 ? 0.8 : 0.72,
     evidenceRefs,
   )].filter(Boolean);
 }
@@ -1684,6 +3061,7 @@ function sourceDigestFor({
 }) {
   return sha256(canonicalJson({
     ruleVersion: OPENING_EXTRACTION_RULE_VERSION,
+    recallRuleVersion: OPENING_RECALL_RULE_VERSION,
     cardId,
     cardRevision,
     card: {
@@ -2169,7 +3547,8 @@ export function buildOpeningExtraction({
     );
   }
   const normalizedSources = normalizeSources(sources);
-  const normalizedEntries = normalizeEntries(entries);
+  const normalizedEntries = normalizeEntries(entries)
+    .filter(entry => entry.enabled !== false);
   const normalizedOpenings = normalizeOpenings(openings);
   const selected = selectedOpeningContext({
     openings: normalizedOpenings,
@@ -2187,49 +3566,115 @@ export function buildOpeningExtraction({
     normalizedEntries,
     ["character"],
   );
-  const protagonistNames = protagonistNameCandidates(
+  const frame = parseOpeningFrameStatements(selected.text, {
+    knownOtherNames: knownOtherCharacterNames(normalizedEntries),
+  });
+  const narratorProfile = inferNarratorCharacter(
     normalizedEntries,
     selected,
-  ).map(candidate => candidate.value);
+  );
+  const protagonistCandidates = protagonistNameCandidates(
+    card,
+    normalizedEntries,
+    selected,
+    frame,
+    narratorProfile,
+  );
+  const protagonistNames = protagonistCandidates
+    .map(candidate => candidate.value);
+  const protagonistKeys = new Set(
+    protagonistNames.map(value =>
+      value.toLocaleLowerCase("zh-Hans-CN")),
+  );
+  const protagonistEntry = (narratorProfile
+    && protagonistKeys.has(narratorProfile.name.toLocaleLowerCase("zh-Hans-CN"))
+    ? narratorProfile.entry
+    : null)
+    || normalizedEntries.find(entry => {
+      const name = characterName(entry);
+      return name
+        && protagonistKeys.has(name.toLocaleLowerCase("zh-Hans-CN"));
+    })
+    || normalizedEntries.find(entry =>
+      entry.enabled !== false && playerEntry(entry))
+    || null;
+  const protagonistProfile = {
+    names: protagonistNames,
+    entry: protagonistEntry,
+    gender: (narratorProfile
+      && protagonistKeys.has(narratorProfile.name.toLocaleLowerCase("zh-Hans-CN"))
+      ? narratorProfile.gender
+      : "") || characterGender(protagonistEntry),
+  };
+  const recall = buildOpeningRecallContext({
+    entries: normalizedEntries,
+    selected,
+    protagonistNames,
+  });
   const cast = castCandidates(
     normalizedEntries,
     selected,
     protagonistNames,
+    recall,
+    protagonistProfile,
   );
   const presentNames = cast[0]?.value || [];
   const fields = [
     fieldFrom(
       "protagonist.displayName",
-      protagonistNameCandidates(normalizedEntries, selected),
+      protagonistCandidates,
       {
         supportingEvidence: narrativeCardEvidence.slice(0, 2),
       },
     ),
     fieldFrom(
       "protagonist.identity",
-      identityCandidates(card, normalizedEntries, selected),
+      identityCandidates(
+        card,
+        normalizedEntries,
+        selected,
+        recall,
+        frame,
+        protagonistProfile,
+      ),
       {
         supportingEvidence: [...narrativeCardEvidence, ...characterEvidence],
       },
     ),
-    fieldFrom("scene.location", locationCandidates(card, normalizedEntries, selected), {
+    fieldFrom("scene.location", locationCandidates(
+      card,
+      normalizedEntries,
+      selected,
+      recall,
+      frame,
+      protagonistProfile,
+    ), {
       supportingEvidence: [
         ...cardEvidenceFor(card, ["scenario", "description"]),
         ...openingSupport,
       ],
     }),
-    fieldFrom("scene.time", timeCandidates(card, selected), {
+    fieldFrom("scene.time", timeCandidates(
+      card,
+      selected,
+      recall,
+      frame,
+    ), {
       supportingEvidence: [
         ...cardEvidenceFor(card, ["scenario", "description"]),
         ...openingSupport,
       ],
     }),
-    fieldFrom("scene.situation", situationCandidates(card, selected), {
+    fieldFrom(
+      "scene.situation",
+      situationCandidates(card, selected, protagonistProfile),
+      {
       supportingEvidence: [
         ...cardEvidenceFor(card, ["scenario", "description"]),
         ...openingSupport,
       ],
-    }),
+      },
+    ),
     fieldFrom("cast.present", cast, {
       supportingEvidence: [
         ...characterEvidence,
@@ -2241,6 +3686,8 @@ export function buildOpeningExtraction({
       normalizedEntries,
       presentNames,
       protagonistNames,
+      selected,
+      recall,
     ), {
       supportingEvidence: [
         ...characterEvidence,

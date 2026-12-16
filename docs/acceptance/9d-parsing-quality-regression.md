@@ -5,6 +5,8 @@
 - 判定：`technical-preview`；解析仍需玩家审核，不是自动开局准确率承诺
 - 相关实现：`opening-extraction.mjs`、`opening-analysis.mjs`、`opening-presets.mjs`、`opening-state-hints.mjs`、`opening-flow-view.mjs`
 
+> 后续更新：2026-12-15 规则已升级为 `opening-extraction-rules-v4`，新增纯 JS 候选句召回、高精度显式角色/人物枚举/关系规则与字段级质量门禁。本文保留 v3 历史回归与当时真值基线；当前验收见 [`9d-lexical-recall-and-field-gate.md`](./9d-lexical-recall-and-field-gate.md)。
+
 ## 1. 现场问题
 
 交接前真实卡样本曾生成类似以下摘要：

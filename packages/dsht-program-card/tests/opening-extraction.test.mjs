@@ -48,7 +48,7 @@ function worldbookEntries(values) {
     secondaryKeys: [],
     content: value.content ?? "",
     constant: value.constant !== false,
-    enabled: true,
+    enabled: value.enabled !== false,
   }));
 }
 
@@ -74,7 +74,7 @@ function createHarness({
     cardPath: "cards/current",
     name: "当前人物卡世界书",
     entryCount: entries.length,
-    enabledCount: entries.length,
+    enabledCount: entries.filter(entry => entry.enabled !== false).length,
     updatedAt: 1,
   }];
   const projectedEntries = worldbookEntries(entries);
@@ -943,4 +943,386 @@ test("persona reservation keeps referenced characters and locations in crowded w
       .valueCandidates[0].value,
     "学生",
   );
+});
+
+test("explicit opening frame separates setup text from narrative and extracts its time and location", async () => {
+  const harness = createHarness({
+    card: rawCard({
+      description: "",
+      scenario: "",
+      first_mes: [
+        "**你将作为 你，在 今天下午 的 别墅客厅 开始。**",
+        "**下午的阳光斜斜地打在教学楼的玻璃上，把走廊晒得有些刺眼。"
+          + "你把最后一本书塞进书包，拉上拉链。**",
+      ].join("\n"),
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [],
+    worldbooks: false,
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const extraction = analysis.extraction;
+
+  assert.equal(field(extraction, "protagonist.displayName").status, "missing");
+  assert.equal(field(extraction, "protagonist.identity").status, "missing");
+  assert.deepEqual(candidateValues(field(extraction, "scene.location")), [
+    "别墅客厅",
+  ]);
+  assert.deepEqual(candidateValues(field(extraction, "scene.time")), [
+    "今天下午",
+  ]);
+  const situation = field(extraction, "scene.situation")
+    .valueCandidates[0]?.value || "";
+  assert.equal(situation.includes("你将作为"), false);
+  assert.equal(situation.includes("下午的阳光"), true);
+});
+
+test("explicit role sentences extract protagonist identity, name, cast, location, and relationship", async () => {
+  const playerName = "Sera";
+  const friendName = String.fromCharCode(123, 123)
+    + ["PERSON", "ally4m8p"].join("_")
+    + String.fromCharCode(125, 125);
+  const guardName = String.fromCharCode(123, 123)
+    + ["PERSON", "guard9x1c"].join("_")
+    + String.fromCharCode(125, 125);
+  const harness = createHarness({
+    card: rawCard({
+      description: "",
+      scenario: "",
+      first_mes: "作为「失落的账簿审计员」的" + playerName
+        + "，你在钟楼大厅里醒来。在场人物：" + friendName + "、莉亚。"
+        + friendName + "是你的旧友。",
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [
+      {
+        title: "人物·" + friendName,
+        keys: [friendName],
+        content: friendName + "在钟楼值守，记录来访者。",
+      },
+      {
+        title: "人物·莉亚",
+        keys: ["莉亚"],
+        content: "莉亚是钟楼大厅的抄写员。",
+      },
+      {
+        title: "人物·" + guardName,
+        keys: [guardName],
+        content: guardName + "守在门外。",
+      },
+    ],
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const extraction = analysis.extraction;
+
+  assert.deepEqual(
+    candidateValues(field(extraction, "protagonist.displayName")),
+    [playerName],
+  );
+  assert.deepEqual(
+    candidateValues(field(extraction, "protagonist.identity")),
+    ["失落的账簿审计员"],
+  );
+  assert.deepEqual(candidateValues(field(extraction, "scene.location")), [
+    "钟楼大厅",
+  ]);
+  const castValues = candidateValues(field(extraction, "cast.present"));
+  assert.equal(castValues.length, 1);
+  assert.deepEqual(new Set(castValues[0]), new Set([friendName, "莉亚"]));
+  assert.equal(castValues[0].includes(playerName), false);
+  assert.deepEqual(
+    field(extraction, "relationships").valueCandidates[0]?.value || [],
+    [{ person: friendName, relation: "旧友" }],
+  );
+});
+
+test("unresolved entity macros never become protagonist names or explicit cast", async () => {
+  const unresolved = String.fromCharCode(123, 123)
+    + ["PERSON", "unsettled7"].join("_")
+    + String.fromCharCode(125, 125);
+  const harness = createHarness({
+    card: rawCard({
+      description: "",
+      scenario: "",
+      first_mes: "作为「记录员」的" + unresolved
+        + "，你在钟楼大厅里醒来。在场人物：莉亚。",
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [{
+      title: "人物·莉亚",
+      keys: ["莉亚"],
+      content: "莉亚是钟楼大厅的抄写员。",
+    }],
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const extraction = analysis.extraction;
+
+  assert.equal(field(extraction, "protagonist.displayName").status, "missing");
+  assert.deepEqual(
+    candidateValues(field(extraction, "protagonist.identity")),
+    ["记录员"],
+  );
+  assert.deepEqual(candidateValues(field(extraction, "cast.present")), [
+    ["莉亚"],
+  ]);
+});
+
+test("explicit cast lists can surface named characters without worldbook entries", async () => {
+  const harness = createHarness({
+    card: rawCard({
+      description: "",
+      scenario: "",
+      first_mes: "清晨，你走进钟楼大厅。在场人物：阿岚、洛恩。",
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [],
+    worldbooks: false,
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const extraction = analysis.extraction;
+
+  assert.deepEqual(candidateValues(field(extraction, "scene.location")), [
+    "钟楼大厅",
+  ]);
+  assert.deepEqual(candidateValues(field(extraction, "cast.present")), [
+    ["阿岚", "洛恩"],
+  ]);
+});
+
+test("disabled worldbook entries stay excluded while character and timeline entries survive", async () => {
+  const entries = [
+    {
+      title: "User",
+      enabled: false,
+      content: "**姓名：** 假主角\n**身份：** 假身份",
+    },
+    {
+      title: "第三者",
+      keys: ["阿青"],
+      content: "姓名: 秦川\n性别: 男\n身份: 旧城书店老板",
+    },
+    {
+      title: "女主角色基础",
+      content: "姓名: 林夏\n性别: 女\n身份: 旧城书店店员",
+    },
+    {
+      title: "故事时间线",
+      content: "旧城时间线：朋友们（阿梨、周禾等）常在书店聚会。",
+    },
+    {
+      title: "关系分析",
+      enabled: false,
+      content: "关系分析规则，不得作为当前事实。",
+    },
+    ...Array.from({ length: 10 }, (_, index) => ({
+      title: "常驻世界设定 " + index,
+      content: "世界背景补充 " + index,
+      constant: true,
+    })),
+  ];
+  const harness = createHarness({
+    card: rawCard({
+      scenario: "",
+      first_mes: "傍晚，你在旧城书店整理书架。林夏从柜台后抬起头。",
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries,
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const titles = analysis.sourceScope.selectedEntries.map(entry => entry.title);
+
+  assert.equal(titles.includes("关系分析"), false);
+  assert.equal(titles.includes("User"), false);
+  assert.equal(titles.includes("第三者"), true);
+  assert.equal(titles.includes("女主角色基础"), true);
+  assert.equal(titles.includes("故事时间线"), true);
+  assert.equal(
+    candidateValues(field(analysis.extraction, "protagonist.identity"))
+      .includes("假身份"),
+    false,
+  );
+});
+
+test("multi-POV openings resolve protagonist from vocatives and third-person viewpoint", async () => {
+  const harness = createHarness({
+    card: rawCard({
+      description: "",
+      scenario: "",
+      first_mes: "午后的书店是你的。你擦着杯子。有人喊：“阿青，你听见没？”"
+        + "她笑着问：“阿青，这本书你看过吗？”",
+      alternate_greetings: [
+        "傍晚，林夏推门走进旧城书店。她把包放在桌边。"
+          + "她看向窗外的雨。她又低头翻了翻书。她轻轻叹了口气。"
+          + "她倒了一杯温水。她坐到窗边。",
+      ],
+      character_book: { entries: [] },
+    }),
+    entries: [
+      {
+        title: "第三者",
+        keys: ["阿青"],
+        content: "姓名: 秦川\n性别: 男\n身份: 旧城书店老板",
+      },
+      {
+        title: "女主角色基础",
+        content: "姓名: 林夏\n性别: 女\n身份: 艺术院校学生",
+      },
+    ],
+  });
+  const initial = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const first = await harness.service.analyzeOpening({
+    gameId: "game-1",
+    selectedOpeningId: initial.openings[0].openingId,
+  });
+  const second = await harness.service.analyzeOpening({
+    gameId: "game-1",
+    selectedOpeningId: initial.openings[1].openingId,
+  });
+
+  assert.deepEqual(
+    candidateValues(field(first.extraction, "protagonist.displayName")),
+    ["秦川"],
+  );
+  assert.deepEqual(
+    candidateValues(field(first.extraction, "protagonist.identity")),
+    ["旧城书店老板"],
+  );
+  assert.deepEqual(
+    candidateValues(field(second.extraction, "protagonist.displayName")),
+    ["林夏"],
+  );
+  assert.deepEqual(
+    candidateValues(field(second.extraction, "protagonist.identity")),
+    ["艺术院校学生"],
+  );
+});
+
+test("status block anchors current location, time, situation, and co-located cast", async () => {
+  const filler = "旧城的街灯一盏盏亮起，行人慢慢散去。".repeat(70);
+  const harness = createHarness({
+    card: rawCard({
+      description: "",
+      scenario: "",
+      first_mes: "清早，你在旧城散步，遇见阿梨和周禾，他们打完招呼先走了。"
+        + "“秦川，你看这边。”林夏笑着说。" + filler
+        + "林夏把杯子擦干。她把包放在柜台上。你和她一起走到海边旅店门口。"
+        + "大厅里只剩一盏灯，林夏把房卡放在桌上。\n\n"
+        + "〔状态〕\n时间: 深夜 23:30\n她在: 海边旅店，和你一起\n他在: 未知",
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [
+      {
+        title: "第三者",
+        keys: ["阿青"],
+        content: "姓名: 秦川\n性别: 男\n身份: 旧城书店老板",
+      },
+      {
+        title: "女主角色基础",
+        content: "姓名: 林夏\n性别: 女\n身份: 旧城书店店员",
+      },
+      {
+        title: "故事时间线",
+        content: "朋友们（阿梨、周禾等）常在旧城活动。",
+      },
+    ],
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const extraction = analysis.extraction;
+  const location = field(extraction, "scene.location");
+  const time = field(extraction, "scene.time");
+  const situation = field(extraction, "scene.situation");
+  const cast = field(extraction, "cast.present");
+
+  assert.deepEqual(candidateValues(location), ["海边旅店"]);
+  assert.deepEqual(candidateValues(time), ["深夜 23:30"]);
+  assert.match(String(situation.valueCandidates[0].value), /房卡/u);
+  assert.equal(String(situation.valueCandidates[0].value).includes("清早"), false);
+  assert.deepEqual(candidateValues(cast), [["林夏"]]);
+});
+
+test("status presence markers and worldbook person lists resolve current cast", async () => {
+  const harness = createHarness({
+    card: rawCard({
+      description: "",
+      scenario: "",
+      first_mes: "傍晚，林夏走进旧城书店。她把手机收进包里。"
+        + "阿梨把杯子推过来。周禾坐在窗边。她们聊了很久。"
+        + "林夏笑了笑。她又把杯子摆好。她听见门口风铃响了。"
+        + "秦川从后门进来，把外套挂好。阿梨起身打招呼。"
+        + "周禾抬手示意。秦川把温水递给林夏。\n\n"
+        + "〔状态〕\n时间: 晚上 19:05\n她在: 秦川的店，一桌旧识，秦川在场\n他在: 未知",
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [
+      {
+        title: "女主角色基础",
+        content: "姓名: 林夏\n性别: 女\n身份: 旧城书店店员",
+      },
+      {
+        title: "第三者",
+        keys: ["秦川"],
+        content: "姓名: 秦川\n性别: 男\n身份: 旧城书店老板",
+      },
+      {
+        title: "故事时间线",
+        content: "朋友们（阿梨、周禾等）常在旧城书店聚会。",
+      },
+    ],
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const cast = candidateValues(field(analysis.extraction, "cast.present"))[0] || [];
+
+  assert.deepEqual(new Set(cast), new Set(["阿梨", "周禾", "秦川"]));
+});
+
+test("narrative clock regressions keep status time ambiguous", async () => {
+  const harness = createHarness({
+    card: rawCard({
+      description: "",
+      scenario: "",
+      first_mes: "七点过一刻，天刚擦黑，门口的风铃响了一声。"
+        + "她把桌上的杯子收好，又抬头看了看门。"
+        + "七点过五分，茶几上的手机震起来。\n\n"
+        + "〔状态〕\n时间: 晚上 19:05\n她在: 书店，和你一起\n他在: 未知",
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [],
+    worldbooks: false,
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const time = field(analysis.extraction, "scene.time");
+  const values = candidateValues(time);
+
+  assert.equal(time.status, "ambiguous");
+  assert.equal(values.some(value => value.includes("19:05")), true);
+  assert.equal(values.some(value => value.includes("19:15")), true);
+});
+
+test("quoted dialogue and action fragments never become location candidates", async () => {
+  const harness = createHarness({
+    card: rawCard({
+      description: "",
+      scenario: "",
+      first_mes: "傍晚，你走进旧城书店。同学问：“前面路口有家酒店，去吗？”"
+        + "有人举着手机绕房间转圈。你把书放在柜台上，抬头看钟。",
+      alternate_greetings: [],
+      character_book: { entries: [] },
+    }),
+    entries: [],
+    worldbooks: false,
+  });
+  const analysis = await harness.service.analyzeOpening({ gameId: "game-1" });
+  const location = candidateValues(field(analysis.extraction, "scene.location"));
+
+  assert.equal(location.includes("旧城书店"), true);
+  assert.equal(location.some(value => value.includes("前面路口有家酒店")), false);
+  assert.equal(location.some(value => value.includes("举着手机绕房间")), false);
 });

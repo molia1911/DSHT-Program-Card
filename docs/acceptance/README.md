@@ -32,6 +32,8 @@
 - `9c-scene-runtime.md`：9C 冻结 Session 消费、真实模型回合、刷新/重启恢复、关联/删除生命周期、390px 和 `rc.52` 隔离宿主验收记录。
 - `9d-real-card-host-handoff.md`：9D 真实卡首尾 handoff、宿主读回、解析质量矩阵、同卡双 Session 隔离、三态失败关闭和 `rc.56` 隔离宿主验收记录。
 - `9d-parsing-quality-regression.md`：状态块/叙事分离、跨句时间禁止拼接、玩家条目与身份宏去污、字符边界和真实卡质量矩阵修正。
+- `9d-lexical-recall-and-field-gate.md`：纯 JS 候选句召回、显式主角/人物枚举规则、字段级 P/R/F1、证据 grounding 与 Schema 门禁。
+- `9d-multiview-current-anchor.md`：多开场多视角主角识别、禁用世界书过滤、当前状态/地点/在场人物锚定、叙事时钟冲突和 Studio 显式开场参数验收。
 - `9e-release-lifecycle.md`：显式 Binding、回滚、Archive/Revoke、冻结锁、UsageLedger、fork 隔离和 `rc.62` 升级恢复验收。
 - `9e-config-import-export.md`：DSHT 自有卡片级配置的只读预览、显式保存、白名单导出与 `rc.65` 目标能力往返验收。
 - `9f-runtime-book-workspace.md`：9F Runtime 书脊双栏工作台、五页签、右缘入口、受控拟物终端、装饰/真实投影分层和 `rc.58` 实机验收记录。

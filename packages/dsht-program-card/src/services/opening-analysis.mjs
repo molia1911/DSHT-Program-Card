@@ -707,19 +707,49 @@ function slotCandidates(card, entries, openings, sources, selectedOpening = null
   return slots;
 }
 
-function selectedEntryHit(entry, selected) {
-  if (!selected?.text) return false;
+function entrySearchAliases(entry) {
   const titleParts = typeof entry.title === "string"
     ? entry.title.split(/[\/|｜·:：\-—]/u)
     : [];
-  const aliases = [
+  const values = [
     entry.title,
     ...(Array.isArray(entry.keys) ? entry.keys : []),
     ...titleParts,
-  ].filter(value => typeof value === "string" && value.trim());
+  ];
+  if (entry.entryType === "character") {
+    const body = typeof entry.matchText === "string"
+      ? entry.matchText
+      : entry.excerpt || "";
+    const nameMatch = body.match(
+      /(?:^|\n)\s*[-*#>\s]*(?:姓名|名字|名称|name)\s*[:：]\s*([^\n（(]{1,40})/iu,
+    );
+    if (nameMatch?.[1]) values.push(nameMatch[1]);
+    for (const match of body.matchAll(
+      /(?:人称|叫他|叫她|称呼(?:他|她)?为|称为|绰号|别名|外号|昵称)\s*[「『“"]?([\p{Script=Han}A-Za-z0-9·]{2,8})(?=[，。；;：:、"'”」』\s]|$)/gu,
+    )) {
+      values.push(match[1]);
+    }
+  }
+  return [...new Set(
+    values
+      .filter(value => typeof value === "string" && value.trim())
+      .map(value => value.trim()),
+  )];
+}
+
+function selectedEntryHit(entry, selected) {
+  if (!selected?.text) return false;
+  const aliases = entrySearchAliases(entry);
   const textValue = selected.text.toLocaleLowerCase("zh-Hans-CN");
   return aliases.some(alias =>
     textValue.includes(alias.toLocaleLowerCase("zh-Hans-CN")));
+}
+
+function entryTypePriority(entry) {
+  if (entry.entryType === "character") return 3;
+  if (entry.entryType === "event" || entry.entryType === "location") return 2;
+  if (entry.entryType === "organization") return 1;
+  return 0;
 }
 
 function relevantEntries(entries, selected = null) {
@@ -730,6 +760,7 @@ function relevantEntries(entries, selected = null) {
     ...TRAIT_DEFINITIONS,
   ].flatMap(definition => definition.terms);
   return entries
+    .filter(entry => entry.enabled !== false)
     .map((entry, index) => {
       const result = signalScore({
         title: entry.title,
@@ -754,6 +785,9 @@ function relevantEntries(entries, selected = null) {
       if (left.selectedHit !== right.selectedHit) {
         return left.selectedHit ? -1 : 1;
       }
+      const leftType = entryTypePriority(left.entry);
+      const rightType = entryTypePriority(right.entry);
+      if (leftType !== rightType) return rightType - leftType;
       if (left.playerPriority !== right.playerPriority) {
         return right.playerPriority - left.playerPriority;
       }
@@ -774,6 +808,7 @@ function relevantEntries(entries, selected = null) {
       matched: item.matched.slice(0, 4),
       entryType: item.entry.entryType,
       constant: item.entry.constant,
+      enabled: item.entry.enabled !== false,
     }));
 }
 
@@ -956,7 +991,8 @@ export function createOpeningAnalysisService({ tavern } = {}) {
       normalizedSelectedSourceIds = [...new Set(selectedSourceIds.map(value => value.trim()))];
     }
     const sources = await listSources(cardId.trim(), normalizedSelectedSourceIds);
-    const entries = await readEntries(sources.selected);
+    const allEntries = await readEntries(sources.selected);
+    const entries = allEntries.filter(entry => entry.enabled !== false);
     const revisionAfterSources = await tavern.cardRevision({ card: cardId });
     if (revisionAfterSources !== revisionBefore) {
       throw analysisError(
@@ -972,7 +1008,7 @@ export function createOpeningAnalysisService({ tavern } = {}) {
       card,
       cardId: cardId.trim(),
       cardRevision: revisionBefore,
-      entries,
+      entries: allEntries,
     });
     const selectedPreset = selectedOpeningId === undefined
       ? (openings.length === 1

@@ -164,3 +164,17 @@ analysis.extraction
 - `cast.present` 和 `relationships` 依赖人物条目分类与标题结构；
 - 没有可靠证据时保持 `missing`，不会为了填满页面而生成候选；
 - Page 2–4 的候选展示和手动接受已由 6B 实现；stale 仍复用现有 `analysisId`、来源摘要和草稿 revision。
+
+## 7. 9D 纯 JS 召回与字段门禁强化
+
+9D 将本地提取规则升级为 `opening-extraction-rules-v4`，不引入模型或新依赖：
+
+- `opening-candidate-recall.mjs` 负责标点/引号感知切句并保留原文 span、Aho-Corasick 实体词典和字段 BM25 候选排序；预留 `semanticScores` 接口供后续独立 sidecar 使用；
+- `opening-extraction.mjs` 在候选句窗口内强化显式开局句、主角身份/称呼、在场人物枚举与玩家指向关系，同时保留原有无证据不填充、同句时间组合和引号去噪边界；
+- 多开场多视角卡按所选开场分别推断主角（第二人称直接称呼与第三人称限知），不建立整卡唯一主角；禁用世界书在进入分析前过滤，核心人物/事件/地点条目优先保留；
+- 当前场景优先使用末尾状态块的当前地点和时间，情境取叙事末尾并拼接当前状态；在场人物限于末尾窗口、状态块与启用世界书人物列表；叙事时钟逆序时保留 `ambiguous` 候选；
+- Studio 的 `generateModel` 显式校验并传递 `openingId`/`openingDigest`；只有显式指定开场时才从该开场 `ready` 字段生成作用域 `defaultTemplate`，不自动把单场事实写进卡级模型；
+- 公开 `openingExtraction` Schema 和页面契约不变；规则版本与 `sourceDigest` 改变只作用于新分析，不原地改写旧快照；
+- `scripts/acceptance-9d-quality.mjs` 增加每字段 P/R/F1、候选命中率、状态分布、证据 grounding、Schema 校验失败率和字段级门禁。
+
+验收与真实卡只读结果见 [`9d-lexical-recall-and-field-gate.md`](../acceptance/9d-lexical-recall-and-field-gate.md) 与 [`9d-multiview-current-anchor.md`](../acceptance/9d-multiview-current-anchor.md)。

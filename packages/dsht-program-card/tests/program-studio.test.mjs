@@ -1472,3 +1472,54 @@ test("Studio config round-trips explicit target capability without trusting file
     error => error.code === "PROGRAM_STUDIO_CONFIG_TARGET_MISMATCH",
   );
 });
+
+test("Studio validates explicit opening parameters and fills scoped opening defaults", async () => {
+  const harness = createHarness({
+    card: rawCard({
+      scenario: "",
+      first_mes: "你将作为 旅店住客，在 清晨 的 海边旅店 开始。"
+        + "你把门推开，海风灌了进来。",
+      alternate_greetings: [
+        "你将作为 旅行者，在 傍晚 的 海边车站 开始。"
+          + "旧友站在门口等你。",
+      ],
+    }),
+  });
+  const analysis = await harness.analysis.analyzeCard({ cardId: CARD_ID });
+  const opening = analysis.openingCatalog.presets[0];
+  const studio = await harness.studio.generateModel({
+    cardId: CARD_ID,
+    openingId: opening.presetId,
+    openingDigest: opening.contentDigest,
+  });
+  const template = studio.record.model.model.defaultTemplate;
+
+  assert.equal(template.protagonist.identity, "旅店住客");
+  assert.equal(template.scene.location, "海边旅店");
+  assert.equal(template.scene.time, "清晨");
+  assert.match(template.scene.situation, /你把门推开/u);
+
+  await assert.rejects(
+    () => harness.studio.generateModel({
+      cardId: CARD_ID,
+      openingId: "opening:missing",
+      openingDigest: opening.contentDigest,
+    }),
+    error => error.code === "OPENING_ANALYSIS_OPENING_NOT_FOUND",
+  );
+  await assert.rejects(
+    () => harness.studio.generateModel({
+      cardId: CARD_ID,
+      openingId: opening.presetId,
+      openingDigest: "sha256:" + "0".repeat(64),
+    }),
+    error => error.code === "OPENING_ANALYSIS_OPENING_CHANGED",
+  );
+  await assert.rejects(
+    () => harness.studio.generateModel({
+      cardId: CARD_ID,
+      openingDigest: opening.contentDigest,
+    }),
+    error => error.code === "PROGRAM_STUDIO_OPENING_INVALID",
+  );
+});

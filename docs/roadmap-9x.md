@@ -208,7 +208,7 @@ Studio 必须先判断卡片的实际能力，不能把所有卡强行转成同�
 | 冻结之后没有持续游玩出口 | 9C 自有薄 Runtime、9D 真实卡纵向切片 | 自有参考 Consumer 与显式宿主 handoff 通路均已闭合；不扩展为通用引擎 |
 | Page 6 第三方 GameMode 初始化与读回阻塞 | 宿主 `a540d11` 提供窄 handoff v1；9D 使用显式 test-only 目标验收 | 已证明宿主中介初始化/读回；通用 Adapter/作者文档已交付，真实第三方卡仍未验收 |
 | 作者开场在 Page 2 和 Page 4 重复选择 | 8.2 统一开场事实源，9A.1 实施 Opening 信息架构 v2 | 必须收口，否则 Page 3 起始包与最终正文可能来自不同开场 |
-| 人物、地点、关系和在场人物的解析准确度 | 9D 增加真实卡质量回归门禁 | 16/16 可分析；10 卡真值子集自动准确 35.0%、人工补全 54/60，仍需玩家审核，不能宣称高准确率 |
+| 人物、地点、关系和在场人物的解析准确度 | 9D 增加真实卡质量回归门禁与纯 JS 召回/高精度规则 | 解析 v4 主卡库 17/17、隔离 4E 16/16 可分析，102/102 与 96/96 字段 grounding 通过；历史 v3 10 卡真值子集自动准确 40.0%，本轮无可用真值文件，仍需玩家审核，不能宣称高准确率 |
 | 同一张卡不同对局的隔离 | 9D 双 Session 回归，9E Release 锁定 | 自有 Runtime 与宿主 GameMode 自动化隔离、同卡实机多 Session 均已验证；冻结时锁定 Release，回滚只影响新局 |
 | 版本升级、回滚和旧对局兼容 | 9E | Binding 显式选择/回滚、Archive/Revoke、UsageLedger、fork 隔离、升级恢复和 DSHT 配置导入/导出已验收；物理删除后置 |
 | 最终视觉、交互和游玩体验 | 9D 最小可玩验证，9F Runtime 书脊工作台与完整独立 Studio | Runtime 书脊、受控终端通讯投影契约、受控展示槽位和浅色完整 Studio 工作区已落地；真实第三方 Adapter 仍待后续 |
@@ -428,8 +428,10 @@ C. 审核与开始
 
 ### 9D：首尾纵向切片
 
-- 状态：已完成技术预览验收（`0.1.0-rc.56`）
+- 状态：已完成技术预览验收（基础闭环 `0.1.0-rc.56`；解析与隔离升级 `0.1.0-rc.66`）
 - 验收记录：[`docs/acceptance/9d-real-card-host-handoff.md`](./acceptance/9d-real-card-host-handoff.md)
+- 解析强化：[`docs/acceptance/9d-lexical-recall-and-field-gate.md`](./acceptance/9d-lexical-recall-and-field-gate.md)
+- 多视角/当前状态验收：[`docs/acceptance/9d-multiview-current-anchor.md`](./acceptance/9d-multiview-current-anchor.md)
 - 宿主能力：DSH Tavern `a540d11` 提供 `capabilities.gameModeHandoff = 1` 的 `resolve / initialize / readback / reserve` 受控交接 v1；不向消费插件开放通用 `advance / project / view`
 - 验收边界：真实卡通过显式 test-only handoff 目标完成宿主读回与恢复；`scene-core` 仅作参考 Consumer；第三方真实卡兼容与正式公开版本仍未验收
 
@@ -490,6 +492,10 @@ C. 审核与开始
 - 冻结快照、变量交接、读回证明、Session 隔离和刷新/重启恢复是否保持不变。
 
 质量基线未建立前，不得用单张卡通过代替质量结论，也不得把真实卡正文写入公开仓库。
+
+当前解析 v4 已落地纯 JS 候选句召回（引号感知切句、Aho-Corasick 词典、字段 BM25、可选 `semanticScores` 接口）、显式主角/人物枚举/关系规则与字段级 P/R/F1、候选命中率、证据 grounding 和 Schema 门禁；未引入模型或新依赖。主卡库 17/17、隔离 4E 16/16 分析成功，0 Schema 失败；本轮未找到可读取人工真值文件，不更新也不伪造准确率结论。
+
+`0.1.0-rc.66` 进一步在隔离 3382 的真实多开场多视角卡上验收：禁用世界书不再进入分析，人物基础与时间线核心条目保留；主角称呼/身份按开场分别解析；当前地点、时间、情境和在场人物锚定末尾状态块与当前窗口；叙事时钟逆序降级为 `ambiguous`；Studio 显式校验 `openingId`/`openingDigest` 并在显式选择时生成作用域默认模板。该样本关系字段仍保持 `missing`，不补造。
 
 #### 门禁
 

@@ -1998,10 +1998,76 @@ function evidenceRefsFor(analysis) {
   return refs.slice(0, MAX_EVIDENCE);
 }
 
+function readyExtractionValue(extraction, slotId) {
+  const fields = Array.isArray(extraction?.fields) ? extraction.fields : [];
+  const field = fields.find(item => item?.slotId === slotId);
+  if (!field
+    || field.status !== "ready"
+    || !Array.isArray(field.valueCandidates)
+    || field.valueCandidates.length !== 1) {
+    return undefined;
+  }
+  return structuredClone(field.valueCandidates[0].value);
+}
+
+function openingDefaultTemplateFromExtraction(analysis) {
+  if (!analysis?.extraction) return undefined;
+  const displayName = readyExtractionValue(
+    analysis.extraction,
+    "protagonist.displayName",
+  );
+  const identity = readyExtractionValue(
+    analysis.extraction,
+    "protagonist.identity",
+  );
+  const location = readyExtractionValue(
+    analysis.extraction,
+    "scene.location",
+  );
+  const time = readyExtractionValue(analysis.extraction, "scene.time");
+  const situation = readyExtractionValue(
+    analysis.extraction,
+    "scene.situation",
+  );
+  const cast = readyExtractionValue(analysis.extraction, "cast.present");
+  const relationships = readyExtractionValue(
+    analysis.extraction,
+    "relationships",
+  );
+  const template = {};
+  const protagonist = {
+    ...(typeof displayName === "string" && displayName.trim()
+      ? { displayName }
+      : {}),
+    ...(typeof identity === "string" && identity.trim()
+      ? { identity }
+      : {}),
+  };
+  if (Object.keys(protagonist).length) {
+    template.protagonist = protagonist;
+  }
+  const scene = {
+    ...(typeof location === "string" && location.trim()
+      ? { location }
+      : {}),
+    ...(typeof time === "string" && time.trim() ? { time } : {}),
+    ...(typeof situation === "string" && situation.trim()
+      ? { situation }
+      : {}),
+  };
+  if (Object.keys(scene).length) template.scene = scene;
+  if (Array.isArray(cast) && cast.length) template.cast = cast;
+  if (Array.isArray(relationships) && relationships.length) {
+    template.relationships = relationships;
+  }
+  return Object.keys(template).length ? template : undefined;
+}
+
 export function buildProgramModelFromAnalysis({
   analysis,
   existingModel = null,
   now = Date.now(),
+  includeOpeningDefaults = false,
 } = {}) {
   if (!isPlainObject(analysis)
     || !isPlainObject(analysis.card)
@@ -2069,6 +2135,13 @@ export function buildProgramModelFromAnalysis({
       "确认允许行动和最小规则",
       "确认已知限制与尚不支持的引擎能力",
     ],
+    ...(includeOpeningDefaults
+      ? (() => {
+          const defaultTemplate =
+            openingDefaultTemplateFromExtraction(analysis);
+          return defaultTemplate ? { defaultTemplate } : {};
+        })()
+      : {}),
   };
   const normalizedBody = validateProgramModelBody(body);
   const modelId = existingModel?.modelId
@@ -3344,6 +3417,20 @@ export function createProgramStudioService({
         "openingDigest is required when openingId is provided",
       );
     }
+    if (openingDigest !== null
+      && (typeof openingDigest !== "string"
+        || !/^sha256:[0-9a-f]{64}$/u.test(openingDigest))) {
+      throw studioError(
+        "PROGRAM_STUDIO_OPENING_DIGEST_INVALID",
+        "openingDigest must be a SHA-256 digest when provided",
+      );
+    }
+    if (openingId === null && openingDigest !== null) {
+      throw studioError(
+        "PROGRAM_STUDIO_OPENING_INVALID",
+        "openingDigest requires openingId",
+      );
+    }
     const existing = normalizeRecord(await repository.readCard(id), id);
     const actualRevision = existing.revision;
     if (expectedRevision !== null && expectedRevision !== actualRevision) {
@@ -3355,11 +3442,18 @@ export function createProgramStudioService({
     const analysis = await analysisService.analyzeCard({
       cardId: id,
       selectedSourceIds,
+      ...(openingId === null
+        ? {}
+        : {
+            selectedOpeningId: openingId,
+            selectedOpeningDigest: openingDigest,
+          }),
     });
     const model = buildProgramModelFromAnalysis({
       analysis,
       existingModel: existing.model,
       now: now(),
+      includeOpeningDefaults: openingId !== null,
     });
     const record = pruneRecord({
       ...existing,

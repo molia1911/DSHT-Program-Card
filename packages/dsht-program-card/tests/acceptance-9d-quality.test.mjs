@@ -320,6 +320,65 @@ test("quality matrix classifies coverage, compares truth, and emits no card body
   assert.equal(overall.falseNegativeValues, 1);
   assert.equal(overall.ambiguousCases, 1);
   assert.equal(overall.manualCompletionCases, 1);
+  assert.equal(overall.groundedCases, overall.cases);
+  assert.equal(overall.groundingFailureCases, 0);
+  assert.equal(overall.schemaValidCases, overall.cases);
+  assert.equal(overall.schemaInvalidCases, 0);
+  assert.equal(overall.candidateEligibleCases, 6);
+  assert.equal(overall.candidateHitCases, 5);
+  assert.equal(overall.candidateHitRate, Number((5 / 6).toFixed(6)));
+  assert.equal(
+    overall.readyCases
+      + overall.ambiguousCases
+      + overall.missingCases
+      + overall.unsupportedCases,
+    overall.cases,
+  );
+  assert.equal(
+    overall.predictedValues,
+    overall.matchedValues + overall.falsePositiveValues,
+  );
+  assert.equal(
+    overall.expectedValues,
+    overall.matchedValues + overall.falseNegativeValues,
+  );
+  assert.equal(
+    overall.precision,
+    overall.predictedValues
+      ? Number(
+          (overall.matchedValues / overall.predictedValues).toFixed(6),
+        )
+      : null,
+  );
+  assert.equal(
+    overall.recall,
+    overall.expectedValues
+      ? Number(
+          (overall.matchedValues / overall.expectedValues).toFixed(6),
+        )
+      : null,
+  );
+  assert.equal(report.summary.schemaValidation.validatedCardCount, 5);
+  assert.equal(report.summary.schemaValidation.failureRate, 0);
+  assert.equal(report.summary.evidenceGrounding.failureCases, 0);
+  assert.equal(report.summary.evidenceGrounding.failureRate, 0);
+  assert.equal(report.summary.fieldGate.passed, true);
+  assert.equal(
+    report.summary.fields["protagonist.displayName"].precision,
+    null,
+  );
+  assert.equal(
+    report.summary.fields["protagonist.identity"].precision,
+    1,
+  );
+  assert.equal(
+    report.summary.fields["protagonist.identity"].recall,
+    1,
+  );
+  assert.equal(
+    report.summary.fields["protagonist.identity"].f1,
+    1,
+  );
   assert.equal(
     report.summary.fields["scene.location"].truthComparedCases,
     2,

@@ -14,6 +14,7 @@ import { fileURLToPath } from "node:url";
 import { createOpeningAnalysisService } from "../packages/dsht-program-card/src/services/opening-analysis.mjs";
 import {
   normalizeOpeningExtractionSlotValue,
+  validateOpeningExtraction,
 } from "../packages/dsht-program-card/src/services/opening-extraction.mjs";
 import { MAX_OPENING_TEXT } from "../packages/dsht-program-card/src/services/opening-presets.mjs";
 
@@ -816,6 +817,40 @@ function observedFeatures({
   return FEATURE_KEYS.filter(key => features.has(key));
 }
 
+function stableJson(value) {
+  if (Array.isArray(value)) {
+    return "[" + value.map(stableJson).join(",") + "]";
+  }
+  if (isPlainObject(value)) {
+    return "{" + Object.keys(value).sort()
+      .map(key => JSON.stringify(key) + ":" + stableJson(value[key]))
+      .join(",") + "}";
+  }
+  return JSON.stringify(value);
+}
+
+function evidenceRefGrounded(field) {
+  if (!Array.isArray(field?.valueCandidates)
+    || !Array.isArray(field?.evidenceRefs)) {
+    return false;
+  }
+  const fieldRefs = new Set(field.evidenceRefs.map(ref => stableJson(ref)));
+  for (const candidate of field.valueCandidates) {
+    if (!Array.isArray(candidate?.evidenceRefs)
+      || candidate.evidenceRefs.length === 0) {
+      return false;
+    }
+    for (const ref of candidate.evidenceRefs) {
+      if (!fieldRefs.has(stableJson(ref))
+        || typeof ref?.digest !== "string"
+        || !/^sha256:[0-9a-f]{64}$/.test(ref.digest)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
 function compareField({
   slotId,
   field,
@@ -826,8 +861,13 @@ function compareField({
   const ambiguous = field.status === "ambiguous";
   const base = {
     status: field.status,
+    schemaValid: true,
+    grounded: evidenceRefGrounded(field),
     candidateCount: field.valueCandidates.length,
     candidateValueCount: predictedKeys.size,
+    expectedValueCount: truthField?.hasExpected === true
+      ? truthField.expectedKeys.size
+      : null,
     requiresAi: field.requiresAi === true,
     ambiguous,
     requiresAttention: field.status !== "ready" || field.requiresAi === true,
@@ -842,6 +882,7 @@ function compareField({
       matchedValueCount: null,
       falsePositiveValues: null,
       falseNegativeValues: null,
+      candidateHit: null,
       outcome: "unmeasured",
     };
   }
@@ -851,6 +892,8 @@ function compareField({
   }
   const falsePositiveValues = predictedKeys.size - matchedValueCount;
   const falseNegativeValues = truthField.expectedKeys.size - matchedValueCount;
+  const candidateHit = truthField.expectedKeys.size > 0
+    && matchedValueCount > 0;
   const exactMatch = falsePositiveValues === 0 && falseNegativeValues === 0;
   const accurate = exactMatch && !ambiguous;
   const outcome = ambiguous
@@ -871,6 +914,7 @@ function compareField({
     matchedValueCount,
     falsePositiveValues,
     falseNegativeValues,
+    candidateHit,
     outcome,
   };
 }
@@ -878,12 +922,24 @@ function compareField({
 function emptyMetrics() {
   return {
     cases: 0,
+    readyCases: 0,
+    ambiguousCases: 0,
+    missingCases: 0,
+    unsupportedCases: 0,
     truthComparedCases: 0,
+    candidateEligibleCases: 0,
+    candidateHitCases: 0,
     accurateCases: 0,
     exactMatchCases: 0,
+    matchedValues: 0,
+    predictedValues: 0,
+    expectedValues: 0,
     falsePositiveValues: 0,
     falseNegativeValues: 0,
-    ambiguousCases: 0,
+    groundedCases: 0,
+    groundingFailureCases: 0,
+    schemaValidCases: 0,
+    schemaInvalidCases: 0,
     requiresAttentionCases: 0,
     manualCompletionCases: 0,
   };
@@ -891,24 +947,67 @@ function emptyMetrics() {
 
 function addFieldMetrics(metrics, field) {
   metrics.cases += 1;
+  if (field.status === "ready") metrics.readyCases += 1;
+  if (field.status === "ambiguous") metrics.ambiguousCases += 1;
+  if (field.status === "missing") metrics.missingCases += 1;
+  if (field.status === "unsupported") metrics.unsupportedCases += 1;
+  if (field.schemaValid) metrics.schemaValidCases += 1;
+  else metrics.schemaInvalidCases += 1;
+  if (field.grounded) metrics.groundedCases += 1;
+  else metrics.groundingFailureCases += 1;
   if (field.truthCompared) {
     metrics.truthComparedCases += 1;
+    if ((field.expectedValueCount ?? 0) > 0) {
+      metrics.candidateEligibleCases += 1;
+      if (field.candidateHit) metrics.candidateHitCases += 1;
+    }
     if (field.accurate) metrics.accurateCases += 1;
     if (field.exactMatch) metrics.exactMatchCases += 1;
+    metrics.matchedValues += field.matchedValueCount ?? 0;
+    metrics.predictedValues += field.candidateValueCount;
+    metrics.expectedValues += field.expectedValueCount ?? 0;
     metrics.falsePositiveValues += field.falsePositiveValues;
     metrics.falseNegativeValues += field.falseNegativeValues;
   }
-  if (field.ambiguous) metrics.ambiguousCases += 1;
   if (field.requiresAttention) metrics.requiresAttentionCases += 1;
   if (field.manualCompletion) metrics.manualCompletionCases += 1;
 }
 
 function finishMetrics(metrics) {
+  const precision = ratio(metrics.matchedValues, metrics.predictedValues);
+  const recall = ratio(metrics.matchedValues, metrics.expectedValues);
+  const f1 = precision !== null
+    && recall !== null
+    && precision + recall > 0
+    ? Number((2 * precision * recall / (precision + recall)).toFixed(6))
+    : null;
   return {
     ...metrics,
     accuracyRate: ratio(metrics.accurateCases, metrics.truthComparedCases),
     exactMatchRate: ratio(metrics.exactMatchCases, metrics.truthComparedCases),
+    candidateHitRate: ratio(
+      metrics.candidateHitCases,
+      metrics.candidateEligibleCases,
+    ),
+    precision,
+    recall,
+    f1,
+    falsePositiveRate: ratio(
+      metrics.falsePositiveValues,
+      metrics.predictedValues,
+    ),
+    falseNegativeRate: ratio(
+      metrics.falseNegativeValues,
+      metrics.expectedValues,
+    ),
+    ambiguousRate: ratio(metrics.ambiguousCases, metrics.cases),
     attentionRate: ratio(metrics.requiresAttentionCases, metrics.cases),
+    manualCompletionRate: ratio(metrics.manualCompletionCases, metrics.cases),
+    groundingFailureRate: ratio(
+      metrics.groundingFailureCases,
+      metrics.cases,
+    ),
+    schemaInvalidRate: ratio(metrics.schemaInvalidCases, metrics.cases),
   };
 }
 
@@ -1067,6 +1166,15 @@ async function analyzeCardDescriptor(descriptor, truthEntry) {
         selectedOpeningDigest: chosen.preset.contentDigest,
       });
     }
+    validateOpeningExtraction(analysis.extraction, {
+      allowedSourceIds: new Set(
+        (analysis.sourceScope?.selectedSources ?? [])
+          .map(source => source.sourceId),
+      ),
+      allowedOpeningIds: new Set(
+        (analysis.openings ?? []).map(opening => opening.openingId),
+      ),
+    });
 
     const markerSignals = cardMarkerSignals(card);
     const features = observedFeatures({
@@ -1338,17 +1446,44 @@ function buildSummary(cards, truth) {
     card.truth.matched && card.truth.openingCountMatches === false).length;
   const truthMatchedNonAnalyzedCount = cards.filter(card =>
     card.truth.matched && card.status !== "analyzed").length;
+  const schemaFailureCount = cards.filter(card =>
+    card.status === "failed"
+    && typeof card.error?.code === "string"
+    && card.error.code.startsWith("OPENING_EXTRACTION_")).length;
+  const groundingFailureCount = fields.overall.groundingFailureCases;
+  const schemaInvalidCaseCount = fields.overall.schemaInvalidCases;
+  const fieldGatePassed = groundingFailureCount === 0
+    && schemaInvalidCaseCount === 0;
   const technicalGatePassed = failedCount === 0
     && truth.unmatchedTruthCount === 0
     && truthMatchedNonAnalyzedCount === 0
     && featureMismatchCount === 0
-    && openingCountMismatchCount === 0;
+    && openingCountMismatchCount === 0
+    && fieldGatePassed;
 
   return {
     cardCount: cards.length,
     analyzedCount: analyzed.length,
     skippedCount,
     failedCount,
+    analysisFailureRate: ratio(failedCount, cards.length),
+    schemaValidation: {
+      inspectedCardCount: cards.length,
+      validatedCardCount: analyzed.length,
+      failureCount: schemaFailureCount,
+      failureRate: ratio(schemaFailureCount, cards.length),
+    },
+    evidenceGrounding: {
+      fieldCases: fields.overall.cases,
+      groundedCases: fields.overall.groundedCases,
+      failureCases: groundingFailureCount,
+      failureRate: fields.overall.groundingFailureRate,
+    },
+    fieldGate: {
+      passed: fieldGatePassed,
+      schemaInvalidCases: schemaInvalidCaseCount,
+      groundingFailureCases: groundingFailureCount,
+    },
     features,
     openingKinds,
     stateSeeds,
@@ -1522,6 +1657,18 @@ export async function runQualityMatrix({
         "truth-compared predicted values absent from the truth value set",
       falseNegativeValues:
         "truth-compared truth values absent from predicted candidates",
+      precision:
+        "matched truth values divided by all predicted values across truth-compared fields",
+      recall:
+        "matched truth values divided by all expected truth values across truth-compared fields",
+      f1:
+        "harmonic mean of aggregate precision and recall; null when undefined",
+      candidateHitRate:
+        "truth-compared fields with at least one expected value where any predicted value matched",
+      groundedCases:
+        "fields whose every candidate evidence reference is present in field evidence with a SHA-256 digest",
+      schemaFailureRate:
+        "cards whose extraction failed local schema validation",
       ambiguousCases:
         "extraction fields whose status is ambiguous",
       manualCompletionCases:
