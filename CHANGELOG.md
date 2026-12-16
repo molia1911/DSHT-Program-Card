@@ -4,6 +4,8 @@
 
 ## Unreleased
 
+- 产品显示名与 package identity 切换为 **扉页 / Flyleaf** 与 `flyleaf-workbench`：同步 Host RPC、Provider key、卡片声明扩展、Schema 命名、配置格式、浏览器样式命名与候选包输出。
+- 新增身份切换决策 `0018-flyleaf-identity.md`；历史验收与早期决策保留旧名用于审计。当前内部预览不做双身份兼容或旧测试数据自动迁移，隔离 `3382` 不自动重装。
 - 重写根 [`README.md`](./README.md)，增加产品定位、核心功能、技术设计、已知缺陷与两幅 SVG 图示。
 - 将 4X–9C 阶段路线图、架构说明、验收记录、迁移记录、研究资料、交接文档与已关闭 Issue 归档到 [`docs/archive/`](./docs/archive/README.md)。
 - 将 `STATUS.md` 与 `CHANGELOG.md` 收口为当前态摘要，完整历史流水保留在归档中。

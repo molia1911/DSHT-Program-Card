@@ -7,25 +7,25 @@
   "classification": "test-only",
   "files": {
     "build-install-package.mjs": {
-      "sha256": "1eb2891d6976ac55ff1f5b79c0a942df2c83a38d2b897e4f38784eed55f32d90",
+      "sha256": "e488255d1b10c9d42ea699f940829e4acb3f0291dc2515bab963ef2159b85889",
       "mode": "fixture-authored"
     },
     "card-declaration.json": {
-      "sha256": "663ea321e7e6e09d9f5ebcdc941a851e169a78e7db829ee0242a9984afe3abaf",
+      "sha256": "a630a37146c9fdb1a75e2d2f9c98c88ae3add47dac1b0f4f3d238d78a7264a87",
       "mode": "fixture-authored"
     },
     "index.mjs": {
-      "sha256": "f04998ee820e5fda029b87d40565fc60489f339c886d370da555fb9a8e1b9758",
+      "sha256": "4d1c575977a5c00f882f545ec4cc23ad382b0bed8ede0933acdfd5dd3e33c966",
       "mode": "refactored",
       "sourcePath": "v3-program-card-plugin/test-plugin/index.mjs"
     },
     "journey-minimal-profile-view.mjs": {
-      "sha256": "e8c0b9fa5699d1eb0ffcb6fe06fd8c65f182c3e330a8ddb9280e84adf8747cc0",
+      "sha256": "ba11ee6a57549d7f6cd9ff651720916f01a83e0bbe95d416031dc56c5874f417",
       "mode": "verbatim",
       "sourcePath": "v3-program-card-plugin/test-plugin/journey-minimal-profile-view.mjs"
     },
     "journey-minimal-profile.mjs": {
-      "sha256": "6a59335b3f744dc36a7a1b04cbf43e134904ded1165c687ce4da1adb53436546",
+      "sha256": "cca9720c3b461160c8e583185b415fd819d6ff1bb2bb780563227233b7509497",
       "mode": "refactored",
       "sourcePath": "v3-program-card-plugin/test-plugin/journey-minimal-profile.mjs"
     },
@@ -35,7 +35,7 @@
       "sourcePath": "v3-program-card-plugin/test-plugin/journey-narrative-context.mjs"
     },
     "package.json": {
-      "sha256": "a12f8e1ec62c64281a362533ee16fa6e322c8ea44875007484d0c75f6e307b1a",
+      "sha256": "b36fe22acb196be06d832ce8839cdcf2c21684ef9950cbc1a22b7d99ee8eec2a",
       "mode": "fixture-authored"
     }
   }

@@ -2,7 +2,7 @@
 
 - 状态：7C 已定义并实现服务端注册与窄 RPC；7E 已使用它约束冻结和字段级读回
 - 日期：2026-12-13
-- Schema：[`dsht-target-capability-v1.schema.json`](../../schemas/dsht-target-capability-v1.schema.json)
+- Schema：[`flyleaf-target-capability-v1.schema.json`](../../schemas/flyleaf-target-capability-v1.schema.json)
 - 前置契约：[`starting-package-v2.md`](./starting-package-v2.md)
 
 ## 1. 目的

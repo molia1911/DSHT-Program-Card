@@ -44,7 +44,7 @@
 
 | 条件 | 含义 | 失败行为 |
 |---|---|---|
-| 插件可用 | `dsht-program-card` 已安装并启用 | 不注册共享 GameMode |
+| 插件可用 | `flyleaf-workbench` 已安装并启用 | 不注册共享 GameMode |
 | 卡片已声明 | 卡片指向共享 GameMode 并提供有效声明式 Profile | 不显示产品入口，保留宿主流程 |
 | 卡片兼容 | 字段、模块、Consumer 和版本均受支持 | fail closed 并显示诊断 |
 | 新局 | 当前 `gameId` 尚无冻结/ready Session | 恢复已有 Session，不重复创建 |

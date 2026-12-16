@@ -1,4 +1,4 @@
-# DSHT Program Card 项目开发规则
+# 扉页 / Flyleaf 项目开发规则
 
 > 规则来源：`codex-rules@v1.0.0`
 > 规则快照：`docs/codex-rules/v1.0.0/`
@@ -31,7 +31,7 @@
 
 ## 黄金命令
 
-仓库已包含规则、Schema、fixture、文档、Node 核心实现、浏览器客户端、候选包构建脚本和 Python 契约测试；命令与参数以 `package.json`、`packages/dsht-program-card/package.json` 和 `README.md` 为准。
+仓库已包含规则、Schema、fixture、文档、Node 核心实现、浏览器客户端、候选包构建脚本和 Python 契约测试；命令与参数以 `package.json`、`packages/flyleaf-workbench/package.json` 和 `README.md` 为准。
 
 ```bash
 # 规则、Schema、链接、来源与敏感信息检查
@@ -50,7 +50,7 @@ npm run test:core
 npm run test:fixtures
 
 # 重建浏览器客户端
-npm --prefix packages/dsht-program-card run build:client
+npm --prefix packages/flyleaf-workbench run build:client
 
 # 生成仓库外候选包（必须显式指定精确版本）
 npm run build:candidate -- --output=<仓库外目录> --version=<精确版本>
@@ -93,7 +93,7 @@ npm run validate:package
 - `fixtures/` 只用于隔离验证，不得打入生产安装包。
 - 生成文件必须由源文件和构建脚本产生，不手工修改。
 - 旧仓库的完整 Git 历史不得直接迁入本仓库。
-- 插件最终 package identity 为 `dsht-program-card`；迁移代码时必须一次性全量替换旧身份。
+- 插件最终 package identity 为 `flyleaf-workbench`；迁移代码时必须一次性全量替换旧身份。
 
 ## 安全与数据
 

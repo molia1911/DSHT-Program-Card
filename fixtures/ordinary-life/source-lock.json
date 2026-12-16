@@ -7,7 +7,7 @@
   "classification": "test-only",
   "files": {
     "client/ordinary-life-profile-view.mjs": {
-      "sha256": "9192282282843e9b2ffa3bfc1043b81970d199ab357f3a038f5ec3e7bced9a6c",
+      "sha256": "759376e4757411d9d8c8c845048ec78b72599f920bf7a1906cd75c7a2f8f7b0a",
       "mode": "verbatim",
       "sourcePath": "v3-program-card-plugin/src/client/ordinary-life-profile-view.mjs"
     },
@@ -17,7 +17,7 @@
       "sourcePath": "v3-program-card-plugin/src/profiles/ordinary-life/configuration-validator.mjs"
     },
     "profile/constants.mjs": {
-      "sha256": "ff3315cb2ea0a57a7973f5f6b7056014d17cbe5833514ad26dc04769b6349f26",
+      "sha256": "5383c26f45483d1219af2d48812b224892cd65c3e2d19894a5a4e16d8ce23d8e",
       "mode": "verbatim",
       "sourcePath": "v3-program-card-plugin/src/profiles/ordinary-life/constants.mjs"
     },
@@ -32,12 +32,12 @@
       "sourcePath": "v3-program-card-plugin/src/profiles/ordinary-life/playable-projector.mjs"
     },
     "profile/profile-data.mjs": {
-      "sha256": "e0e967596fb1d6fa43a541e6a4330ecb790cc07f63c91cbf13282c81f87a2ab6",
+      "sha256": "a614a0b4d984c98e2004278c75c7befdfc1a7fef649ad91a79678b748205e167",
       "mode": "verbatim",
       "sourcePath": "v3-program-card-plugin/src/profiles/ordinary-life/profile-data.mjs"
     },
     "profile/profile-pack.mjs": {
-      "sha256": "b64d466d856d546f3f90beb243fe24c2b6e961b8a56914924c7fe5e457878f3b",
+      "sha256": "6d2fcc2f783d5bf5a8879e7b5592d0c7cad6641a262b1621376c34ab41863c26",
       "mode": "refactored",
       "sourcePath": "v3-program-card-plugin/profile-pack.mjs"
     },
@@ -46,8 +46,8 @@
       "mode": "verbatim",
       "sourcePath": "v3-program-card-plugin/src/profiles/ordinary-life/runtime-builder.mjs"
     },
-    "schema/dsht-life-simulation-sample-profile-v1.schema.json": {
-      "sha256": "005e65d2584ffe17be06846ff21663897d53b3412acd1dd43799147b2cc12fc4",
+    "schema/flyleaf-life-simulation-sample-profile-v1.schema.json": {
+      "sha256": "f0839f9b048a14ac1206770a06dbe8225207ca3ebe5dbf6a3b89a62037c41021",
       "mode": "verbatim",
       "sourcePath": "通用开局模块插件设计/schemas/dsht-life-simulation-sample-profile-v1.schema.json"
     }

@@ -1,6 +1,6 @@
-# DSHT Program Card 插件生命周期运行手册
+# 扉页 / Flyleaf 插件生命周期运行手册
 
-- 适用范围：`dsht-program-card` 的极小范围内部公测与隔离验收
+- 适用范围：`flyleaf-workbench` 的极小范围内部公测与隔离验收
 - 当前判定：`technical-preview`、`invited-internal-beta`；不是 production
 - 相关记录：[`0015-9g-internal-beta.md`](../decisions/0015-9g-internal-beta.md)、
   [`9g-internal-beta-readiness.md`](../acceptance/9g-internal-beta-readiness.md)
@@ -67,7 +67,7 @@ plugin-data checksum before / after
 ## 4. 升级
 
 1. 先按第 2 节备份当前插件、设置和数据；
-2. 保持 package identity 为 `dsht-program-card`，通过宿主 ZIP 安装器替换安装新版本；
+2. 保持 package identity 为 `flyleaf-workbench`，通过宿主 ZIP 安装器替换安装新版本；
 3. 重启宿主并确认新版本、`.tavern-status.json`、日志和入口正常；
 4. 只读检查已有数据：
    - 旧 Session 是否仍锁定原 Release 并可恢复；
@@ -104,7 +104,7 @@ Session 结构，而旧数据读取失败，应保留错误诊断并回滚，不
 ## 6. 卸载
 
 1. 先备份需要保留的数据与设置；
-2. 使用宿主插件管理页或宿主 API 卸载 `dsht-program-card`；
+2. 使用宿主插件管理页或宿主 API 卸载 `flyleaf-workbench`；
 3. 卸载会移除插件注册与运行期入口；人物卡文件和历史对局数据仍由宿主保留，插件
    不会自动清理它们，也不会删除真实卡；
 4. 重新安装后检查旧数据是否仍可读取；不要把“已卸载”理解为“已删除所有数据”；

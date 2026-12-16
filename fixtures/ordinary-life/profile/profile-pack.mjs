@@ -1,6 +1,6 @@
 import {
-  DSHT_PROGRAM_CARD_PACKAGE_NAME,
-} from "../../../packages/dsht-program-card/src/package-identity.mjs";
+  FLYLEAF_WORKBENCH_PACKAGE_NAME,
+} from "../../../packages/flyleaf-workbench/src/package-identity.mjs";
 import {
   ORDINARY_LIFE_GAME_MODE,
   ORDINARY_LIFE_PROFILE_REF,
@@ -33,7 +33,7 @@ import {
 export const profilePackStatus = "test-only";
 
 export function createOrdinaryLifeProfilePack({
-  packageName = DSHT_PROGRAM_CARD_PACKAGE_NAME,
+  packageName = FLYLEAF_WORKBENCH_PACKAGE_NAME,
   clock = Date.now,
 } = {}) {
   const gameMode = structuredClone(ORDINARY_LIFE_GAME_MODE);
@@ -75,7 +75,7 @@ export const ordinaryLifeProfileCatalog = Object.freeze(
 export const ordinaryLifeManifest = Object.freeze(
   createOrdinaryLifeManifest({
     providerKey:
-      DSHT_PROGRAM_CARD_PACKAGE_NAME + ":" + ORDINARY_LIFE_GAME_MODE.name,
+      FLYLEAF_WORKBENCH_PACKAGE_NAME + ":" + ORDINARY_LIFE_GAME_MODE.name,
   }),
 );
 

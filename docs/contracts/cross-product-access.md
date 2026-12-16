@@ -2,7 +2,7 @@
 
 > 状态：4A 待批准
 > 详细契约：[`opening-stage-1.md`](./opening-stage-1.md)
-> 机器协议：`schemas/dsht-opening-*.schema.json`
+> 机器协议：`schemas/flyleaf-opening-*.schema.json`
 
 ## 1. 目标
 
@@ -29,8 +29,8 @@
 
 必须同时满足：
 
-1. `data.extensions.dsh_tavern.gameMode` 指向 `dsht-program-card:opening`；
-2. `data.extensions.dsht_program_card` 符合声明 v2 Schema；
+1. `data.extensions.dsh_tavern.gameMode` 指向 `flyleaf-workbench:opening`；
+2. `data.extensions.flyleaf_workbench` 符合声明 v2 Schema；
 3. Profile、字段类型、模块和 Consumer 版本均受插件支持；
 4. 卡片 revision 在读取期间保持稳定；
 5. 没有与第一阶段冲突的宿主 `openingSetup`。

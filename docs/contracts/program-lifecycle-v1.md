@@ -174,7 +174,7 @@ compilerVersion
 
 `payload.artifacts` 至少一项，每项包含 `storageKey`、`digest`、`mediaType` 和 `sizeBytes`。
 
-另见 `dsht-program-release-tombstone-v1.schema.json`。
+另见 `flyleaf-program-release-tombstone-v1.schema.json`。
 
 ## 6. Program Binding v1
 
@@ -395,14 +395,14 @@ orphaned
 契约确认后新增：
 
 ```text
-dsht-program-model-v1.schema.json
-dsht-program-build-v1.schema.json
-dsht-program-release-v1.schema.json
-dsht-program-release-tombstone-v1.schema.json
-dsht-program-binding-v1.schema.json
-dsht-program-session-v1.schema.json
-dsht-release-usage-ref-v1.schema.json
-dsht-opening-selection-v1.schema.json
+flyleaf-program-model-v1.schema.json
+flyleaf-program-build-v1.schema.json
+flyleaf-program-release-v1.schema.json
+flyleaf-program-release-tombstone-v1.schema.json
+flyleaf-program-binding-v1.schema.json
+flyleaf-program-session-v1.schema.json
+flyleaf-release-usage-ref-v1.schema.json
+flyleaf-opening-selection-v1.schema.json
 ```
 
 每个 Schema 至少包含：

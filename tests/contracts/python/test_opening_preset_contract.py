@@ -1,4 +1,4 @@
-"""Executable contract tests for DSHT Opening Preset v1."""
+"""Executable contract tests for Flyleaf Opening Preset v1."""
 from __future__ import annotations
 
 import json
@@ -9,7 +9,7 @@ from typing import Any
 from jsonschema import Draft202012Validator
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SCHEMA_PATH = REPO_ROOT / "schemas" / "dsht-opening-preset-v1.schema.json"
+SCHEMA_PATH = REPO_ROOT / "schemas" / "flyleaf-opening-preset-v1.schema.json"
 
 
 def load_json(path: Path) -> dict[str, Any]:

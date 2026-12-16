@@ -14,22 +14,22 @@ import { fileURLToPath } from "node:url";
 
 import {
   buildOpeningSessionBrowserClient,
-} from "../../packages/dsht-program-card/build-client.mjs";
+} from "../../packages/flyleaf-workbench/build-client.mjs";
 import {
-  DSHT_PROGRAM_CARD_PACKAGE_NAME,
-} from "../../packages/dsht-program-card/src/package-identity.mjs";
+  FLYLEAF_WORKBENCH_PACKAGE_NAME,
+} from "../../packages/flyleaf-workbench/src/package-identity.mjs";
 import {
   FIXTURE_GAME_MODE_NAME,
   FIXTURE_PROVIDER_KEY,
   JOURNEY_MINIMAL_PROFILE_REF,
 } from "./index.mjs";
 
-const PACKAGE_ROOT = new URL("../../packages/dsht-program-card/", import.meta.url);
+const PACKAGE_ROOT = new URL("../../packages/flyleaf-workbench/", import.meta.url);
 const FIXTURE_ROOT = new URL("./", import.meta.url);
 const REPOSITORY_ROOT = fileURLToPath(new URL("../../", import.meta.url));
 const TEST_PACKAGE_VERSION = "0.0.0-test.1";
 const ACCEPTANCE_CARD_FILENAME = "acceptance-card.json";
-const PRODUCTION_IMPORT_PREFIX = "../../packages/dsht-program-card/";
+const PRODUCTION_IMPORT_PREFIX = "../../packages/flyleaf-workbench/";
 
 const RUNTIME_FILES = Object.freeze([
   "journey-minimal-profile.mjs",
@@ -72,7 +72,7 @@ async function prepareOutputDirectory({
   force,
 }) {
   if (!outputDirectory) {
-    return mkdtemp(path.join(os.tmpdir(), "dsht-program-card-3a-"));
+    return mkdtemp(path.join(os.tmpdir(), "flyleaf-workbench-3a-"));
   }
   const resolved = path.resolve(outputDirectory);
   assertSafeOutputDirectory(resolved);
@@ -92,9 +92,9 @@ async function prepareOutputDirectory({
 async function createPackageIndex() {
   const source = await readFile(new URL("./index.mjs", FIXTURE_ROOT), "utf8");
   const productionImport =
-    'from "../../packages/dsht-program-card/src/production-plugin.mjs"';
+    'from "../../packages/flyleaf-workbench/src/production-plugin.mjs"';
   const identityImport =
-    'from "../../packages/dsht-program-card/src/package-identity.mjs"';
+    'from "../../packages/flyleaf-workbench/src/package-identity.mjs"';
   if (!source.includes(productionImport) || !source.includes(identityImport)) {
     throw new Error("Journey fixture imports changed; update the acceptance packager");
   }
@@ -121,7 +121,7 @@ async function createBrowserClient() {
   );
   return buildOpeningSessionBrowserClient({
     gameModeName: FIXTURE_GAME_MODE_NAME,
-    moduleId: DSHT_PROGRAM_CARD_PACKAGE_NAME,
+    moduleId: FLYLEAF_WORKBENCH_PACKAGE_NAME,
     openingSetupEnabled: true,
     packageRoot: PACKAGE_ROOT,
     additionalClientSources: [profileViewSource],
@@ -139,9 +139,9 @@ async function createAcceptanceCard() {
     spec: "chara_card_v3",
     spec_version: "3.0",
     data: {
-      name: "DSHT Acceptance Fixture Card",
+      name: "Flyleaf Acceptance Fixture Card",
       description:
-        "Synthetic test-only card for the isolated DSHT acceptance flow.",
+        "Synthetic test-only card for the isolated Flyleaf acceptance flow.",
       personality:
         "Calm, observant, and concise. This is fixture text, not a real card.",
       scenario:
@@ -150,20 +150,20 @@ async function createAcceptanceCard() {
         "The acceptance room is quiet. The fixture card is ready for a first turn.",
       mes_example: "",
       creator_notes:
-        "Generated for test-only DSHT acceptance. It contains no real card or worldbook text.",
+        "Generated for test-only Flyleaf acceptance. It contains no real card or worldbook text.",
       system_prompt: "",
       post_history_instructions: "",
       tags: [
-        "dsht-acceptance",
+        "flyleaf-acceptance",
         "fixture",
       ],
-      creator: "DSHT Program Card",
+      creator: "Flyleaf",
       character_version: "1.0.0-test",
       alternate_greetings: [
         "An alternate fixture opening begins beside the same quiet room.",
       ],
       character_book: {
-        name: "DSHT Acceptance Fixture Worldbook",
+        name: "Flyleaf Acceptance Fixture Worldbook",
         entries: [
           {
             comment: "Fixture Rules",
@@ -189,11 +189,11 @@ async function createAcceptanceCard() {
 
 function packageManifest() {
   return {
-    name: DSHT_PROGRAM_CARD_PACKAGE_NAME,
+    name: FLYLEAF_WORKBENCH_PACKAGE_NAME,
     version: TEST_PACKAGE_VERSION,
     private: true,
     type: "module",
-    description: "Test-only DSHT Program Card acceptance package for 3A",
+    description: "Test-only Flyleaf acceptance package for 3A",
     files: [
       "index.mjs",
       "client.js",
@@ -278,14 +278,14 @@ export async function buildJourneyAcceptancePackage({
         schemaVersion: 1,
         purpose: "isolated-dsh-acceptance",
         classification: "test-only",
-        packageIdentity: DSHT_PROGRAM_CARD_PACKAGE_NAME,
+        packageIdentity: FLYLEAF_WORKBENCH_PACKAGE_NAME,
         gameModeName: FIXTURE_GAME_MODE_NAME,
         providerKey: FIXTURE_PROVIDER_KEY,
         cardFile: ACCEPTANCE_CARD_FILENAME,
         declarationFile: "card-declaration.json",
         profiles: [JOURNEY_MINIMAL_PROFILE_REF],
         source: {
-          production: "packages/dsht-program-card",
+          production: "packages/flyleaf-workbench",
           fixture: "fixtures/journey-minimal",
         },
       }, null, 2) + "\n",
@@ -293,7 +293,7 @@ export async function buildJourneyAcceptancePackage({
     ),
     writeFile(
       path.join(output, "README.md"),
-      "# DSHT Program Card Acceptance Package\n"
+      "# Flyleaf Acceptance Package\n"
         + "\n"
         + "This package is generated for isolated DSH acceptance only.\n"
         + "It is not a production release and must not be published.\n"
@@ -306,7 +306,7 @@ export async function buildJourneyAcceptancePackage({
 
   return {
     outputDirectory: output,
-    packageName: DSHT_PROGRAM_CARD_PACKAGE_NAME,
+    packageName: FLYLEAF_WORKBENCH_PACKAGE_NAME,
     packageVersion: TEST_PACKAGE_VERSION,
     providerKey: FIXTURE_PROVIDER_KEY,
     gameModeName: FIXTURE_GAME_MODE_NAME,

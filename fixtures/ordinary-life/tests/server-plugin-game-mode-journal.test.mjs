@@ -3,13 +3,13 @@ import assert from "node:assert/strict";
 
 import {
   createV3ServerPlugin,
-} from "../../../packages/dsht-program-card/src/server-plugin.mjs";
+} from "../../../packages/flyleaf-workbench/src/server-plugin.mjs";
 import {
   createAdapterCapabilityRegistry,
-} from "../../../packages/dsht-program-card/src/services/adapter-capability-registry.mjs";
+} from "../../../packages/flyleaf-workbench/src/services/adapter-capability-registry.mjs";
 import {
   OPENING_SESSION_HOST_METHODS,
-} from "../../../packages/dsht-program-card/src/contracts/opening-session-host-methods.mjs";
+} from "../../../packages/flyleaf-workbench/src/contracts/opening-session-host-methods.mjs";
 import {
   advanceOrdinaryLifeState,
 } from "../profile/playable-engine.mjs";
@@ -27,15 +27,15 @@ function clone(value) {
 function manifest() {
   return {
     schemaVersion: 1,
-    manifestId: "dsht.adapter-capabilities",
+    manifestId: "flyleaf.adapter-capabilities",
     manifestVersion: "1.0.0",
     runtime: "dsh-game-mode",
     providerKey: PROVIDER_KEY,
-    adapterContract: { id: "dsht.runtime-adapter", version: 1 },
+    adapterContract: { id: "flyleaf.runtime-adapter", version: 1 },
     profiles: [{
       id: "life-simulation",
       version: "1.0.0",
-      initialization: { contractId: "dsht.opening-config", contractVersion: 1 },
+      initialization: { contractId: "flyleaf.opening-config", contractVersion: 1 },
       modules: ["world-state", "character-state"],
     }],
   };
@@ -297,7 +297,7 @@ test("the host journal commits repeated ordinary-life actions and deduplicates a
         providerKey: PROVIDER_KEY,
         gameModeVersion: 1,
         adapterContract: {
-          id: "dsht.runtime-adapter",
+          id: "flyleaf.runtime-adapter",
           version: 1,
         },
       },

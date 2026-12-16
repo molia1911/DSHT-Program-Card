@@ -4,7 +4,7 @@
 - 状态：已实现
 - 决策：[`0009`](../../decisions/0009-opening-presets-and-state-seeds.md)
 - 契约：[`opening-preset-v1.md`](../../contracts/opening-preset-v1.md)
-- Schema：[`dsht-opening-preset-v1.schema.json`](../../../schemas/dsht-opening-preset-v1.schema.json)
+- Schema：[`dsht-opening-preset-v1.schema.json`](../../../schemas/flyleaf-opening-preset-v1.schema.json)
 
 ## 1. 范围
 

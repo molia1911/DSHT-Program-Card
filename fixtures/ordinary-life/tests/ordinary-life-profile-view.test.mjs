@@ -98,10 +98,10 @@ test("ordinary-life workspace follows the V2.1 rail, progressive disclosure and 
     React: createReactWithStep(2),
   });
 
-  assert.equal(hasClass(characterTree, "dsht-workspace__rail"), true);
-  assert.equal(hasClass(characterTree, "dsht-workspace__presets"), true);
-  assert.equal(hasClass(characterTree, "dsht-workspace__preview"), true);
-  assert.equal(hasClass(livingTree, "dsht-workspace__advanced"), true);
+  assert.equal(hasClass(characterTree, "flyleaf-workspace__rail"), true);
+  assert.equal(hasClass(characterTree, "flyleaf-workspace__presets"), true);
+  assert.equal(hasClass(characterTree, "flyleaf-workspace__preview"), true);
+  assert.equal(hasClass(livingTree, "flyleaf-workspace__advanced"), true);
   assert.equal(ORDINARY_LIFE_WORLD_PRESETS.city.values.home, "城市公寓");
   assert.equal(ORDINARY_LIFE_WORLD_PRESETS.campus.values.dailyWage, "15");
 });

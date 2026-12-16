@@ -13,13 +13,13 @@ from typing import Any
 from jsonschema import Draft202012Validator
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-SCHEMA_PATH = REPO_ROOT / "schemas" / "dsht-resolved-opening-configuration-v1.schema.json"
+SCHEMA_PATH = REPO_ROOT / "schemas" / "flyleaf-resolved-opening-configuration-v1.schema.json"
 PROFILE_SCHEMA_PATH = (
     REPO_ROOT
     / "fixtures"
     / "ordinary-life"
     / "schema"
-    / "dsht-life-simulation-sample-profile-v1.schema.json"
+    / "flyleaf-life-simulation-sample-profile-v1.schema.json"
 )
 
 with SCHEMA_PATH.open("r", encoding="utf-8") as handle:
@@ -214,17 +214,17 @@ def compatibility_semantic_errors(
 
 def compatibility_inputs() -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any], dict[str, Any]]:
     initialization = {
-        "contractId": "dsht.opening-config",
+        "contractId": "flyleaf.opening-config",
         "contractVersion": 1,
     }
-    provider_key = "dsht-program:life-simulation"
+    provider_key = "flyleaf-program:life-simulation"
     card = {
         "schemaVersion": 1,
         "kind": "program-driven-card",
         "runtime": {
             "kind": "dsh-game-mode",
             "providerKey": provider_key,
-            "adapterContract": {"id": "dsht.runtime-adapter", "version": 1},
+            "adapterContract": {"id": "flyleaf.runtime-adapter", "version": 1},
         },
         "profiles": [{
             "id": "life-simulation",
@@ -235,7 +235,7 @@ def compatibility_inputs() -> tuple[dict[str, Any], dict[str, Any], dict[str, An
     }
     catalog = {
         "schemaVersion": 1,
-        "catalogId": "dsht.profile-catalog",
+        "catalogId": "flyleaf.profile-catalog",
         "catalogVersion": "1.0.0",
         "profiles": [{
             "id": "life-simulation",
@@ -247,11 +247,11 @@ def compatibility_inputs() -> tuple[dict[str, Any], dict[str, Any], dict[str, An
     }
     manifest = {
         "schemaVersion": 1,
-        "manifestId": "dsht.adapter-capabilities",
+        "manifestId": "flyleaf.adapter-capabilities",
         "manifestVersion": "1.0.0",
         "runtime": "dsh-game-mode",
         "providerKey": provider_key,
-        "adapterContract": {"id": "dsht.runtime-adapter", "version": 1},
+        "adapterContract": {"id": "flyleaf.runtime-adapter", "version": 1},
         "profiles": [{
             "id": "life-simulation",
             "version": "1.0.0",
@@ -274,7 +274,7 @@ def compatibility_inputs() -> tuple[dict[str, Any], dict[str, Any], dict[str, An
 def valid_config() -> dict[str, Any]:
     return {
         "contract": {
-            "id": "dsht.opening-config",
+            "id": "flyleaf.opening-config",
             "version": 1,
         },
         "openingSession": {
@@ -288,10 +288,10 @@ def valid_config() -> dict[str, Any]:
             "cardFingerprint": "sha256:" + ("a" * 64),
             "runtime": {
                 "kind": "dsh-game-mode",
-                "providerKey": "dsht-program:life-simulation",
+                "providerKey": "flyleaf-program:life-simulation",
                 "gameModeVersion": 1,
                 "adapterContract": {
-                    "id": "dsht.runtime-adapter",
+                    "id": "flyleaf.runtime-adapter",
                     "version": 1,
                 },
             },

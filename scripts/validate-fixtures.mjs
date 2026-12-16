@@ -89,8 +89,8 @@ for (const lockPath of lockPaths) {
       if (schema.$schema !== "https://json-schema.org/draft/2020-12/schema") {
         fail("Fixture schema must use Draft 2020-12: " + filename);
       }
-      if (typeof schema.$id !== "string" || !schema.$id.startsWith("urn:dsht:")) {
-        fail("Fixture schema requires a DSHT URN $id: " + filename);
+      if (typeof schema.$id !== "string" || !schema.$id.startsWith("urn:flyleaf:")) {
+        fail("Fixture schema requires a Flyleaf URN $id: " + filename);
       }
     }
   }

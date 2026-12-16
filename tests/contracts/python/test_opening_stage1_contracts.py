@@ -17,10 +17,10 @@ from jsonschema import Draft202012Validator
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCHEMA_DIR = REPO_ROOT / "schemas"
 SCHEMA_FILES = {
-    "declaration": SCHEMA_DIR / "dsht-opening-card-declaration-v2.schema.json",
-    "configuration": SCHEMA_DIR / "dsht-opening-configuration-v2.schema.json",
-    "request": SCHEMA_DIR / "dsht-opening-request-v1.schema.json",
-    "receipt": SCHEMA_DIR / "dsht-opening-receipt-v1.schema.json",
+    "declaration": SCHEMA_DIR / "flyleaf-opening-card-declaration-v2.schema.json",
+    "configuration": SCHEMA_DIR / "flyleaf-opening-configuration-v2.schema.json",
+    "request": SCHEMA_DIR / "flyleaf-opening-request-v1.schema.json",
+    "receipt": SCHEMA_DIR / "flyleaf-opening-receipt-v1.schema.json",
 }
 
 
@@ -261,7 +261,7 @@ def sample_declaration() -> dict[str, Any]:
         "kind": "program-driven-card",
         "opening": {
             "consumer": {
-                "id": "dsht.opening-consumer",
+                "id": "flyleaf.opening-consumer",
                 "version": 1,
             },
             "profiles": [sample_profile()],
@@ -272,7 +272,7 @@ def sample_declaration() -> dict[str, Any]:
 def sample_configuration() -> dict[str, Any]:
     return {
         "contract": {
-            "id": "dsht.opening-configuration",
+            "id": "flyleaf.opening-configuration",
             "version": 2,
         },
         "openingSession": {
@@ -290,7 +290,7 @@ def sample_configuration() -> dict[str, Any]:
             "version": "1.0.0",
         },
         "consumer": {
-            "id": "dsht.opening-consumer",
+            "id": "flyleaf.opening-consumer",
             "version": 1,
         },
         "values": {

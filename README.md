@@ -1,12 +1,12 @@
-# DSHT Program Card
+# 扉页 / Flyleaf
 
 > 给 DSH-Tavern 人物卡提供可审计的解析、可版本化的程序模型、可冻结的开局，以及可恢复的一局运行投影。
 
-**当前状态：** `technical-preview` / `invited-internal-beta`，不是 production，也不是公开发行版。最新隔离验收候选为 `dsht-program-card@0.1.0-rc.66`；尚未创建 Git tag 或 GitHub Release，License 状态为 `unresolved`。精确版本、摘要与验收数字以 [`STATUS.md`](./STATUS.md) 为准。
+**当前状态：** `technical-preview` / `invited-internal-beta`，不是 production，也不是公开发行版。仓库源码与协议身份已切换为 `flyleaf-workbench`；隔离宿主 `3382` 仍运行上一验收候选 `dsht-program-card@0.1.0-rc.66`（本轮未重装，也未迁移旧内部测试数据）。尚未创建 Git tag 或 GitHub Release，License 状态为 `unresolved`。精确版本、摘要与验收数字以 [`STATUS.md`](./STATUS.md) 为准。
 
 ## 产品定位
 
-DSHT Program Card 是安装在 [DSH-Tavern](https://github.com/flizzywine/dsh-tavern) 中的配套插件，不是通用游戏引擎，也不是第二套人物卡或世界书编辑器。
+扉页 / Flyleaf 是安装在 [DSH-Tavern](https://github.com/flizzywine/dsh-tavern) 中的配套插件，不是通用游戏引擎，也不是第二套人物卡或世界书编辑器。
 
 它读取宿主持有的真实人物卡、世界书和开场内容，生成卡片级 **Program Model**，通过确定性校验形成不可变 **Release**；玩家新开一局时，再为这一局装配起始包、开场白并冻结 **Session**。进入游玩后，插件消费冻结 Session，向自有 `scene-core` 参考 Runtime 或显式目标 Adapter 交接，并保存有界的回合、状态与恢复数据。
 
@@ -16,7 +16,7 @@ DSHT Program Card 是安装在 [DSH-Tavern](https://github.com/flizzywine/dsh-ta
 - **版本与对局不互相污染**：同一张卡可以保留多个 Release，旧 Session 永久锁定创建时的 Release 与冻结快照。
 - **目标能力不冒充成功**：没有显式 Adapter、目标能力不足或服务端读回失败时保持 `unavailable`，不伪造 Receipt，也不把 `scene-core` 当作第三方兼容证据。
 
-![DSHT Program Card 职责边界与运行链路](./docs/assets/dsht-architecture.svg)
+![扉页 / Flyleaf 职责边界与运行链路](./docs/assets/flyleaf-architecture.svg)
 
 ## 核心功能
 
@@ -40,7 +40,7 @@ Studio 是宿主公开 `openOverlay` 打开的独立全屏浅色工作区，不�
 4. **外观与只读试读**：编辑受控主题、背景和立绘槽位；试读不创建 Session、不写 Runtime sidecar、不调用模型、不生成 Receipt；
 5. **构建与发布**：显式 Build、Publish、Release 详情、Binding 选择、回滚、归档与撤回。
 
-Studio 采用显式保存与 revision 冲突提示，不声称自动保存。卡片级配置导入/导出只交换 DSHT 自有 Program Model 草稿：预览阶段不写库，玩家明确保存后才生成新草稿，不创建宿主对局，不覆盖旧 Release、Binding 或既有 Session。
+Studio 采用显式保存与 revision 冲突提示，不声称自动保存。卡片级配置导入/导出只交换扉页自有 Program Model 草稿：预览阶段不写库，玩家明确保存后才生成新草稿，不创建宿主对局，不覆盖旧 Release、Binding 或既有 Session。
 
 ### 3. Opening 开局装配
 
@@ -60,7 +60,7 @@ Opening 以“来源 → 本局装配 → 审核冻结”为结构，保证一�
 - **Binding 选择**：Publish 不会自动改动 Binding；切换或回滚 Binding 必须显式执行，并且只影响之后的新局。
 - **Session 锁定**：每个 Session 永久锁定创建时的精确 `releaseId + releaseDigest`、冻结开场与运行状态；新 Release 不会升级旧局。
 - **引用保护**：被 Session 引用的 Release 不允许静默删除；当前只支持 Archive 与 Revoke，旧局读取 Archived 版本仍可继续，Revoked 版本失败关闭。
-- **同卡多局隔离**：同一张卡的两个 Session 不共享开场、冻结快照、回合、变量或 sidecar；宿主 fork 不会继承源局的 DSHT 运行状态。
+- **同卡多局隔离**：同一张卡的两个 Session 不共享开场、冻结快照、回合、变量或 sidecar；宿主 fork 不会继承源局的扉页运行状态。
 - **生命周期跟随**：单局数据保存在宿主 Game Data 生命周期中，不建立插件级全局对局索引；宿主删除对局、取消关联和归档恢复均按宿主语义处理。
 
 ### 5. Runtime 工作台与受控投影
@@ -107,7 +107,7 @@ Runtime 前端采用“书脊 + 手稿正文 + 局内工作台”的一体化工
   → 有界回合、状态 sidecar、受控投影、刷新与重启恢复
 ```
 
-![DSHT Program Card 主链路与生命周期](./docs/assets/dsht-lifecycle.svg)
+![扉页 / Flyleaf 主链路与生命周期](./docs/assets/flyleaf-lifecycle.svg)
 
 | 对象 | 粒度 | 作用与不变量 |
 |---|---|---|
@@ -124,8 +124,8 @@ Runtime 前端采用“书脊 + 手稿正文 + 局内工作台”的一体化工
 
 | 责任域 | 持有与负责 | 不负责 |
 |---|---|---|
-| DSH-Tavern 宿主 | 人物卡、世界书、卡片 revision、`gameId`、原生对局、对话分支、完整存档导入/导出、宿主资产、原生 GameMode 与模型能力 | 理解某张卡的开局语义、维护 DSHT 版本模型 |
-| DSHT Program Card 插件 | 卡片关联、分析与开场目录、Program Model、Build、Release、Binding、Opening Session、配置交换、DSHT Runtime sidecar、Studio/Runtime 前端 | 复制卡库/世界书/完整开场、执行通用规则引擎、新建宿主对局 |
+| DSH-Tavern 宿主 | 人物卡、世界书、卡片 revision、`gameId`、原生对局、对话分支、完整存档导入/导出、宿主资产、原生 GameMode 与模型能力 | 理解某张卡的开局语义、维护扉页版本模型 |
+| 扉页 / Flyleaf 插件 | 卡片关联、分析与开场目录、Program Model、Build、Release、Binding、Opening Session、配置交换、扉页 Runtime sidecar、Studio/Runtime 前端 | 复制卡库/世界书/完整开场、执行通用规则引擎、新建宿主对局 |
 | 显式目标 Adapter / GameMode | 声明目标变量 Schema 与模块、执行目标规则或自定义界面、管理目标自身状态、提供服务端读回证明 | 冒充通用 Runtime 或绕过宿主 handoff 契约 |
 
 ### 受控解析与证据链
@@ -147,8 +147,8 @@ Runtime 前端采用“书脊 + 手稿正文 + 局内工作台”的一体化工
 
 ### 协议、版本与安全
 
-- 插件身份为 `dsht-program-card`，运行时要求 Node.js 24 或更高；完整宿主 handoff 需要支持 `gameModeHandoff@1` 与服务端持久读回的 DSH-Tavern（内部候选声明 `3.7.0+`）。
-- `schemas/` 中的 25 个生产 JSON Schema 是机器协议单一来源；`packages/dsht-program-card/source-lock.json` 锁定生产源文件和构建入口，`client.js` 由源码构建产生。
+- 插件身份为 `flyleaf-workbench`，运行时要求 Node.js 24 或更高；完整宿主 handoff 需要支持 `gameModeHandoff@1` 与服务端持久读回的 DSH-Tavern（内部候选声明 `3.7.0+`）。
+- `schemas/` 中的 25 个生产 JSON Schema 是机器协议单一来源；`packages/flyleaf-workbench/source-lock.json` 锁定生产源文件和构建入口，`client.js` 由源码构建产生。
 - 外部卡片和世界书视为不可信输入；宿主 RPC 校验当前 `gameId` 作用域、revision、摘要和容量，浏览器不能自行声明 Release 已发布、Session 已冻结或 Runtime 已成功。
 - 目标能力必须来自显式注册表；模型中的目标能力快照过期、字段被篡改、模块不匹配或读回失败都会失败关闭。
 - 测试夹具、真实卡内容、模型日志和截图不进入生产候选包；受控展示与终端投影均执行服务端与客户端双重白名单校验。
@@ -173,8 +173,8 @@ Runtime 前端采用“书脊 + 手稿正文 + 局内工作台”的一体化工
 
 - **不是通用游戏引擎**：插件不内置战斗、经济、事件、时间线或长期规则结算引擎；这些执行逻辑属于目标 GameMode 或显式 Adapter。
 - **不执行任意卡片前端**：不接受卡片 HTML、CSS、JavaScript、内联样式或任意 URL；第三方自定义游玩界面由各自 Adapter/GameMode 承载，通用 Runtime 只消费受控槽位与投影。
-- **不建立第二套内容库**：不复制人物卡、世界书、完整开场正文或对话历史，不建立插件级全局对局索引，也不把 DSHT Session 当成宿主存档。
-- **不提供插件内新建宿主对局**：新建对局、对话分支和完整存档导入/导出归 DSH-Tavern 宿主；玩家复用配置时使用 DSHT 自己的卡片级 Program Model 导入/导出，而不是要求插件克隆宿主对话。
+- **不建立第二套内容库**：不复制人物卡、世界书、完整开场正文或对话历史，不建立插件级全局对局索引，也不把扉页 Session 当成宿主存档。
+- **不提供插件内新建宿主对局**：新建对局、对话分支和完整存档导入/导出归 DSH-Tavern 宿主；玩家复用配置时使用扉页自己的卡片级 Program Model 导入/导出，而不是要求插件克隆宿主对话。
 - **不自动识别并转成沙盘**：普通卡、MVU、`<initvar>` 与 `<stat_data>` 只作为源内容分析；只有玩家显式选择且目标 Adapter 声明能力时才装配对应模块，不在插件内伪造变量执行引擎。
 
 ### 尚未完成或质量仍受限
@@ -203,7 +203,7 @@ npm run test:python
 
 # 在仓库外构建内部候选包，必须显式指定精确语义化版本
 npm run build:candidate -- \
-  --output=/tmp/dsht-program-card-candidate \
+  --output=/tmp/flyleaf-workbench-candidate \
   --version=<exact-semver>
 ```
 
@@ -212,7 +212,7 @@ npm run build:candidate -- \
 ### 仓库结构
 
 ```text
-packages/dsht-program-card/
+packages/flyleaf-workbench/
   src/services/     解析、Studio、生命周期、Runtime、Adapter 与服务端 RPC
   src/client/       Studio、Opening 工作台与 Runtime 前端视图
   src/storage/      按局与卡片级存储 Repository
@@ -240,7 +240,7 @@ scripts/            校验、质量矩阵与候选包构建脚本
 - **状态与路线**：[`STATUS.md`](./STATUS.md)、[`CHANGELOG.md`](./CHANGELOG.md)、[`docs/roadmap-9x.md`](./docs/roadmap-9x.md)
 - **产品与职责边界**：[`docs/architecture/product-boundaries.md`](./docs/architecture/product-boundaries.md)、[`docs/decisions/0013-confirmed-9d-9f-scope.md`](./docs/decisions/0013-confirmed-9d-9f-scope.md)
 - **版本、Studio 与 Runtime 决策**：[`docs/decisions/0014-runtime-book-workspace.md`](./docs/decisions/0014-runtime-book-workspace.md)、[`docs/decisions/0016-studio-workspace.md`](./docs/decisions/0016-studio-workspace.md)、[`docs/decisions/0017-config-import-export-and-issue-process.md`](./docs/decisions/0017-config-import-export-and-issue-process.md)
-- **协议与实现**：[`schemas/README.md`](./schemas/README.md)、[`docs/contracts/program-lifecycle-v1.md`](./docs/contracts/program-lifecycle-v1.md)、[`packages/dsht-program-card/README.md`](./packages/dsht-program-card/README.md)
+- **协议与实现**：[`schemas/README.md`](./schemas/README.md)、[`docs/contracts/program-lifecycle-v1.md`](./docs/contracts/program-lifecycle-v1.md)、[`packages/flyleaf-workbench/README.md`](./packages/flyleaf-workbench/README.md)
 - **验收记录**：[`docs/acceptance/README.md`](./docs/acceptance/README.md)、[`9d 真实卡首尾闭环`](./docs/acceptance/9d-real-card-host-handoff.md)、[`9d 多视角与当前状态`](./docs/acceptance/9d-multiview-current-anchor.md)、[`9e 生命周期`](./docs/acceptance/9e-release-lifecycle.md)、[`9f Studio`](./docs/acceptance/9f-studio-workspace.md)、[`9f Runtime 工作台`](./docs/acceptance/9f-runtime-book-workspace.md)、[`9g 内部公测底座`](./docs/acceptance/9g-internal-beta-readiness.md)
 - **运行与适配器指南**：[`docs/guides/plugin-lifecycle.md`](./docs/guides/plugin-lifecycle.md)、[`docs/guides/adapter-authoring-v1.md`](./docs/guides/adapter-authoring-v1.md)
 - **上游 Issue 流程**：[`docs/issues/README.md`](./docs/issues/README.md)；任何发往宿主或其他上游的 Issue 都需先经项目所有者审阅并明确同意。

@@ -11,12 +11,12 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { createOpeningAnalysisService } from "../packages/dsht-program-card/src/services/opening-analysis.mjs";
+import { createOpeningAnalysisService } from "../packages/flyleaf-workbench/src/services/opening-analysis.mjs";
 import {
   normalizeOpeningExtractionSlotValue,
   validateOpeningExtraction,
-} from "../packages/dsht-program-card/src/services/opening-extraction.mjs";
-import { MAX_OPENING_TEXT } from "../packages/dsht-program-card/src/services/opening-presets.mjs";
+} from "../packages/flyleaf-workbench/src/services/opening-extraction.mjs";
+import { MAX_OPENING_TEXT } from "../packages/flyleaf-workbench/src/services/opening-presets.mjs";
 
 const SCRIPT_PATH = fileURLToPath(import.meta.url);
 const REPOSITORY_ROOT = path.resolve(path.dirname(SCRIPT_PATH), "..");
@@ -1635,7 +1635,7 @@ export async function runQualityMatrix({
   });
   const report = {
     schemaVersion: QUALITY_REPORT_SCHEMA_VERSION,
-    kind: "dsht-program-card-9d-quality-matrix",
+    kind: "flyleaf-workbench-9d-quality-matrix",
     contentPolicy: {
       cardBodiesIncluded: false,
       candidateValuesIncluded: false,

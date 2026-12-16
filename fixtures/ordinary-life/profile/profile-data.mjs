@@ -12,7 +12,7 @@ function clone(value) {
 export function createOrdinaryLifeProfileCatalog() {
   return {
     schemaVersion: 1,
-    catalogId: "dsht.profile-catalog",
+    catalogId: "flyleaf.profile-catalog",
     catalogVersion: "1.0.0",
     profiles: [{
       ...clone(ORDINARY_LIFE_PROFILE_REF),
@@ -29,7 +29,7 @@ export function createOrdinaryLifeManifest({ providerKey } = {}) {
   }
   return {
     schemaVersion: 1,
-    manifestId: "dsht.adapter-capabilities",
+    manifestId: "flyleaf.adapter-capabilities",
     manifestVersion: "1.0.0",
     runtime: "dsh-game-mode",
     providerKey,

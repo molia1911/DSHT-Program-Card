@@ -77,8 +77,8 @@ for (const filename of expectedFiles) {
   if (schema.$schema !== "https://json-schema.org/draft/2020-12/schema") {
     fail("Schema must use JSON Schema Draft 2020-12: " + filename);
   }
-  if (typeof schema.$id !== "string" || !schema.$id.startsWith("urn:dsht:")) {
-    fail("Schema requires a DSHT URN $id: " + filename);
+  if (typeof schema.$id !== "string" || !schema.$id.startsWith("urn:flyleaf:")) {
+    fail("Schema requires a Flyleaf URN $id: " + filename);
   }
   if (identifiers.has(schema.$id)) {
     fail("Duplicate schema $id: " + schema.$id);

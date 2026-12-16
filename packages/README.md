@@ -4,11 +4,11 @@
 
 当前内容：
 
-- `dsht-program-card/`：最终插件包路径；当前包含决策、解析、会话核心、GameMode、Host RPC、Runtime Pack、服务端入口和浏览器管理客户端。
+- `flyleaf-workbench/`：最终插件包路径；当前包含决策、解析、会话核心、GameMode、Host RPC、Runtime Pack、服务端入口和浏览器管理客户端。
 
 当前入口默认关闭，且没有获批 Profile。后续必须保证：
 
 - 不依赖 `fixtures/`；
 - 不把测试 Profile 打入生产包；
 - package manifest 使用明确的 `files` allowlist；
-- 插件身份变更提供存储和设置迁移方案。
+- 当前内部预览阶段不做双身份兼容或旧测试数据自动迁移；未来公开发布前如确需保留旧数据，再单独提供显式迁移方案。

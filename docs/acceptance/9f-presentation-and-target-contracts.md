@@ -19,7 +19,7 @@
 
 ### 2.1 抽象契约
 
-新增 [`dsht-runtime-presentation-v1.schema.json`](../../schemas/dsht-runtime-presentation-v1.schema.json)，
+新增 [`dsht-runtime-presentation-v1.schema.json`](../../schemas/flyleaf-runtime-presentation-v1.schema.json)，
 并在 Program Model v2 的 `model.presentation` 中可选保存：
 
 ```json

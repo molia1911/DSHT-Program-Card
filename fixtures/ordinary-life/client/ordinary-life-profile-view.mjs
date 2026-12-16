@@ -273,10 +273,10 @@ function field(React, {
         onChange: event => onChange(name, event.target.value),
       });
   return React.createElement("label", {
-    className: "dsht-workspace__field",
+    className: "flyleaf-workspace__field",
     key: name,
   },
-  React.createElement("span", { className: "dsht-workspace__label" },
+  React.createElement("span", { className: "flyleaf-workspace__label" },
     React.createElement("span", null, label),
     hint
       ? React.createElement("small", null, hint)
@@ -292,7 +292,7 @@ function renderWorldPresets(React, {
   choose,
 }) {
   return React.createElement("div", {
-    className: "dsht-workspace__presets",
+    className: "flyleaf-workspace__presets",
     role: "group",
     "aria-label": "世界入口",
   },
@@ -300,13 +300,13 @@ function renderWorldPresets(React, {
     React.createElement("button", {
       key: preset.id,
       type: "button",
-      className: "dsht-workspace__preset",
+      className: "flyleaf-workspace__preset",
       "aria-pressed": active === preset.id,
       disabled,
       onClick: () => choose(preset.id),
     },
     React.createElement("span", {
-      className: "dsht-workspace__preset-icon",
+      className: "flyleaf-workspace__preset-icon",
       "aria-hidden": "true",
     }, preset.icon),
     React.createElement("strong", null, preset.label),
@@ -326,10 +326,10 @@ function stepPanel(React, {
   const h = React.createElement;
   if (step === 0) {
     return h("section", {
-      className: "dsht-workspace__panel",
+      className: "flyleaf-workspace__panel",
       "data-opening-step": "character",
     },
-    h("div", { className: "dsht-workspace__section-head" },
+    h("div", { className: "flyleaf-workspace__section-head" },
       h("span", null, "世界入口"),
       h("p", null, "选择预设会填入可以立即游玩的生活数值，不会限制后续玩法。"),
     ),
@@ -338,7 +338,7 @@ function stepPanel(React, {
       disabled,
       choose: choosePreset,
     }),
-    h("div", { className: "dsht-workspace__fields" },
+    h("div", { className: "flyleaf-workspace__fields" },
       field(React, {
         label: "角色姓名",
         name: "displayName",
@@ -361,10 +361,10 @@ function stepPanel(React, {
 
   if (step === 1) {
     return h("section", {
-      className: "dsht-workspace__panel",
+      className: "flyleaf-workspace__panel",
       "data-opening-step": "relationship",
     },
-    h("div", { className: "dsht-workspace__fields" },
+    h("div", { className: "flyleaf-workspace__fields" },
       field(React, {
         label: "关键人物",
         name: "relationshipName",
@@ -409,10 +409,10 @@ function stepPanel(React, {
 
   if (step === 2) {
     return h("section", {
-      className: "dsht-workspace__panel",
+      className: "flyleaf-workspace__panel",
       "data-opening-step": "living",
     },
-    h("div", { className: "dsht-workspace__fields" },
+    h("div", { className: "flyleaf-workspace__fields" },
       field(React, {
         label: "居住地",
         name: "home",
@@ -441,9 +441,9 @@ function stepPanel(React, {
         max: 10,
       }),
     ),
-    h("details", { className: "dsht-workspace__advanced" },
+    h("details", { className: "flyleaf-workspace__advanced" },
       h("summary", null, "调整每日收支"),
-      h("div", { className: "dsht-workspace__fields" },
+      h("div", { className: "flyleaf-workspace__fields" },
         field(React, {
           label: "每日收入",
           name: "dailyWage",
@@ -468,10 +468,10 @@ function stepPanel(React, {
 
   const normalized = normalizedValues(values);
   return h("section", {
-    className: "dsht-workspace__panel dsht-workspace__review",
+    className: "flyleaf-workspace__panel flyleaf-workspace__review",
     "data-opening-step": "review",
   },
-  h("div", { className: "dsht-workspace__review-grid" },
+  h("div", { className: "flyleaf-workspace__review-grid" },
     h("article", null,
       h("span", null, "玩家角色"),
       h("strong", null, normalized.displayName),
@@ -497,10 +497,10 @@ function stepPanel(React, {
   ),
   errors.length
     ? h("div", {
-        className: "dsht-workspace__validation is-error",
+        className: "flyleaf-workspace__validation is-error",
         role: "alert",
       }, errors.map(error => h("p", { key: error }, error)))
-    : h("div", { className: "dsht-workspace__validation" },
+    : h("div", { className: "flyleaf-workspace__validation" },
         h("p", null, "✓ 开局结构完整"),
         h("p", null, "✓ 留空内容会使用安全默认值"),
         h("p", null, "✓ 保存后会生成冻结快照和初始化请求"),
@@ -522,44 +522,44 @@ function renderPreview(React, {
     || ORDINARY_LIFE_WORLD_PRESETS.custom;
   const initial = previewValue(normalized.displayName, "你").slice(0, 1);
   return h("aside", {
-    className: "dsht-workspace__preview",
+    className: "flyleaf-workspace__preview",
     "aria-label": "开局摘要",
   },
-  h("section", { className: "dsht-workspace__preview-card" },
-    h("div", { className: "dsht-workspace__preview-head" },
+  h("section", { className: "flyleaf-workspace__preview-card" },
+    h("div", { className: "flyleaf-workspace__preview-head" },
       h("span", null, "YOUR OPENING"),
       h("small", null, "实时摘要"),
     ),
-    h("div", { className: "dsht-workspace__person" },
+    h("div", { className: "flyleaf-workspace__person" },
       h("span", {
-        className: "dsht-workspace__avatar",
+        className: "flyleaf-workspace__avatar",
         "aria-hidden": "true",
       }, initial),
       h("strong", null, normalized.displayName),
       h("small", null, normalized.occupation),
     ),
-    h("dl", { className: "dsht-workspace__summary-list" },
+    h("dl", { className: "flyleaf-workspace__summary-list" },
       h("div", null, h("dt", null, "世界入口"), h("dd", null, preset.label)),
       h("div", null, h("dt", null, "生活地点"), h("dd", null, normalized.home)),
       h("div", null, h("dt", null, "关键人物"), h("dd", null, normalized.relationshipName)),
       h("div", null, h("dt", null, "关系"), h("dd", null, normalized.relationshipLabel)),
     ),
-    h("div", { className: "dsht-workspace__pills" },
+    h("div", { className: "flyleaf-workspace__pills" },
       h("span", null, "玩家角色"),
       h("span", null, "关键关系"),
       h("span", null, "生活状态"),
     ),
   ),
-  h("section", { className: "dsht-workspace__preview-card" },
-    h("div", { className: "dsht-workspace__progress-head" },
+  h("section", { className: "flyleaf-workspace__preview-card" },
+    h("div", { className: "flyleaf-workspace__progress-head" },
       h("span", null, "CONFIGURATION"),
       h("small", null, "步骤 " + String(step + 1).padStart(2, "0") + " / 04"),
     ),
     h("div", {
-      className: "dsht-workspace__progress",
+      className: "flyleaf-workspace__progress",
       "aria-label": "开局配置进度",
     }, h("span", { style: { width: ((step + 1) / STEPS.length * 100) + "%" } })),
-    h("p", { className: "dsht-workspace__hint" },
+    h("p", { className: "flyleaf-workspace__hint" },
       step === STEPS.length - 1
         ? "内容已准备好，可以保存并开始。"
         : "可以先完成核心内容，再逐步调整。",
@@ -639,17 +639,17 @@ export function renderOrdinaryLifeDraftWorkspace({
   const atReview = step === STEPS.length - 1;
 
   return h("section", {
-    className: "dsht-workspace",
+    className: "flyleaf-workspace",
     "aria-label": "普通生活开局工作台",
     "data-opening-workspace": "ordinary-life",
   },
-  h("aside", { className: "dsht-workspace__rail" },
-    h("span", { className: "dsht-workspace__rail-kicker" }, "START YOUR JOURNEY"),
+  h("aside", { className: "flyleaf-workspace__rail" },
+    h("span", { className: "flyleaf-workspace__rail-kicker" }, "START YOUR JOURNEY"),
     h("nav", { "aria-label": "开局步骤" },
       STEPS.map((item, index) => h("button", {
         key: item.id,
         type: "button",
-        className: "dsht-workspace__step",
+        className: "flyleaf-workspace__step",
         "aria-current": index === step ? "step" : undefined,
         disabled,
         onClick: () => setStep(index),
@@ -658,24 +658,24 @@ export function renderOrdinaryLifeDraftWorkspace({
       h("strong", null, item.label),
       )),
     ),
-    h("div", { className: "dsht-workspace__rail-note" },
+    h("div", { className: "flyleaf-workspace__rail-note" },
       h("strong", null, "简单开始"),
       h("p", null, "只填写你想决定的内容。其余部分会使用可以继续修改的默认值。"),
     ),
   ),
-  h("main", { className: "dsht-workspace__main" },
-    h("header", { className: "dsht-workspace__content-head" },
+  h("main", { className: "flyleaf-workspace__main" },
+    h("header", { className: "flyleaf-workspace__content-head" },
       h("div", null,
         h("span", null, "STEP " + String(step + 1).padStart(2, "0") + " / 04"),
         h("h2", null, stepDefinition.title),
         h("p", null, stepDefinition.description),
       ),
       h("span", {
-        className: "dsht-workspace__state",
+        className: "flyleaf-workspace__state",
         "data-save-state": saveNotice ? "saved" : "editing",
       }, saveNotice || (draft ? "已有草稿" : "新开局")),
     ),
-    h("div", { className: "dsht-workspace__content-card" },
+    h("div", { className: "flyleaf-workspace__content-card" },
       stepPanel(React, {
         step,
         values,
@@ -686,34 +686,34 @@ export function renderOrdinaryLifeDraftWorkspace({
       }),
       localError
         ? h("p", {
-            className: "dsht-workspace__error",
+            className: "flyleaf-workspace__error",
             role: "alert",
           }, localError)
         : null,
-      h("footer", { className: "dsht-workspace__actions" },
+      h("footer", { className: "flyleaf-workspace__actions" },
         h("button", {
           type: "button",
-          className: "dsht-workspace__button is-quiet",
+          className: "flyleaf-workspace__button is-quiet",
           disabled: disabled || step === 0,
           onClick: () => setStep(current => Math.max(0, current - 1)),
         }, "上一步"),
-        h("div", { className: "dsht-workspace__action-group" },
+        h("div", { className: "flyleaf-workspace__action-group" },
           h("button", {
             type: "button",
-            className: "dsht-workspace__button is-secondary",
+            className: "flyleaf-workspace__button is-secondary",
             disabled,
             onClick: () => saveValues(),
           }, draft ? "保存修改" : "保存草稿"),
           atReview
             ? h("button", {
                 type: "button",
-                className: "dsht-workspace__button is-primary",
+                className: "flyleaf-workspace__button is-primary",
                 disabled,
                 onClick: () => start(),
               }, "保存并开始")
             : h("button", {
                 type: "button",
-                className: "dsht-workspace__button is-primary",
+                className: "flyleaf-workspace__button is-primary",
                 disabled,
                 onClick: () => setStep(current => Math.min(STEPS.length - 1, current + 1)),
               }, "继续"),
@@ -727,7 +727,7 @@ export function renderOrdinaryLifeDraftWorkspace({
 
 function metric(React, label, value) {
   return React.createElement("div", {
-    className: "dsht-life__metric",
+    className: "flyleaf-life__metric",
     key: label,
   },
   React.createElement("span", null, label),
@@ -769,19 +769,19 @@ export function renderOrdinaryLifePlayableView({
   };
 
   return h("section", {
-    className: "dsht-life",
+    className: "flyleaf-life",
     "data-game-id": gameId,
   },
-  h("header", { className: "dsht-life__hero" },
-    h("span", { className: "dsht-life__eyebrow" },
+  h("header", { className: "flyleaf-life__hero" },
+    h("span", { className: "flyleaf-life__eyebrow" },
       "第 " + data.scene.day + " 天 · " + data.scene.slotLabel),
     h("h1", null, data.scene.player.displayName),
     h("p", null, data.scene.player.occupation + " · " + data.scene.location),
   ),
-  h("div", { className: "dsht-life__grid" },
-    h("section", { className: "dsht-life__panel dsht-life__status" },
+  h("div", { className: "flyleaf-life__grid" },
+    h("section", { className: "flyleaf-life__panel flyleaf-life__status" },
       h("h2", null, "当前状态"),
-      h("div", { className: "dsht-life__metrics" },
+      h("div", { className: "flyleaf-life__metrics" },
         metric(React, "体力", data.resources.energy + "/" + data.resources.maxEnergy),
         metric(React, "现金", data.resources.money),
         metric(React, "负债", data.resources.debt),
@@ -789,17 +789,17 @@ export function renderOrdinaryLifePlayableView({
         metric(React, "日支出", data.resources.dailyCost),
       ),
     ),
-    h("section", { className: "dsht-life__panel dsht-life__relationship" },
-      h("span", { className: "dsht-life__eyebrow" }, "KEY RELATIONSHIP"),
+    h("section", { className: "flyleaf-life__panel flyleaf-life__relationship" },
+      h("span", { className: "flyleaf-life__eyebrow" }, "KEY RELATIONSHIP"),
       h("h2", null, data.relationship.displayName),
       h("p", null, data.relationship.label),
       h("p", null,
         "亲近 " + data.relationship.closeness
           + " · 紧张 " + data.relationship.strain),
     ),
-    h("section", { className: "dsht-life__panel dsht-life__choices" },
+    h("section", { className: "flyleaf-life__panel flyleaf-life__choices" },
       h("h2", null, "接下来做什么？"),
-      h("div", { className: "dsht-life__action-list" },
+      h("div", { className: "flyleaf-life__action-list" },
         data.actions.map(item => h("button", {
           key: item.id,
           type: "button",
@@ -815,12 +815,12 @@ export function renderOrdinaryLifePlayableView({
   ),
   data.lastEvent
     ? h("p", {
-        className: "dsht-life__event",
+        className: "flyleaf-life__event",
         role: "status",
       }, data.lastEvent.summary)
     : null,
   localError
-    ? h("p", { className: "dsht-life__error", role: "alert" }, localError)
+    ? h("p", { className: "flyleaf-life__error", role: "alert" }, localError)
     : null,
   );
 }

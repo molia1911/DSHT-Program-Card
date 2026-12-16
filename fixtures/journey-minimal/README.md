@@ -23,11 +23,11 @@
 
 ```bash
 npm run build:acceptance -- \
-  --output=/tmp/dsht-program-card-3a-acceptance \
+  --output=/tmp/flyleaf-workbench-3a-acceptance \
   --force
 ```
 
-输出包名固定为 `dsht-program-card`，版本为 `0.0.0-test.1`，标记 `private: true`。3B 起验收包只声明并打包唯一基线 Profile `journey-minimal@1.2.0`。合成卡 `acceptance-card.json` 只包含显式 fixture 文本，不是真实人物卡。
+输出包名固定为 `flyleaf-workbench`，版本为 `0.0.0-test.1`，标记 `private: true`。3B 起验收包只声明并打包唯一基线 Profile `journey-minimal@1.2.0`。合成卡 `acceptance-card.json` 只包含显式 fixture 文本，不是真实人物卡。
 
 ## 来源
 

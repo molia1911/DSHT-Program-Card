@@ -1,9 +1,9 @@
 {
-  "name": "dsht-program-card-journey-fixture",
+  "name": "flyleaf-workbench-journey-fixture",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "Test-only DSHT Program Card journey fixture",
+  "description": "Test-only Flyleaf journey fixture",
   "exports": {
     ".": "./index.mjs"
   },

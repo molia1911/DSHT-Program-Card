@@ -2,10 +2,10 @@ import {
   appendNarrativeHistory,
   assertNarrativeHistory,
   formatNarrativeHistoryForPrompt,
-} from "../../packages/dsht-program-card/src/services/narrative-loop-contracts.mjs";
+} from "../../packages/flyleaf-workbench/src/services/narrative-loop-contracts.mjs";
 import {
   createNarrativeDirector,
-} from "../../packages/dsht-program-card/src/services/narrative-director.mjs";
+} from "../../packages/flyleaf-workbench/src/services/narrative-director.mjs";
 
 export const JOURNEY_MINIMAL_PROFILE_REF = Object.freeze({
   id: "journey-minimal",

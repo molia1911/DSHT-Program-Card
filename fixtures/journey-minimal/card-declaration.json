@@ -1,7 +1,7 @@
 {
   "data": {
     "extensions": {
-      "dsht_program_card": {
+      "flyleaf_workbench": {
         "schemaVersion": 1,
         "kind": "program-driven-card",
         "profiles": [
@@ -12,16 +12,16 @@
               "journey-minimal-state"
             ],
             "initialization": {
-              "contractId": "dsht.opening-config",
+              "contractId": "flyleaf.opening-config",
               "contractVersion": 1
             }
           }
         ],
         "runtime": {
           "kind": "dsh-game-mode",
-          "providerKey": "dsht-program-card:journey-fixture",
+          "providerKey": "flyleaf-workbench:journey-fixture",
           "adapterContract": {
-            "id": "dsht.runtime-adapter",
+            "id": "flyleaf.runtime-adapter",
             "version": 1
           }
         }

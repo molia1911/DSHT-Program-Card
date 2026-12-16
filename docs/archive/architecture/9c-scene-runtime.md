@@ -142,7 +142,7 @@ D1 是独立的 Runtime 工作区，不显示开局阶段条、Stage 07 或 A1�
 `通讯投影暂不可用`，空投影显示 `暂无通讯记录`，有数据时只读展示联系人与消息；始终不展示
 模拟消息，也不提供发送入口。该投影不进入 Release、Session、Runtime sidecar、State Digest、
 回合历史或模型 Prompt，具体契约见
-[`dsht-runtime-terminal-projection-v1.schema.json`](../../../schemas/dsht-runtime-terminal-projection-v1.schema.json)。
+[`dsht-runtime-terminal-projection-v1.schema.json`](../../../schemas/flyleaf-runtime-terminal-projection-v1.schema.json)。
 
 书脊和背景中的纯装饰文案属于展示层，不进入 Program Session、冻结快照、Runtime state /
 Digest、回合历史或模型 Prompt。看起来像本局事实的卡名、章节、地点、时间、人物、状态数值

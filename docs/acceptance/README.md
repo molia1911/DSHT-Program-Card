@@ -2,6 +2,8 @@
 
 本目录保留通用 UI 门禁和当前技术预览阶段（9D–9G）的验收证据。4A–9C 的阶段验收以及被规则 v4 取代的 v3 解析回归已归档到 [`../archive/acceptance/`](../archive/acceptance/)。
 
+> 身份说明：9D–9G 验收执行于旧包身份 `dsht-program-card`；文中的包名、路径、归档名和配置格式保留当时实际值，用于追溯，不改写为当前的 `flyleaf-workbench`。当前身份切换与数据边界见 [`0018-flyleaf-identity.md`](../decisions/0018-flyleaf-identity.md)。
+
 ## 通用门禁
 
 - [`ui-quality-gate.md`](./ui-quality-gate.md)：视觉、键盘、触控、状态恢复与人工控制门禁

@@ -13,8 +13,8 @@ from typing import Any
 from jsonschema import Draft202012Validator
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
-REQUEST_SCHEMA_PATH = REPO_ROOT / "schemas" / "dsht-initialization-request-v1.schema.json"
-RECEIPT_SCHEMA_PATH = REPO_ROOT / "schemas" / "dsht-initialization-receipt-v1.schema.json"
+REQUEST_SCHEMA_PATH = REPO_ROOT / "schemas" / "flyleaf-initialization-request-v1.schema.json"
+RECEIPT_SCHEMA_PATH = REPO_ROOT / "schemas" / "flyleaf-initialization-receipt-v1.schema.json"
 
 with REQUEST_SCHEMA_PATH.open("r", encoding="utf-8") as handle:
     REQUEST_SCHEMA: dict[str, Any] = json.load(handle)
@@ -188,9 +188,9 @@ def valid_resolved_configuration(request: dict[str, Any] | None = None) -> dict[
             "cardRevision": "card-revision-7",
             "runtime": {
                 "kind": "dsh-game-mode",
-                "providerKey": "dsht-program:life-simulation",
+                "providerKey": "flyleaf-program:life-simulation",
                 "gameModeVersion": 1,
-                "adapterContract": {"id": "dsht.runtime-adapter", "version": 1},
+                "adapterContract": {"id": "flyleaf.runtime-adapter", "version": 1},
             },
         },
         "profile": {"id": "life-simulation", "version": "1.0.0"},
@@ -336,10 +336,10 @@ def valid_receipt(request: dict[str, Any] | None = None) -> dict[str, Any]:
             "cardRevision": "card-revision-7",
         },
         "provider": {
-            "providerKey": "dsht-program:life-simulation",
+            "providerKey": "flyleaf-program:life-simulation",
             "gameModeVersion": 1,
             "adapterContract": {
-                "id": "dsht.runtime-adapter",
+                "id": "flyleaf.runtime-adapter",
                 "version": 1,
             },
         },

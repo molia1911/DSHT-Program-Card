@@ -1,0 +1,148 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="760" viewBox="0 0 1280 760" role="img" aria-labelledby="title desc" font-family="Noto Sans CJK SC">
+  <title id="title">扉页 / Flyleaf 职责边界与运行链路</title>
+  <desc id="desc">DSH-Tavern 宿主提供卡片、世界书、对局和资产；扉页 / Flyleaf 插件负责 Studio、Opening 与 Runtime；执行状态分为自有 scene-core 参考 Consumer、显式目标 Adapter 和 unavailable 失败关闭。</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#08111f"/>
+      <stop offset="1" stop-color="#0c1830"/>
+    </linearGradient>
+    <linearGradient id="host" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#10223a"/>
+      <stop offset="1" stop-color="#0d1a2f"/>
+    </linearGradient>
+    <linearGradient id="plugin" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#111b34"/>
+      <stop offset="1" stop-color="#0c162a"/>
+    </linearGradient>
+    <linearGradient id="target" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#101c31"/>
+      <stop offset="1" stop-color="#0b1528"/>
+    </linearGradient>
+    <marker id="arrow" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0 0 L8 4 L0 8 Z" fill="#94a3b8"/>
+    </marker>
+    <style>
+      text { font-family: Noto Sans CJK SC, Source Han Sans SC, PingFang SC, Microsoft YaHei, Noto Sans, sans-serif; }
+      .mono { font-family: Noto Sans Mono CJK SC, SFMono-Regular, Menlo, Consolas, monospace; }
+    </style>
+  </defs>
+
+  <rect width="1280" height="760" fill="url(#bg)"/>
+  <rect x="0.5" y="0.5" width="1279" height="759" fill="none" stroke="#16243c"/>
+
+  <text x="48" y="58" font-size="30" font-weight="700" fill="#f8fafc">扉页 / Flyleaf · 职责边界与运行链路</text>
+  <text x="48" y="86" font-size="15" fill="#94a3b8">宿主持有卡片与对局；插件编排模型、版本、开局与运行投影；目标引擎负责自己的执行与读回</text>
+  <rect x="910" y="36" width="322" height="32" rx="16" fill="#12243e" stroke="#2d4a6b"/>
+  <text x="1071" y="57" text-anchor="middle" font-size="11" font-weight="700" letter-spacing="0.8" fill="#93c5fd">TECHNICAL PREVIEW · INTERNAL BETA</text>
+
+  <rect x="48" y="112" width="1184" height="112" rx="18" fill="url(#host)" stroke="#244666"/>
+  <text x="72" y="148" font-size="14" font-weight="700" letter-spacing="1.2" fill="#7dd3fc">DSH-TAVERN 宿主</text>
+  <text x="72" y="174" font-size="13" fill="#9fb3c8">内容与对局的事实源</text>
+
+  <g>
+    <rect x="300" y="130" width="212" height="76" rx="12" fill="#0b1729" stroke="#1d3a57"/>
+    <text x="318" y="158" font-size="14" font-weight="600" fill="#e2e8f0">人物卡 · 世界书</text>
+    <text x="318" y="181" font-size="12" fill="#93a6bc">card revision · 只读来源</text>
+
+    <rect x="532" y="130" width="212" height="76" rx="12" fill="#0b1729" stroke="#1d3a57"/>
+    <text x="550" y="158" font-size="14" font-weight="600" fill="#e2e8f0">原生对局 · gameId</text>
+    <text x="550" y="181" font-size="12" fill="#93a6bc">对话分支 · 宿主 Session</text>
+
+    <rect x="764" y="130" width="212" height="76" rx="12" fill="#0b1729" stroke="#1d3a57"/>
+    <text x="782" y="158" font-size="14" font-weight="600" fill="#e2e8f0">新建对局 · 完整存档</text>
+    <text x="782" y="181" font-size="12" fill="#93a6bc">由宿主原生入口负责</text>
+
+    <rect x="996" y="130" width="212" height="76" rx="12" fill="#0b1729" stroke="#1d3a57"/>
+    <text x="1014" y="158" font-size="14" font-weight="600" fill="#e2e8f0">宿主资产 · 原生 GameMode</text>
+    <text x="1014" y="181" font-size="12" fill="#93a6bc">模型能力 · 服务端读回</text>
+  </g>
+
+  <line x1="640" y1="224" x2="640" y2="270" stroke="#60758f" stroke-width="1.6" stroke-dasharray="5 5" marker-end="url(#arrow)"/>
+  <rect x="412" y="236" width="456" height="30" rx="15" fill="#0e1b31" stroke="#294563"/>
+  <text x="640" y="256" text-anchor="middle" font-size="12" font-weight="600" fill="#93c5fd">只读来源引用 · 宿主 RPC · 服务端读回证明</text>
+
+  <rect x="48" y="274" width="1184" height="256" rx="18" fill="url(#plugin)" stroke="#35476d"/>
+  <text x="72" y="307" font-size="14" font-weight="700" letter-spacing="1.2" fill="#c4b5fd">FLYLEAF WORKBENCH · 插件</text>
+  <text x="1208" y="307" text-anchor="end" font-size="12" fill="#8799b3">不拥有卡片、世界书、宿主对局与完整存档</text>
+
+  <g>
+    <rect x="72" y="322" width="336" height="190" rx="16" fill="#0b172a" stroke="#1f3958"/>
+    <rect x="72" y="322" width="336" height="4" rx="2" fill="#38bdf8"/>
+    <text x="94" y="351" class="mono" font-size="11" font-weight="700" letter-spacing="1.3" fill="#38bdf8">STUDIO</text>
+    <text x="94" y="379" font-size="20" font-weight="700" fill="#f8fafc">制作与发布</text>
+    <text x="94" y="401" font-size="12" fill="#93a6bc">卡片级 Program Model 与 Release</text>
+    <circle cx="98" cy="428" r="2.5" fill="#38bdf8"/>
+    <text x="110" y="432" font-size="12.5" fill="#cbd5e1">读取卡、世界书与开场目录</text>
+    <circle cx="98" cy="454" r="2.5" fill="#38bdf8"/>
+    <text x="110" y="458" font-size="12.5" fill="#cbd5e1">Program Model → Build → Release</text>
+    <circle cx="98" cy="480" r="2.5" fill="#38bdf8"/>
+    <text x="110" y="484" font-size="12.5" fill="#cbd5e1">Binding 选择、发布与回滚</text>
+    <circle cx="98" cy="506" r="2.5" fill="#38bdf8"/>
+    <text x="110" y="510" font-size="12.5" fill="#cbd5e1">卡片级配置预览、导入与导出</text>
+
+    <line x1="410" y1="420" x2="468" y2="420" stroke="#7c8da5" stroke-width="1.8" marker-end="url(#arrow)"/>
+    <text x="440" y="406" text-anchor="middle" font-size="10.5" fill="#9fb0c6">Release</text>
+    <text x="440" y="440" text-anchor="middle" font-size="10.5" fill="#9fb0c6">Binding</text>
+
+    <rect x="472" y="322" width="336" height="190" rx="16" fill="#0b172a" stroke="#3c3a37"/>
+    <rect x="472" y="322" width="336" height="4" rx="2" fill="#fbbf24"/>
+    <text x="494" y="351" class="mono" font-size="11" font-weight="700" letter-spacing="1.3" fill="#fbbf24">OPENING</text>
+    <text x="494" y="379" font-size="20" font-weight="700" fill="#f8fafc">开局装配与冻结</text>
+    <text x="494" y="401" font-size="12" fill="#93a6bc">本局起始条件与唯一开场来源</text>
+    <circle cx="498" cy="428" r="2.5" fill="#fbbf24"/>
+    <text x="510" y="432" font-size="12.5" fill="#cbd5e1">选择唯一开场并绑定 Digest</text>
+    <circle cx="498" cy="454" r="2.5" fill="#fbbf24"/>
+    <text x="510" y="458" font-size="12.5" fill="#cbd5e1">起始包与开场白（原开场 / 改写 / 自定义）</text>
+    <circle cx="498" cy="480" r="2.5" fill="#fbbf24"/>
+    <text x="510" y="484" font-size="12.5" fill="#cbd5e1">审核后冻结 Session 快照</text>
+    <circle cx="498" cy="506" r="2.5" fill="#fbbf24"/>
+    <text x="510" y="510" font-size="12.5" fill="#cbd5e1">旧局保留原 Release、开场与来源</text>
+
+    <line x1="810" y1="420" x2="868" y2="420" stroke="#7c8da5" stroke-width="1.8" marker-end="url(#arrow)"/>
+    <text x="840" y="406" text-anchor="middle" font-size="10.5" fill="#9fb0c6">冻结</text>
+    <text x="840" y="440" text-anchor="middle" font-size="10.5" fill="#9fb0c6">Session</text>
+
+    <rect x="872" y="322" width="336" height="190" rx="16" fill="#0b172a" stroke="#313d61"/>
+    <rect x="872" y="322" width="336" height="4" rx="2" fill="#a78bfa"/>
+    <text x="894" y="351" class="mono" font-size="11" font-weight="700" letter-spacing="1.3" fill="#a78bfa">RUNTIME</text>
+    <text x="894" y="379" font-size="20" font-weight="700" fill="#f8fafc">一局游玩与恢复</text>
+    <text x="894" y="401" font-size="12" fill="#93a6bc">消费冻结 Session 与精确 Release</text>
+    <circle cx="898" cy="428" r="2.5" fill="#a78bfa"/>
+    <text x="910" y="432" font-size="12.5" fill="#cbd5e1">精确 Release + 冻结 Session</text>
+    <circle cx="898" cy="454" r="2.5" fill="#a78bfa"/>
+    <text x="910" y="458" font-size="12.5" fill="#cbd5e1">书脊工作台与受控展示槽位</text>
+    <circle cx="898" cy="480" r="2.5" fill="#a78bfa"/>
+    <text x="910" y="484" font-size="12.5" fill="#cbd5e1">有界回合、状态与刷新 / 重启恢复</text>
+    <circle cx="898" cy="506" r="2.5" fill="#a78bfa"/>
+    <text x="910" y="510" font-size="12.5" fill="#cbd5e1">只读终端投影与宿主模型推进</text>
+  </g>
+
+  <line x1="640" y1="530" x2="640" y2="558" stroke="#60758f" stroke-width="1.6" marker-end="url(#arrow)"/>
+  <rect x="502" y="532" width="276" height="26" rx="13" fill="#0c172b" stroke="#294563"/>
+  <text x="640" y="549" text-anchor="middle" font-size="11.5" font-weight="600" fill="#9fb7d4">按目标能力与显式 Adapter 路由</text>
+
+  <rect x="48" y="560" width="1184" height="150" rx="18" fill="url(#target)" stroke="#263f5c"/>
+  <text x="72" y="588" font-size="14" font-weight="700" letter-spacing="1.2" fill="#7ee7bd">执行目标与状态判定</text>
+
+  <g>
+    <rect x="72" y="602" width="336" height="86" rx="14" fill="#0a1726" stroke="#1f4a47"/>
+    <circle cx="92" cy="625" r="4" fill="#34d399"/>
+    <text x="106" y="629" class="mono" font-size="13.5" font-weight="700" fill="#a7f3d0">scene-core 参考 Consumer</text>
+    <text x="106" y="652" font-size="12" fill="#aab8c9">自有最小场景 Runtime</text>
+    <text x="106" y="672" font-size="11.5" fill="#8ea0b6">仅作参考闭环证据，不代表第三方兼容</text>
+
+    <rect x="472" y="602" width="336" height="86" rx="14" fill="#0a1726" stroke="#4a4024"/>
+    <circle cx="492" cy="625" r="4" fill="#fbbf24"/>
+    <text x="506" y="629" font-size="13.5" font-weight="700" fill="#fde68a">显式 Host GameMode / Adapter</text>
+    <text x="506" y="652" font-size="12" fill="#aab8c9">Target Capability · 服务端读回证明</text>
+    <text x="506" y="672" font-size="11.5" fill="#8ea0b6">执行推进与自定义界面由目标自己负责</text>
+
+    <rect x="872" y="602" width="336" height="86" rx="14" fill="#0a1726" stroke="#4d2e3b"/>
+    <circle cx="892" cy="625" r="4" fill="#fb7185"/>
+    <text x="906" y="629" class="mono" font-size="13.5" font-weight="700" fill="#fecdd3">unavailable</text>
+    <text x="906" y="652" font-size="12" fill="#aab8c9">缺少目标、能力不足或读回失败</text>
+    <text x="906" y="672" font-size="11.5" fill="#8ea0b6">失败关闭：保留冻结快照，不伪造 Receipt</text>
+  </g>
+
+  <text x="640" y="739" text-anchor="middle" font-size="12" fill="#7f8ea3">边界：真实卡目录只读 · 不执行卡片 HTML/JS · 不建立全局对局索引 · 无适配器不伪造成功</text>
+</svg>

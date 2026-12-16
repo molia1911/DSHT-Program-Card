@@ -10,7 +10,7 @@ import {
 } from "../build-install-package.mjs";
 import {
   buildOpeningSessionBrowserClient,
-} from "../../../packages/dsht-program-card/build-client.mjs";
+} from "../../../packages/flyleaf-workbench/build-client.mjs";
 import definition, {
   FIXTURE_GAME_MODE_NAME,
   FIXTURE_PROVIDER_KEY,
@@ -29,16 +29,16 @@ import {
 import {
   isAdapterCapabilityManifestValid,
   isProfileCatalogValid,
-} from "../../../packages/dsht-program-card/src/services/profile-compatibility-resolver.mjs";
+} from "../../../packages/flyleaf-workbench/src/services/profile-compatibility-resolver.mjs";
 import {
   createRuntimeProfilePackOptions,
-} from "../../../packages/dsht-program-card/src/runtime-profile-pack.mjs";
+} from "../../../packages/flyleaf-workbench/src/runtime-profile-pack.mjs";
 import {
-  createDSHTargetCardContextReader,
-} from "../../../packages/dsht-program-card/src/services/dsh-target-card-context.mjs";
+  createHostTargetCardContextReader,
+} from "../../../packages/flyleaf-workbench/src/services/dsh-target-card-context.mjs";
 import {
   createOpeningSetupCardReader,
-} from "../../../packages/dsht-program-card/src/services/opening-setup-card-links.mjs";
+} from "../../../packages/flyleaf-workbench/src/services/opening-setup-card-links.mjs";
 import {
   renderTestProfilePlayableView,
   renderTestProfileDraftWorkspace,
@@ -90,16 +90,16 @@ function findElement(node, predicate) {
 }
 
 test("journey fixture exposes a unique GameMode and explicit test Profile", () => {
-  assert.equal(definition.name, "dsht-program-card");
+  assert.equal(definition.name, "flyleaf-workbench");
   assert.deepEqual(definition.inject, ["tavern"]);
   assert.equal(typeof definition.apply, "function");
   assert.equal(FIXTURE_GAME_MODE_NAME, "journey-fixture");
-  assert.equal(FIXTURE_PROVIDER_KEY, "dsht-program-card:journey-fixture");
+  assert.equal(FIXTURE_PROVIDER_KEY, "flyleaf-workbench:journey-fixture");
   assert.deepEqual(JOURNEY_MINIMAL_PROFILE_REF, {
     id: "journey-minimal",
     version: "1.2.0",
   });
-  assert.equal(fixtureProfileCatalogSnapshot.catalogId, "dsht.profile-catalog");
+  assert.equal(fixtureProfileCatalogSnapshot.catalogId, "flyleaf.profile-catalog");
   assert.equal(fixtureManifestSnapshot.providerKey, FIXTURE_PROVIDER_KEY);
   assert.equal(isProfileCatalogValid(fixtureProfileCatalogSnapshot), true);
   assert.equal(isAdapterCapabilityManifestValid(fixtureManifestSnapshot), true);
@@ -114,7 +114,7 @@ test("journey fixture exposes a unique GameMode and explicit test Profile", () =
 
 test("journey fixture Profile Pack passes production install validation", () => {
   const pack = createJourneyFixtureProfilePack({
-    packageName: "dsht-program-card",
+    packageName: "flyleaf-workbench",
     ctx: {
       tavern: {
         async getGameCardId() {
@@ -130,11 +130,11 @@ test("journey fixture Profile Pack passes production install validation", () => 
     },
   });
   const options = createRuntimeProfilePackOptions({
-    packageName: "dsht-program-card",
+    packageName: "flyleaf-workbench",
     pack,
   });
   assert.equal(options.gameModeName, "journey-fixture");
-  assert.equal(options.providerKey, "dsht-program-card:journey-fixture");
+  assert.equal(options.providerKey, "flyleaf-workbench:journey-fixture");
   assert.equal(typeof options.advancePlayableState, "function");
   assert.equal(typeof options.projectPlayableState, "function");
 });
@@ -144,7 +144,7 @@ test("journey fixture package remains private and identifies its test runtime", 
     new URL("../package.json", import.meta.url),
     "utf8",
   ));
-  assert.equal(packageJson.name, "dsht-program-card-journey-fixture");
+  assert.equal(packageJson.name, "flyleaf-workbench-journey-fixture");
   assert.equal(packageJson.version, "0.0.0");
   assert.equal(packageJson.private, true);
   assert.equal(packageJson.dsh?.compatibility?.tavernApiVersion, 8);
@@ -164,16 +164,16 @@ test("generated journey fixture client targets the exact fixture GameMode", asyn
   );
   const source = await buildOpeningSessionBrowserClient({
     gameModeName: FIXTURE_GAME_MODE_NAME,
-    moduleId: "dsht-program-card-journey-fixture",
+    moduleId: "flyleaf-workbench-journey-fixture",
     openingSetupEnabled: false,
     additionalClientSources: [viewSource],
     renderDraftWorkspaceName: "renderTestProfileDraftWorkspace",
     renderPlayableViewName: "renderTestProfilePlayableView",
   });
-  assert.match(source, /id: "dsht-program-card-journey-fixture"/);
-  assert.match(source, /name: "dsht-program-card"/);
+  assert.match(source, /id: "flyleaf-workbench-journey-fixture"/);
+  assert.match(source, /name: "flyleaf-workbench"/);
   assert.match(source, /gameModeName: "journey-fixture"/);
-  assert.match(source, /pluginName: "dsht-program-card"/);
+  assert.match(source, /pluginName: "flyleaf-workbench"/);
   assert.match(source, /registerOpeningSessionStage1View/);
   assert.match(source, /registerOpeningSetupGateClient/);
   assert.match(source, /renderDraftWorkspace: renderTestProfileDraftWorkspace/);
@@ -185,22 +185,22 @@ test("generated journey fixture client targets the exact fixture GameMode", asyn
 });
 
 test("acceptance package is self-contained and loadable from an external directory", async (t) => {
-  const output = await mkdtemp(path.join(os.tmpdir(), "dsht-program-card-3a-test-"));
+  const output = await mkdtemp(path.join(os.tmpdir(), "flyleaf-workbench-3a-test-"));
   t.after(() => rm(output, { recursive: true, force: true }));
   const result = await buildJourneyAcceptancePackage({
     outputDirectory: output,
     force: true,
   });
   assert.equal(result.outputDirectory, output);
-  assert.equal(result.packageName, "dsht-program-card");
+  assert.equal(result.packageName, "flyleaf-workbench");
   assert.equal(result.packageVersion, "0.0.0-test.1");
-  assert.equal(result.providerKey, "dsht-program-card:journey-fixture");
+  assert.equal(result.providerKey, "flyleaf-workbench:journey-fixture");
 
   const packageJson = JSON.parse(await readFile(
     path.join(output, "package.json"),
     "utf8",
   ));
-  assert.equal(packageJson.name, "dsht-program-card");
+  assert.equal(packageJson.name, "flyleaf-workbench");
   assert.equal(packageJson.private, true);
   assert.deepEqual(packageJson.exports, {
     ".": "./index.mjs",
@@ -227,13 +227,13 @@ test("acceptance package is self-contained and loadable from an external directo
   assert.doesNotMatch(profileSource, /\.\.\/\.\.\/packages/);
 
   const clientSource = await readFile(path.join(output, "client.js"), "utf8");
-  assert.match(clientSource, /name: "dsht-program-card"/);
+  assert.match(clientSource, /name: "flyleaf-workbench"/);
   assert.match(clientSource, /gameModeName: "journey-fixture"/);
   assert.match(clientSource, /defaultEnabled: true/);
   assert.doesNotMatch(clientSource, /renderOrdinaryLifeDraftWorkspace/);
   assert.doesNotMatch(
     clientSource,
-    /dsht-wbmycri|stage5|fixture-owner|\{\{SECRET_/,
+    /flyleaf-wbmycri|stage5|fixture-owner|\{\{SECRET_/,
   );
 
   const generatedCard = JSON.parse(await readFile(
@@ -242,33 +242,33 @@ test("acceptance package is self-contained and loadable from an external directo
   ));
   assert.equal(generatedCard.spec, "chara_card_v3");
   assert.equal(generatedCard.spec_version, "3.0");
-  assert.equal(generatedCard.data.name, "DSHT Acceptance Fixture Card");
+  assert.equal(generatedCard.data.name, "Flyleaf Acceptance Fixture Card");
   assert.equal(generatedCard.data.alternate_greetings.length, 1);
   assert.deepEqual(
     generatedCard.data.character_book.entries.map(entry => entry.comment),
     JOURNEY_WORLDBOOK_TITLES,
   );
   assert.deepEqual(
-    generatedCard.data.extensions.dsht_program_card.runtime,
+    generatedCard.data.extensions.flyleaf_workbench.runtime,
     {
       kind: "dsh-game-mode",
       providerKey: FIXTURE_PROVIDER_KEY,
       adapterContract: {
-        id: "dsht.runtime-adapter",
+        id: "flyleaf.runtime-adapter",
         version: 1,
       },
     },
   );
   assert.equal(
-    generatedCard.data.extensions.dsht_program_card.schemaVersion,
+    generatedCard.data.extensions.flyleaf_workbench.schemaVersion,
     1,
   );
   assert.equal(
-    generatedCard.data.extensions.dsht_program_card.kind,
+    generatedCard.data.extensions.flyleaf_workbench.kind,
     "program-driven-card",
   );
   assert.deepEqual(
-    generatedCard.data.extensions.dsht_program_card.profiles.map(profile => ({
+    generatedCard.data.extensions.flyleaf_workbench.profiles.map(profile => ({
       id: profile.id,
       version: profile.version,
     })),
@@ -293,10 +293,10 @@ test("acceptance package is self-contained and loadable from an external directo
       return structuredClone(generatedCard);
     },
   };
-  const targetContext = await createDSHTargetCardContextReader({
+  const targetContext = await createHostTargetCardContextReader({
     tavern: acceptanceTavern,
   })({ gameId: "game-acceptance-test" });
-  assert.equal(targetContext.targetCard.name, "DSHT Acceptance Fixture Card");
+  assert.equal(targetContext.targetCard.name, "Flyleaf Acceptance Fixture Card");
   assert.deepEqual(
     targetContext.targetCard.identity.openingOptions.map(option => option.id),
     ["primary", "alternate-1"],
@@ -313,7 +313,7 @@ test("acceptance package is self-contained and loadable from an external directo
   assert.notEqual(cardSummary.productVisible, false);
 
   const generated = await import(pathToFileURL(path.join(output, "index.mjs")).href);
-  assert.equal(generated.default.name, "dsht-program-card");
+  assert.equal(generated.default.name, "flyleaf-workbench");
   assert.equal(generated.default.inject.includes("tavern"), true);
 });
 
@@ -332,7 +332,7 @@ test("fixture card declaration binds only the journey Profile, module, Provider 
     new URL("../card-declaration.json", import.meta.url),
     "utf8",
   ));
-  const declaration = card.data.extensions.dsht_program_card;
+  const declaration = card.data.extensions.flyleaf_workbench;
   assert.equal(declaration.schemaVersion, 1);
   assert.equal(declaration.kind, "program-driven-card");
   assert.deepEqual(declaration.profiles, [{
@@ -340,7 +340,7 @@ test("fixture card declaration binds only the journey Profile, module, Provider 
     version: JOURNEY_MINIMAL_PROFILE_REF.version,
     modules: [JOURNEY_MINIMAL_MODULE],
     initialization: {
-      contractId: "dsht.opening-config",
+      contractId: "flyleaf.opening-config",
       contractVersion: 1,
     },
   }]);
@@ -348,7 +348,7 @@ test("fixture card declaration binds only the journey Profile, module, Provider 
     kind: "dsh-game-mode",
     providerKey: FIXTURE_PROVIDER_KEY,
     adapterContract: {
-      id: "dsht.runtime-adapter",
+      id: "flyleaf.runtime-adapter",
       version: 1,
     },
   });
@@ -409,7 +409,7 @@ test("journey-minimal test Profile builds and advances a small fixture-card stat
         providerKey: FIXTURE_PROVIDER_KEY,
         gameModeVersion: 1,
         adapterContract: {
-          id: "dsht.runtime-adapter",
+          id: "flyleaf.runtime-adapter",
           version: 1,
         },
       },
@@ -687,7 +687,7 @@ test("journey-minimal builds from the worldbook entries selected in the Draft", 
         providerKey: FIXTURE_PROVIDER_KEY,
         gameModeVersion: 1,
         adapterContract: {
-          id: "dsht.runtime-adapter",
+          id: "flyleaf.runtime-adapter",
           version: 1,
         },
       },
@@ -994,7 +994,7 @@ test("journey opening workspace uses dynamic world sources and exposes fixture s
     node.type === "label"
     && JSON.stringify(node).includes("与主要人物的关系")));
   assert.ok(findElement(sceneTree, node =>
-    node.props?.className === "dsht-opening-materials"));
+    node.props?.className === "flyleaf-opening-materials"));
   assert.ok(findElement(sceneTree, node =>
     node.type === "h3"
     && node.children[0] === "人物卡与世界书"));
@@ -1124,11 +1124,11 @@ test("journey playable view puts narrative, free text, and generated suggestions
       return Promise.resolve(true);
     },
   });
-  assert.equal(tree.props.className, "dsht-journey");
+  assert.equal(tree.props.className, "flyleaf-journey");
   assert.ok(findElement(tree, node =>
-    node.props?.className === "dsht-journey__feed"));
+    node.props?.className === "flyleaf-journey__feed"));
   assert.ok(findElement(tree, node =>
-    node.props?.className === "dsht-journey__narration"
+    node.props?.className === "flyleaf-journey__narration"
     && node.children[0] === "Fixture opening narration."));
   const textarea = findElement(tree, node => node.type === "textarea");
   assert.ok(textarea);
@@ -1144,7 +1144,7 @@ test("journey playable view puts narrative, free text, and generated suggestions
   }]);
   assert.equal(
     findElement(tree, node =>
-      node.props?.className === "dsht-life__action-list"),
+      node.props?.className === "flyleaf-life__action-list"),
     null,
   );
 });
@@ -1201,7 +1201,7 @@ test("journey-minimal rejects incomplete card context before producing a playabl
             providerKey: FIXTURE_PROVIDER_KEY,
             gameModeVersion: 1,
             adapterContract: {
-              id: "dsht.runtime-adapter",
+              id: "flyleaf.runtime-adapter",
               version: 1,
             },
           },

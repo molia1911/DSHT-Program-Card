@@ -1,4 +1,4 @@
-"""Executable contract tests for the DSHT Program Lifecycle v1 schemas."""
+"""Executable contract tests for the Flyleaf Program Lifecycle v1 schemas."""
 from __future__ import annotations
 
 import json
@@ -12,15 +12,15 @@ REPO_ROOT = Path(__file__).resolve().parents[3]
 SCHEMA_DIRECTORY = REPO_ROOT / "schemas"
 
 SCHEMA_FILENAMES = {
-    "program_model": "dsht-program-model-v1.schema.json",
-    "program_model_v2": "dsht-program-model-v2.schema.json",
-    "program_build": "dsht-program-build-v1.schema.json",
-    "program_release": "dsht-program-release-v1.schema.json",
-    "program_release_tombstone": "dsht-program-release-tombstone-v1.schema.json",
-    "program_binding": "dsht-program-binding-v1.schema.json",
-    "program_session": "dsht-program-session-v1.schema.json",
-    "release_usage_ref": "dsht-release-usage-ref-v1.schema.json",
-    "opening_selection": "dsht-opening-selection-v1.schema.json",
+    "program_model": "flyleaf-program-model-v1.schema.json",
+    "program_model_v2": "flyleaf-program-model-v2.schema.json",
+    "program_build": "flyleaf-program-build-v1.schema.json",
+    "program_release": "flyleaf-program-release-v1.schema.json",
+    "program_release_tombstone": "flyleaf-program-release-tombstone-v1.schema.json",
+    "program_binding": "flyleaf-program-binding-v1.schema.json",
+    "program_session": "flyleaf-program-session-v1.schema.json",
+    "release_usage_ref": "flyleaf-release-usage-ref-v1.schema.json",
+    "opening_selection": "flyleaf-opening-selection-v1.schema.json",
 }
 
 
@@ -106,7 +106,7 @@ def frozen_opening_ref() -> dict[str, Any]:
 
 def runtime_link() -> dict[str, Any]:
     return {
-        "runtimeId": "dsht.runtime",
+        "runtimeId": "flyleaf.runtime",
         "contractVersion": 1,
         "linkedAt": 1700000000,
         "readbackDigest": digest("c"),
@@ -121,7 +121,7 @@ def valid_program_model() -> dict[str, Any]:
         "cardRef": card_ref(),
         "sourceSetRef": source_set_ref(),
         "engineProfileRef": {
-            "profileId": "dsht.engine",
+            "profileId": "flyleaf.engine",
             "profileVersion": "1.0.0",
             "contractVersion": 1,
         },
@@ -185,7 +185,7 @@ def valid_program_model_v2() -> dict[str, Any]:
         "cardRef": card_ref(),
         "sourceSetRef": source_set_ref(),
         "engineProfileRef": {
-            "profileId": "dsht.engine",
+            "profileId": "flyleaf.engine",
             "profileVersion": "1.0.0",
             "contractVersion": 1,
         },
@@ -253,7 +253,7 @@ def valid_program_build(status: str = "succeeded") -> dict[str, Any]:
             "modelDigest": digest("a"),
         },
         "compilerRef": {
-            "compilerId": "dsht.compiler",
+            "compilerId": "flyleaf.compiler",
             "compilerVersion": "1.0.0",
         },
         "status": status,
@@ -266,7 +266,7 @@ def valid_program_build(status: str = "succeeded") -> dict[str, Any]:
             }
         ],
         "runtimeRequirement": {
-            "runtimeId": "dsht.runtime",
+            "runtimeId": "flyleaf.runtime",
             "contractVersion": 1,
         },
         "createdAt": 1700000000,
@@ -294,13 +294,13 @@ def valid_program_release() -> dict[str, Any]:
             "buildId": "build:fixture",
             "buildDigest": digest("c"),
             "buildOutputDigest": digest("d"),
-            "compilerId": "dsht.compiler",
+            "compilerId": "flyleaf.compiler",
             "compilerVersion": "1.0.0",
         },
         "sourceSetRef": source_set_ref(),
         "runtimeContractRef": {
-            "runtimeId": "dsht.runtime",
-            "contractId": "dsht.lifecycle",
+            "runtimeId": "flyleaf.runtime",
+            "contractId": "flyleaf.lifecycle",
             "contractVersion": 1,
             "capabilityDigest": digest("e"),
         },

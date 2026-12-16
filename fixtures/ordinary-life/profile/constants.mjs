@@ -10,12 +10,12 @@ export const ORDINARY_LIFE_GAME_MODE = Object.freeze({
 });
 
 export const ORDINARY_LIFE_INITIALIZATION = Object.freeze({
-  contractId: "dsht.opening-config",
+  contractId: "flyleaf.opening-config",
   contractVersion: 1,
 });
 
 export const ORDINARY_LIFE_ADAPTER_CONTRACT = Object.freeze({
-  id: "dsht.runtime-adapter",
+  id: "flyleaf.runtime-adapter",
   version: 1,
 });
 

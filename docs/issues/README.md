@@ -11,12 +11,12 @@
 
 创建本地草稿前按以下顺序核对：
 
-### 1. 先判断是不是 DSHT 自己的设计或职责问题
+### 1. 先判断是不是扉页自己的设计或职责问题
 
 - 对照 [`docs/architecture/product-boundaries.md`](../architecture/product-boundaries.md)
-  与最新决策，确认问题是否属于 DSHT 的职责；
+  与最新决策，确认问题是否属于扉页的职责；
 - 若问题来自本插件越界（例如替 DSH-Tavern 创建/管理对局、存档、对话分支，或把配置数据
-  当成宿主存档），先修 DSHT 的设计或实现，不提交宿主 Issue。
+  当成宿主存档），先修扉页的设计或实现，不提交宿主 Issue。
 
 ### 2. 标明类型
 
@@ -28,8 +28,8 @@
 
 ### 3. 标明对宿主变更的程度
 
-- **L0 · 仅 DSHT 插件内可解**：不提交宿主 Issue；
-- **L1 · 现有宿主能力已够，仅需正确使用或澄清调用方式**：先在 DSHT 内修正并记录用法，
+- **L0 · 仅扉页插件内可解**：不提交宿主 Issue；
+- **L1 · 现有宿主能力已够，仅需正确使用或澄清调用方式**：先在扉页内修正并记录用法，
   不提交功能接口需求；
 - **L2 · 修复宿主已有公开能力的缺陷或回归**：可以作为 Bug 反馈提交；
 - **L3 · 新增窄接口或有限行为扩展**：只能在完成第 1、2 步并排除 L0/L1 后作为功能增加提交；
@@ -76,5 +76,5 @@ Issue 文件应包含：
 - [`dsh-tavern-3.7-handoff-window.md`](../archive/issues/dsh-tavern-3.7-handoff-window.md)：历史 Bug 反馈，
   对应已修复并关闭的宿主 3.7 长局读回问题（#1989）。
 - 原 `createPlayConversation` 宿主接口草案已按决策 `0017` 撤回，不再保留为待提交 Issue；
-  对局新建、分支和完整存档由 DSH-Tavern 负责，DSHT 只规划自己的配置导入/导出；
+  对局新建、分支和完整存档由 DSH-Tavern 负责，扉页只规划自己的配置导入/导出；
   详见 [`0017-config-import-export-and-issue-process.md`](../decisions/0017-config-import-export-and-issue-process.md)。

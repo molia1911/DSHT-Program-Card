@@ -1,9 +1,9 @@
 {
-  "name": "dsht-program-card-workspace",
+  "name": "flyleaf-workbench-workspace",
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "DSHT program-card architecture, protocols, and versioned Codex rules",
+  "description": "Flyleaf workbench architecture, protocols, and versioned Codex rules",
   "engines": {
     "node": ">=24"
   },
@@ -16,7 +16,7 @@
     "build:acceptance": "node fixtures/journey-minimal/build-install-package.mjs",
     "build:candidate": "node scripts/build-candidate-package.mjs",
     "build:4e-fixtures": "node scripts/build-4e-fixtures.mjs",
-    "test:core": "npm --prefix packages/dsht-program-card test",
+    "test:core": "npm --prefix packages/flyleaf-workbench test",
     "test:fixtures": "node --test fixtures/ordinary-life/tests/*.test.mjs fixtures/journey-minimal/tests/*.test.mjs",
     "test:python": "python3 -m unittest discover -s tests/contracts/python -p 'test_*.py'",
     "check": "npm test && npm run test:core && npm run test:fixtures && npm run test:python",

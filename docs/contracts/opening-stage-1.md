@@ -2,7 +2,7 @@
 
 > 状态：4A 已批准；4B–4E 实现与隔离验收完成
 > 适用版本：卡片声明 v2、Opening Configuration v2、Request/Receipt v1
-> 机器协议：`schemas/dsht-opening-*.schema.json`
+> 机器协议：`schemas/flyleaf-opening-*.schema.json`
 
 ## 1. 范围
 
@@ -15,7 +15,7 @@
 卡片通过宿主 GameMode 声明进入：
 
 ```text
-data.extensions.dsh_tavern.gameMode = "dsht-program-card:opening"
+data.extensions.dsh_tavern.gameMode = "flyleaf-workbench:opening"
 ```
 
 同一个共享 GameMode 从 `gameId` 读取当前绑定卡。插件不得用卡片名称、路径前缀或题材分支选择实现。
@@ -24,7 +24,7 @@ data.extensions.dsh_tavern.gameMode = "dsht-program-card:opening"
 
 ## 3. 卡片声明
 
-卡片在 `data.extensions.dsht_program_card` 中声明：
+卡片在 `data.extensions.flyleaf_workbench` 中声明：
 
 - 协议版本 `schemaVersion: 2`；
 - 类型 `kind: "program-driven-card"`；

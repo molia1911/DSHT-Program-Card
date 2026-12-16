@@ -1,10 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 
-import { createOpeningSessionInitializationPreparation } from "../../../packages/dsht-program-card/src/services/opening-session-initialization-preparation.mjs";
-import { createOpeningSessionLifecycleService } from "../../../packages/dsht-program-card/src/services/opening-session-lifecycle-service.mjs";
-import { createResolvedOpeningConfigurationBuilder } from "../../../packages/dsht-program-card/src/services/resolved-opening-configuration-builder.mjs";
-import { createOpeningSessionRepository } from "../../../packages/dsht-program-card/src/storage/opening-session-repository.mjs";
+import { createOpeningSessionInitializationPreparation } from "../../../packages/flyleaf-workbench/src/services/opening-session-initialization-preparation.mjs";
+import { createOpeningSessionLifecycleService } from "../../../packages/flyleaf-workbench/src/services/opening-session-lifecycle-service.mjs";
+import { createResolvedOpeningConfigurationBuilder } from "../../../packages/flyleaf-workbench/src/services/resolved-opening-configuration-builder.mjs";
+import { createOpeningSessionRepository } from "../../../packages/flyleaf-workbench/src/storage/opening-session-repository.mjs";
 import {
   ORDINARY_LIFE_MODULES,
   ORDINARY_LIFE_PROFILE_REF,
@@ -27,7 +27,7 @@ function profileDefinition() {
     requiredModules: [...ORDINARY_LIFE_MODULES],
     optionalModules: [],
     initialization: {
-      contractId: "dsht.opening-config",
+      contractId: "flyleaf.opening-config",
       contractVersion: 1,
     },
   };
@@ -98,7 +98,7 @@ function targetContext() {
       providerKey: PROVIDER_KEY,
       gameModeVersion: 1,
       adapterContract: {
-        id: "dsht.runtime-adapter",
+        id: "flyleaf.runtime-adapter",
         version: 1,
       },
     },
@@ -194,7 +194,7 @@ async function createHarness() {
     resolveTargetContext: async () => targetContext(),
     loadProfileCatalog: async () => ({
       schemaVersion: 1,
-      catalogId: "dsht.profile-catalog",
+      catalogId: "flyleaf.profile-catalog",
       catalogVersion: "1.0.0",
       profiles: [profileDefinition()],
     }),

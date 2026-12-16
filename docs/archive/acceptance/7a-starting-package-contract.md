@@ -3,7 +3,7 @@
 - 状态：契约已定义；7B Repository 与 7C 目标能力已实现，UI 尚未实现
 - 日期：2026-12-13
 - 契约：[`starting-package-v2.md`](../../contracts/starting-package-v2.md)
-- Schema：[`dsht-starting-package-draft-v2.schema.json`](../../../schemas/dsht-starting-package-draft-v2.schema.json)
+- Schema：[`dsht-starting-package-draft-v2.schema.json`](../../../schemas/flyleaf-starting-package-draft-v2.schema.json)
 
 ## 1. 范围
 

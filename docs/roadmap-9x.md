@@ -1,7 +1,8 @@
 # 9X：统一生命周期、Studio 上游与 Runtime 下游
 
-- 状态：9A、9A.1、9B、9C、9D 已完成技术预览验收；9E 核心不变量与 DSHT 配置导入/导出已完成，仅 Release 物理删除后置；9F 已完成 Runtime 书脊工作台、受控终端通讯投影契约、受控展示槽位、目标能力/模块契约和完整独立 Studio 工作区，真实第三方 Adapter 仍待后续；9G 极小范围内部公测发版底座已完成（`rc.65`）；保持 `technical-preview`
-- 更新日期：2026-12-15
+- 状态：9A、9A.1、9B、9C、9D 已完成技术预览验收；9E 核心不变量与扉页配置导入/导出已完成，仅 Release 物理删除后置；9F 已完成 Runtime 书脊工作台、受控终端通讯投影契约、受控展示槽位、目标能力/模块契约和完整独立 Studio 工作区，真实第三方 Adapter 仍待后续；9G 极小范围内部公测发版底座已完成（`rc.65`）；保持 `technical-preview`
+- 当前源码身份：产品 **扉页 / Flyleaf**，package identity `flyleaf-workbench`；隔离 `3382` 的旧身份候选与数据不自动迁移，详见 [`0018-flyleaf-identity.md`](./decisions/0018-flyleaf-identity.md)
+- 更新日期：2026-12-16
 - 前置基线：8A–8G 已完成；Page 1–6、起始包、开场预设、审核冻结和生命周期清理已通过隔离环境技术验收
 - 现有产品状态：`technical-preview`，不是 production，不宣称已经具备持续游玩能力
 - 规划性质：新增 Studio、最小 Runtime 和版本生命周期，不替换现有 Opening 实现
@@ -10,7 +11,7 @@
 
 9X 不再把早期“产品一”和“产品二”作为两个独立产品。
 
-它们调整为同一个 `DSHT Program Card` 的不同生命周期阶段：
+它们调整为同一个 `扉页 / Flyleaf` 的不同生命周期阶段：
 
 ```text
 宿主卡
@@ -34,7 +35,7 @@
 
 | 术语 | 含义 |
 |---|---|
-| DSHT Program Card | 整个产品，不再拆分“产品一/产品二” |
+| 扉页 / Flyleaf | 整个产品，不再拆分“产品一/产品二” |
 | Studio | 上游工作区，负责卡分析、程序建模、编译、测试和发布 Release |
 | Opening | 中游开局工作区，对应现有 Page 1–5 |
 | Runtime | 下游游玩运行时，消费冻结后的 Release 与 Session |
@@ -52,7 +53,7 @@
 
 ```text
 导入或选择宿主卡
-  → 玩家关联卡，启用 DSHT Program Card
+  → 玩家关联卡，启用扉页 / Flyleaf
   → Studio 读取卡与世界书引用，生成 Program Model 草稿
   → 校验、模拟并 Build
   → 发布不可变 Release
@@ -129,9 +130,9 @@ Session = 锁定上述内容并保存运行状态的存档
 | 数据 | 权威归属 |
 |---|---|
 | 人物卡、世界书、卡片 revision、原生对局 | DSH-Tavern 宿主 |
-| 关联状态、Program Model、Build、Release、Binding | DSHT Program Card |
-| Program Model 中的结构化提取事实 | DSHT Program Card，但必须保留宿主来源引用 |
-| 当前局起始包、开场快照和审核状态 | DSHT Program Card 的单局 Session |
+| 关联状态、Program Model、Build、Release、Binding | 扉页 / Flyleaf |
+| Program Model 中的结构化提取事实 | 扉页 / Flyleaf，但必须保留宿主来源引用 |
+| 当前局起始包、开场快照和审核状态 | 扉页 / Flyleaf 的单局 Session |
 | Runtime 状态、历史和对局进度 | 对应 Session |
 | 第三方程序式卡的引擎状态 | 第三方 GameMode 或适配器 |
 | Receipt 或运行交接证明 | 目标 Runtime 的服务端读回结果 |
@@ -210,7 +211,7 @@ Studio 必须先判断卡片的实际能力，不能把所有卡强行转成同�
 | 作者开场在 Page 2 和 Page 4 重复选择 | 8.2 统一开场事实源，9A.1 实施 Opening 信息架构 v2 | 必须收口，否则 Page 3 起始包与最终正文可能来自不同开场 |
 | 人物、地点、关系和在场人物的解析准确度 | 9D 增加真实卡质量回归门禁与纯 JS 召回/高精度规则 | 解析 v4 主卡库 17/17、隔离 4E 16/16 可分析，102/102 与 96/96 字段 grounding 通过；历史 v3 10 卡真值子集自动准确 40.0%，本轮无可用真值文件，仍需玩家审核，不能宣称高准确率 |
 | 同一张卡不同对局的隔离 | 9D 双 Session 回归，9E Release 锁定 | 自有 Runtime 与宿主 GameMode 自动化隔离、同卡实机多 Session 均已验证；冻结时锁定 Release，回滚只影响新局 |
-| 版本升级、回滚和旧对局兼容 | 9E | Binding 显式选择/回滚、Archive/Revoke、UsageLedger、fork 隔离、升级恢复和 DSHT 配置导入/导出已验收；物理删除后置 |
+| 版本升级、回滚和旧对局兼容 | 9E | Binding 显式选择/回滚、Archive/Revoke、UsageLedger、fork 隔离、升级恢复和扉页配置导入/导出已验收；物理删除后置 |
 | 最终视觉、交互和游玩体验 | 9D 最小可玩验证，9F Runtime 书脊工作台与完整独立 Studio | Runtime 书脊、受控终端通讯投影契约、受控展示槽位和浅色完整 Studio 工作区已落地；真实第三方 Adapter 仍待后续 |
 | 正式发布、Catalog、License、签名和发布渠道 | 9G | 极小范围内部公测底座与候选元数据已交付；正式公开分发、License 和 `.dshcard` 仍待决定 |
 | 第三方目标能力声明和适配器注册 | 宿主显式 handoff 契约、9G 第三方兼容 | 测试目标已完成首尾验收，通用 Adapter 契约与作者文档已交付；真实第三方卡未接入 |
@@ -462,7 +463,7 @@ C. 审核与开始
 |---|---|
 | DSH-Tavern 宿主 | 人物卡、世界书、GameMode 托管、模型、持久化和单局生命周期 |
 | 目标 GameMode / 显式 Adapter | 规则、状态变量、行动结算、状态投影和读回 |
-| DSHT Program Card | Studio、Release、Binding、Opening、Session、变量与扩展值交接、通用前端和读回校验 |
+| 扉页 / Flyleaf | Studio、Release、Binding、Opening、Session、变量与扩展值交接、通用前端和读回校验 |
 | 运行模型 | 只生成叙事正文，不计算或写回状态变量 |
 | `scene-core` 薄 Runtime | 自有 Release 的最小参考 Consumer，仅用于最小场景闭合，不发展为沙盘、经济、地图或通用规则引擎 |
 
@@ -511,7 +512,7 @@ C. 审核与开始
 
 ### 9E：版本、回滚与兼容
 
-- 状态：核心不变量与 DSHT 配置导入/导出已完成技术预览验收；Release 物理删除后置；详见 [`docs/acceptance/9e-release-lifecycle.md`](./acceptance/9e-release-lifecycle.md) 与 [`docs/acceptance/9e-config-import-export.md`](./acceptance/9e-config-import-export.md)
+- 状态：核心不变量与扉页配置导入/导出已完成技术预览验收；Release 物理删除后置；详见 [`docs/acceptance/9e-release-lifecycle.md`](./acceptance/9e-release-lifecycle.md) 与 [`docs/acceptance/9e-config-import-export.md`](./acceptance/9e-config-import-export.md)
 
 #### 目标
 
@@ -522,7 +523,7 @@ C. 审核与开始
 - Release 历史与 Binding 选择；
 - 卡片 revision、来源 Digest 和 Release 兼容检查；
 - 新 Session 使用新 Release，旧 Session 保持锁定；
-- 显式迁移、继续旧版与 DSHT 配置导入/导出策略（新局、分支和完整存档仍归 DSH-Tavern，不新增插件内新建对局入口）；
+- 显式迁移、继续旧版与扉页配置导入/导出策略（新局、分支和完整存档仍归 DSH-Tavern，不新增插件内新建对局入口）；
 - Release 回滚、Archive、删除和孤儿清理；
 - 对旧 Draft、旧 Snapshot 和旧 Session 的兼容读取；
 - 生命周期页面只展示必要状态，不建立第二套对局历史。
@@ -541,11 +542,11 @@ C. 审核与开始
 - Archive/Revoke 保持 Digest 不变；Archived 旧局可继续，Revoked 与未发布版本禁止新局；
 - 冻结时写入 frozen Program Session 并锁定 Release；UsageLedger 执行 reserve/live/removed；
 - Release 历史不静默裁剪，fork 异主 sidecar 被忽略/清除；
-- DSH-Tavern 负责新开对局、分支与完整存档；DSHT 不请求宿主增加新局创建接口，也不在插件内另造“新建对局”入口；复用旧配置的需求由 DSHT 自有配置 `export-config / preview-config-import / apply-config-import` 承接：导出白名单卡片级模型配置，预览不落库，只有玩家显式保存才生成新草稿，不覆盖旧 Release、Binding 的指向或 Session。
+- DSH-Tavern 负责新开对局、分支与完整存档；扉页不请求宿主增加新局创建接口，也不在插件内另造“新建对局”入口；复用旧配置的需求由扉页自有配置 `export-config / preview-config-import / apply-config-import` 承接：导出白名单卡片级模型配置，预览不落库，只有玩家显式保存才生成新草稿，不覆盖旧 Release、Binding 的指向或 Session。
 
 ### 9F：完整 Studio 与沙盘扩展
 
-- 状态：主要 UI 与契约施工完成；Runtime 书脊工作台、五页签与受控终端手机已完成 `rc.59`/`rc.60`；受控展示槽位、目标能力模块契约与测试已完成 `rc.62`；完整独立 Studio 工作区已完成 `rc.64`；DSHT 配置导入/导出 UI 与受控终端通讯投影契约已完成 `rc.65`；真实第三方 Adapter 仍未接入
+- 状态：主要 UI 与契约施工完成；Runtime 书脊工作台、五页签与受控终端手机已完成 `rc.59`/`rc.60`；受控展示槽位、目标能力模块契约与测试已完成 `rc.62`；完整独立 Studio 工作区已完成 `rc.64`；扉页配置导入/导出 UI 与受控终端通讯投影契约已完成 `rc.65`；真实第三方 Adapter 仍未接入
 - 已确认方案与前序记录：[`docs/decisions/0014-runtime-book-workspace.md`](./decisions/0014-runtime-book-workspace.md)
 - Studio 方案与验收：[`docs/decisions/0016-studio-workspace.md`](./decisions/0016-studio-workspace.md)、[`docs/acceptance/9f-studio-workspace.md`](./acceptance/9f-studio-workspace.md)
 - Runtime 验收：[`docs/acceptance/9f-runtime-book-workspace.md`](./acceptance/9f-runtime-book-workspace.md)
@@ -565,7 +566,7 @@ C. 审核与开始
 
 #### 已落地（受控展示与目标能力底座）
 
-- 新增 `dsht-runtime-presentation-v1` Schema：白名单主题、宿主卡片封面背景、宿主 `cast-asset` 立绘槽位；
+- 新增 `flyleaf-runtime-presentation-v1` Schema：白名单主题、宿主卡片封面背景、宿主 `cast-asset` 立绘槽位；
 - Release 只保存抽象槽位，Runtime 读取时由宿主资产解析并二次校验内部 URL；缺失保持 `unavailable`；
 - Program Model 增加显式 `targetCapability` 快照；Studio 新增 `select-target`，仅接受注册的 Target Capability，校验必需模块、字段和读回声明；
 - 目标 Adapter Release 写入目标 `runtimeContractRef`，自有 `scene-core` 不接受并冒充目标引擎；
@@ -583,13 +584,13 @@ C. 审核与开始
 
 #### 已落地（配置导入/导出与终端投影契约，`rc.65`）
 
-- 新增 `dsht-program-config-v1` Schema 与 Studio 的 `export-config / preview-config-import / apply-config-import`：
+- 新增 `flyleaf-program-config-v1` Schema 与 Studio 的 `export-config / preview-config-import / apply-config-import`：
   只交换卡片级 Program Model 配置，不含卡片/世界书/开场正文、Release 或运行状态；导入预览不写库，
   玩家明确保存后才创建新的模型 revision；
 - 导入重新校验卡片 revision、来源 Digest、Engine Profile、目标 Adapter 能力、模块与派生状态字段；
   文件中的完整 `targetCapability` 不被信任，由当前注册表重建；
 - 不创建宿主对局，不替代宿主存档，不改写旧 Release 引用或既有 Session；Release 物理删除仍后置；
-- 新增 `dsht-runtime-terminal-projection-v1` Schema、服务端白名单校验与可选 `terminalProjector`
+- 新增 `flyleaf-runtime-terminal-projection-v1` Schema、服务端白名单校验与可选 `terminalProjector`
   注入点（默认无内置数据源）：有界只读联系人与消息，不进入 Release、Session、Runtime sidecar、
   Digest 或 Prompt；无投影时终端保持 `undeclared` 空态，失败时为 `unavailable`；
 - 终端 UI 只读渲染合法投影，不展示 HTML/脚本，不提供输入框或发送入口。
@@ -622,7 +623,7 @@ C. 审核与开始
 
 - 正式发布 Profile、Catalog、License、版本节奏和回滚责任；
 - 安装、升级、卸载、旧版本迁移和故障恢复；
-- Release 导出、导入和可选 `.dshcard` 兼容格式（与 9E 的 DSHT 用户配置包分开）；
+- Release 导出、导入和可选 `.dshcard` 兼容格式（与 9E 的扉页用户配置包分开）；
 - 第三方 Adapter 注册、作者说明和兼容矩阵；
 - 继续跟踪宿主是否提供跨插件 GameMode 初始化、调用或读回能力；
 - 无法获得读回证明时保持 `unavailable`，不生成虚假 Receipt。
@@ -658,7 +659,7 @@ C. 审核与开始
 
 9X 当前剩余收尾顺序：
 
-1. **已完成（rc.65）**：DSHT 自有配置导入/导出、显式保存新草稿、白名单校验与 Studio UI；
+1. **已完成（rc.65）**：扉页自有配置导入/导出、显式保存新草稿、白名单校验与 Studio UI；
 2. **已完成（rc.65）**：受控终端通讯投影 Schema、服务端注入点、失败关闭与只读终端渲染；
 3. **后续**：真实第三方 Adapter 接入终端投影与能力读回证明；Release 物理删除继续等待完整 ledger 对账、跨存储恢复与容量门禁；
 4. **9G**：是否继续推进正式发布、License、`.dshcard` 和指定第三方卡兼容，由项目所有者后续决定。
@@ -675,9 +676,9 @@ C. 审核与开始
 - 不在首次纵向闭环前宣称 production。
 - 不用自有 `scene-core` 参考 Consumer 的成功冒充宿主 GameMode 或第三方兼容；
 - 不用单张真实卡通过冒充完整解析质量。
-- 不在 DSHT 内提供新建宿主对局入口，也不向宿主请求创建 Session/新局的通用 API；对局新建、分支与完整存档导入/导出归 DSH-Tavern；
-- 不把 DSHT 配置导入/导出当作宿主存档，也不借此复制旧 Release、旧 Session 或运行状态；
-- 不把 DSHT 用户配置包与 9G 的 Release 分发格式或 `.dshcard` 混为一谈。
+- 不在扉页内提供新建宿主对局入口，也不向宿主请求创建 Session/新局的通用 API；对局新建、分支与完整存档导入/导出归 DSH-Tavern；
+- 不把扉页配置导入/导出当作宿主存档，也不借此复制旧 Release、旧 Session 或运行状态；
+- 不把扉页用户配置包与 9G 的 Release 分发格式或 `.dshcard` 混为一谈。
 
 ## 12. 已确认口径与未决项
 
@@ -689,7 +690,7 @@ Runtime 具体布局与装饰/真实事实分层另见
 [`docs/decisions/0017-config-import-export-and-issue-process.md`](./decisions/0017-config-import-export-and-issue-process.md)：
 
 1. 9D 真实路径坚持宿主托管 GameMode 或显式 Adapter；`scene-core` 只作最小参考 Consumer；
-2. 9E 采用旧 Session 永久锁定旧 Release、不原地升级、被引用 Release 阻断静默删除和回滚只改 Binding；复用旧配置并微调由 DSHT 自有配置导入/导出生成新草稿，不新增宿主新局创建接口（原“复制为新局”表述由 0017 修订）；
+2. 9E 采用旧 Session 永久锁定旧 Release、不原地升级、被引用 Release 阻断静默删除和回滚只改 Binding；复用旧配置并微调由扉页自有配置导入/导出生成新草稿，不新增宿主新局创建接口（原“复制为新局”表述由 0017 修订）；
 3. 9F Studio 作为独立工作区，不先嵌入宿主卡片功能区；
 4. 9F 通用 Runtime 只接受受控主题/背景/立绘槽位，不接受任意可执行卡片 HTML 或前端代码；Runtime 采用已批准的 1+3 书脊工作台方案与受控终端手机，纯装饰文案不入上下文，真实卡事实只取服务端投影；完整 Studio 采用已评审合稿（浅色五步流程 + 审阅检查栏 + 只读试读），不改宿主卡片编辑区；
 5. 9F 沙盘只做模块/字段/Schema/初始值/交接/投影，不在插件内造规则引擎，MVU/`<initvar>`/`<stat_data>` 只作源内容分析且不隐式自动转译；
@@ -708,7 +709,7 @@ Runtime 具体布局与装饰/真实事实分层另见
 - 同一张卡的不同 Session 起始包和运行状态互不串用；
 - 刷新和进程重启后可恢复；
 - 新 Release 不改变旧 Session；
-- DSHT 配置导入/导出只生成当前卡片的新草稿，不覆盖旧 Release/Session，也不承担宿主新建对局或完整存档职责；
+- 扉页配置导入/导出只生成当前卡片的新草稿，不覆盖旧 Release/Session，也不承担宿主新建对局或完整存档职责；
 - 旧 Opening 数据和 8X 验收继续通过；
 - 无适配器或能力不足时仍失败关闭；
 - 文档明确区分已验证实现、技术预览和生产发布；

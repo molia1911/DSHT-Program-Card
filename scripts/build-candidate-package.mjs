@@ -15,7 +15,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const productionRoot = path.join(root, "packages", "dsht-program-card");
+const productionRoot = path.join(root, "packages", "flyleaf-workbench");
 const semver = /^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 const releaseChannel = "invited-internal-beta";
 const verifiedHostCommit = "a540d1116a7e3f333fd3d194487e0d0fa66af0ab";
@@ -53,7 +53,7 @@ async function directoryIsEmpty(directory) {
 
 async function prepareOutputDirectory({ outputDirectory, force }) {
   if (!outputDirectory) {
-    return mkdtemp(path.join(os.tmpdir(), "dsht-program-card-4e-"));
+    return mkdtemp(path.join(os.tmpdir(), "flyleaf-workbench-4e-"));
   }
   const resolved = path.resolve(outputDirectory);
   assertSafeOutputDirectory(resolved);
@@ -115,7 +115,7 @@ function gitSourceState() {
 }
 
 function archivePackage({ packageDirectory, outputDirectory, version }) {
-  const filename = "dsht-program-card-" + version + ".zip";
+  const filename = "flyleaf-workbench-" + version + ".zip";
   const archive = path.join(outputDirectory, filename);
   const result = spawnSync("zip", ["-qr", archive, "."], {
     cwd: packageDirectory,
@@ -185,7 +185,7 @@ export async function buildCandidatePackage({
     ...manifest,
     version,
     private: true,
-    description: "DSHT Program Card technical preview package",
+    description: "Flyleaf workbench technical preview package",
   };
   delete packageManifest.scripts;
   await writeFile(
@@ -195,7 +195,7 @@ export async function buildCandidatePackage({
   );
   await writeFile(
     path.join(packageDirectory, "README.md"),
-    "# DSHT Program Card — Technical Preview (Invited Internal Beta)\n"
+    "# 扉页 / Flyleaf — Technical Preview (Invited Internal Beta)\n"
       + "\n"
       + "Version: `" + version + "`\n"
       + "\n"
@@ -240,7 +240,7 @@ export async function buildCandidatePackage({
       + "  target path stays `unavailable` and no Receipt is fabricated.\n"
       + "- Studio is a light authoring workspace; its Runtime preview is read-only and\n"
       + "  never creates a Session, calls a model, or proves target-engine execution.\n"
-      + "- DSHT config import/export exchanges card-level Program Model drafts only;\n"
+      + "- Flyleaf config import/export exchanges card-level Program Model drafts only;\n"
       + "  host games, branches, and complete save import/export remain owned by DSH Tavern.\n"
       + "- Terminal communications are rendered only from a trusted server-side projector;\n"
       + "  without one the read-only terminal stays undeclared.\n"
@@ -279,7 +279,7 @@ export async function buildCandidatePackage({
       "No .dshcard export or import; internal Release artifacts only.",
       "The approved light full-screen Studio workspace is implemented; production assembly still keeps sandbox target selection unavailable until an explicit Adapter is registered.",
       "The terminal communication projection contract is implemented; this candidate does not bundle a third-party Adapter, so the terminal stays undeclared without an injected server-side projector.",
-      "DSHT config import/export covers card-level Program Model drafts only; it does not create host games, clone Sessions, or replace host save import/export.",
+      "Flyleaf config import/export covers card-level Program Model drafts only; it does not create host games, clone Sessions, or replace host save import/export.",
       "Physical Release deletion and full ledger reconciliation remain pending.",
       "No approved LICENSE or public distribution policy.",
     ],

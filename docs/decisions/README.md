@@ -14,4 +14,9 @@
 - [`0010-unified-lifecycle-and-authority.md`](./0010-unified-lifecycle-and-authority.md)：9A 建议稿；用 Studio/Opening/Runtime/Lifecycle 统一产品边界，定义 Program Model、Build、Release、Binding、Session 的数据权威、版本锁定和旧数据兼容。
 - [`0011-opening-information-architecture-v2.md`](./0011-opening-information-architecture-v2.md)：Opening 收口为来源、本局装配、审核与开始三段式；Page 2 唯一选择作者开场，Page 3/4 共享同一来源，Page 4 仅做叙事投影。
 - [`0012-release-storage-and-reference-safety.md`](./0012-release-storage-and-reference-safety.md)：9A 建议稿；允许按 Release 分片的最小引用 sidecar，首版只开放 revoke/archive，物理删除需通过对账和容量门禁。
-- [`0017-config-import-export-and-issue-process.md`](./0017-config-import-export-and-issue-process.md)：撤回宿主新建对局接口方向，9E 改用 DSHT 配置导入/导出生成新草稿；建立宿主 Issue 分类、变更级别与所有者审批流程。
+- [`0017-config-import-export-and-issue-process.md`](./0017-config-import-export-and-issue-process.md)：撤回宿主新建对局接口方向，9E 改用扉页配置导入/导出生成新草稿；建立宿主 Issue 分类、变更级别与所有者审批流程。
+- [`0018-flyleaf-identity.md`](./0018-flyleaf-identity.md)：产品显示名与 package identity 切换为 **扉页 / Flyleaf** 与 `flyleaf-workbench`；历史验收保留旧名，内部测试阶段不做双身份兼容或自动数据迁移。
+
+## 身份说明
+
+早期决策中的 `DSHT Program Card`、`dsht-program-card` 及旧路径只代表当时命名；当前身份与命名空间以 [`0018-flyleaf-identity.md`](./0018-flyleaf-identity.md) 为准。

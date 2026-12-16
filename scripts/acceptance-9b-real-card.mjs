@@ -1,9 +1,9 @@
 import { readFile } from "node:fs/promises";
 import path from "node:path";
 
-import { createOpeningAnalysisService } from "../packages/dsht-program-card/src/services/opening-analysis.mjs";
-import { createProgramStudioService } from "../packages/dsht-program-card/src/services/program-studio.mjs";
-import { createProgramStudioRepository } from "../packages/dsht-program-card/src/storage/program-studio-repository.mjs";
+import { createOpeningAnalysisService } from "../packages/flyleaf-workbench/src/services/opening-analysis.mjs";
+import { createProgramStudioService } from "../packages/flyleaf-workbench/src/services/program-studio.mjs";
+import { createProgramStudioRepository } from "../packages/flyleaf-workbench/src/storage/program-studio-repository.mjs";
 
 function argumentValue(name) {
   const index = process.argv.indexOf(name);
@@ -13,7 +13,7 @@ function argumentValue(name) {
 }
 
 const cardPath = argumentValue("--card")
-  || process.env.DSHT_REAL_CARD
+  || process.env.FLYLEAF_REAL_CARD
   || null;
 if (!cardPath) {
   console.error("Usage: node scripts/acceptance-9b-real-card.mjs --card=/path/to/card.json");

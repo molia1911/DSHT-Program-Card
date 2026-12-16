@@ -17,7 +17,7 @@ function declarationA() {
     schemaVersion: 2,
     kind: "program-driven-card",
     opening: {
-      consumer: { id: "dsht.opening-consumer", version: 1 },
+      consumer: { id: "flyleaf.opening-consumer", version: 1 },
       profiles: [{
         id: "arrival",
         version: "1.0.0",
@@ -90,7 +90,7 @@ function declarationB() {
     schemaVersion: 2,
     kind: "program-driven-card",
     opening: {
-      consumer: { id: "dsht.opening-consumer", version: 1 },
+      consumer: { id: "flyleaf.opening-consumer", version: 1 },
       profiles: [{
         id: "expedition",
         version: "1.0.0",
@@ -170,11 +170,11 @@ function syntheticCard({
       first_mes: firstMessage,
       mes_example: "",
       creator_notes:
-        "Generated only for DSHT Program Card 4E acceptance. No real card text.",
+        "Generated only for Flyleaf 4E acceptance. No real card text.",
       system_prompt: "",
       post_history_instructions: "",
-      tags: ["dsht-4e", "synthetic", "technical-preview"],
-      creator: "DSHT Program Card",
+      tags: ["flyleaf-4e", "synthetic", "technical-preview"],
+      creator: "Flyleaf",
       character_version: "1.0.0-test",
       alternate_greetings: [],
       character_book: {
@@ -189,9 +189,9 @@ function syntheticCard({
         })),
       },
       extensions: {
-        dsh_tavern: { gameMode: "dsht-program-card:opening" },
-        dsh_qfguhq: { oqziXdls: "dsht-program-card:opening" },
-        dsht_program_card: declaration,
+        dsh_tavern: { gameMode: "flyleaf-workbench:opening" },
+        dsh_qfguhq: { oqziXdls: "flyleaf-workbench:opening" },
+        flyleaf_workbench: declaration,
       },
     },
   };
@@ -249,7 +249,7 @@ async function directoryIsEmpty(directory) {
 
 async function prepareOutputDirectory({ outputDirectory, force }) {
   if (!outputDirectory) {
-    return mkdtemp(path.join(os.tmpdir(), "dsht-program-card-4e-cards-"));
+    return mkdtemp(path.join(os.tmpdir(), "flyleaf-workbench-4e-cards-"));
   }
   const resolved = path.resolve(outputDirectory);
   if (resolved === path.parse(resolved).root

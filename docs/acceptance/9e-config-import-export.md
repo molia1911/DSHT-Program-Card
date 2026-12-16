@@ -18,7 +18,7 @@
 
 ## 2. 配置格式
 
-新增机器 Schema [`dsht-program-config-v1.schema.json`](../../schemas/dsht-program-config-v1.schema.json)，
+新增机器 Schema [`dsht-program-config-v1.schema.json`](../../schemas/flyleaf-program-config-v1.schema.json)，
 顶层严格白名单：
 
 ```json

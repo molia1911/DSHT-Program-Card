@@ -3,7 +3,7 @@
 - 状态：7A 已定义；7B Repository、7C 目标能力、7D 沙盘 Page 3 与 7E 冻结/交接已实现
 - 日期：2026-12-13
 - 决策：[`0007`](../decisions/0007-page-3-starting-package.md)
-- Schema：[`dsht-starting-package-draft-v2.schema.json`](../../schemas/dsht-starting-package-draft-v2.schema.json)
+- Schema：[`flyleaf-starting-package-draft-v2.schema.json`](../../schemas/flyleaf-starting-package-draft-v2.schema.json)
 
 ## 1. 目的
 

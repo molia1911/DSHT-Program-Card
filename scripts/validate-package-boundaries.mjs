@@ -4,7 +4,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const packageRoot = path.join(root, "packages", "dsht-program-card");
+const packageRoot = path.join(root, "packages", "flyleaf-workbench");
 const manifest = JSON.parse(
   await readFile(path.join(packageRoot, "package.json"), "utf8"),
 );
@@ -34,8 +34,8 @@ async function listFiles(directory) {
   return files;
 }
 
-if (manifest.name !== "dsht-program-card") {
-  fail("Production package identity must be dsht-program-card");
+if (manifest.name !== "flyleaf-workbench") {
+  fail("Production package identity must be flyleaf-workbench");
 }
 if (manifest.private !== true) {
   fail("Production package must remain private until release approval");
@@ -105,7 +105,7 @@ for (const absolute of scannedFiles) {
     "test-plugin",
     "ordinary-life",
     "journey-minimal",
-    "dsht-program-card-v3",
+    "flyleaf-workbench-v3",
   ]) {
     if (content.includes(forbidden)) {
       fail(

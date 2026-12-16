@@ -20,7 +20,7 @@
 
 ## 2. 机器契约
 
-新增 [`dsht-runtime-terminal-projection-v1.schema.json`](../../schemas/dsht-runtime-terminal-projection-v1.schema.json) 与服务端校验器
+新增 [`dsht-runtime-terminal-projection-v1.schema.json`](../../schemas/flyleaf-runtime-terminal-projection-v1.schema.json) 与服务端校验器
 `runtime-terminal-projection.mjs`：
 
 ```json

@@ -20,16 +20,16 @@ import {
 } from "../profile/playable-projector.mjs";
 import {
   createRuntimeProfilePackOptions,
-} from "../../../packages/dsht-program-card/src/runtime-profile-pack.mjs";
+} from "../../../packages/flyleaf-workbench/src/runtime-profile-pack.mjs";
 import {
-  createProgramCardPluginDefinition,
-} from "../../../packages/dsht-program-card/src/production-plugin.mjs";
+  createFlyleafWorkbenchPluginDefinition,
+} from "../../../packages/flyleaf-workbench/src/production-plugin.mjs";
 import {
   isAdapterCapabilityManifestValid,
   isProfileCatalogValid,
-} from "../../../packages/dsht-program-card/src/services/profile-compatibility-resolver.mjs";
+} from "../../../packages/flyleaf-workbench/src/services/profile-compatibility-resolver.mjs";
 
-const PACKAGE_NAME = "dsht-program-card";
+const PACKAGE_NAME = "flyleaf-workbench";
 const PROVIDER_KEY = PACKAGE_NAME + ":" + ORDINARY_LIFE_GAME_MODE.name;
 
 function profileDefinition() {
@@ -38,7 +38,7 @@ function profileDefinition() {
     requiredModules: [...ORDINARY_LIFE_MODULES],
     optionalModules: [],
     initialization: {
-      contractId: "dsht.opening-config",
+      contractId: "flyleaf.opening-config",
       contractVersion: 1,
     },
   };
@@ -47,7 +47,7 @@ function profileDefinition() {
 function configuration() {
   return {
     contract: {
-      id: "dsht.opening-config",
+      id: "flyleaf.opening-config",
       version: 1,
     },
     openingSession: {
@@ -63,7 +63,7 @@ function configuration() {
         providerKey: PROVIDER_KEY,
         gameModeVersion: 1,
         adapterContract: {
-          id: "dsht.runtime-adapter",
+          id: "flyleaf.runtime-adapter",
           version: 1,
         },
       },
@@ -186,7 +186,7 @@ test("the package entry registers the configured ordinary-life Provider", async 
     packageName: PACKAGE_NAME,
     clock: () => 123,
   });
-  const definition = createProgramCardPluginDefinition({
+  const definition = createFlyleafWorkbenchPluginDefinition({
     profilePack: pack,
     packageName: PACKAGE_NAME,
     runtimeOptions: {

@@ -7,7 +7,7 @@
 
 ## 1. 先明确分工
 
-DSHT Program Card 是宿主引擎的适配层，不是通用游戏引擎。它负责：
+扉页 / Flyleaf 是宿主引擎的适配层，不是通用游戏引擎。它负责：
 
 ```text
 解析与来源证据 → Program Model → Build → 不可变 Release
@@ -31,7 +31,7 @@ DSHT Program Card 是宿主引擎的适配层，不是通用游戏引擎。它�
 
 Target Capability 是**受信任的服务端注册描述**，不是卡内标签推断，也不是浏览器
 提交的表单。机器 Schema 见
-[`dsht-target-capability-v1.schema.json`](../../schemas/dsht-target-capability-v1.schema.json)。
+[`flyleaf-target-capability-v1.schema.json`](../../schemas/flyleaf-target-capability-v1.schema.json)。
 
 最小结构：
 
@@ -97,7 +97,7 @@ Adapter 的 Release。快照只描述契约，不包含任何业务规则、动�
 
 ## 3. Engine Adapter `@1`：冻结后的初始化与读回
 
-Engine Adapter 是服务端显式注册对象，契约名为 `dsht-opening-engine-adapter@1`。
+Engine Adapter 是服务端显式注册对象，契约名为 `flyleaf-opening-engine-adapter@1`。
 它不注册到浏览器，也不能从卡片文本自动发现。接口要求：
 
 ```text
@@ -221,7 +221,7 @@ ctx.tavern.gameMode({
 ```
 
 宿主侧负责保存快照摘要、请求 ID、状态摘要、revision、slot 列表和初始状态帧，并
-在读回时重新计算状态摘要。Program Card 的 `tavern-game-mode-handoff-adapter.mjs`
+在读回时重新计算状态摘要。扉页的 `tavern-game-mode-handoff-adapter.mjs`
 把这组宿主 API 映射为 Engine Adapter：
 
 - `resolve` / `supports` 只读探测目标与能力；
@@ -259,7 +259,7 @@ createSceneRuntimeService({
 ```
 
 投影必须从该 `gameId` 的权威引擎状态读取，并符合
-[`dsht-runtime-terminal-projection-v1.schema.json`](../../schemas/dsht-runtime-terminal-projection-v1.schema.json)：
+[`flyleaf-runtime-terminal-projection-v1.schema.json`](../../schemas/flyleaf-runtime-terminal-projection-v1.schema.json)：
 最多 16 个联系人、32 条消息，文本只允许纯文本且拒绝 `<` / `>` 与控制字符；未知字段、
 悬空联系人、重复 ID 或超限都会失败关闭为 `unavailable`。不注入 projector 时保持
 `undeclared`，通用终端显示“尚未声明通讯投影”。投影是只读显示层，不写入 Release、

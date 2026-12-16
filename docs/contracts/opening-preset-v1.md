@@ -3,7 +3,7 @@
 - 状态：8A 已定义
 - 日期：2026-12-13
 - 决策：[`0009`](../decisions/0009-opening-presets-and-state-seeds.md)
-- Schema：[`dsht-opening-preset-v1.schema.json`](../../schemas/dsht-opening-preset-v1.schema.json)
+- Schema：[`flyleaf-opening-preset-v1.schema.json`](../../schemas/flyleaf-opening-preset-v1.schema.json)
 
 ## 1. 目的
 

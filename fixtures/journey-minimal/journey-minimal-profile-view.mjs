@@ -154,10 +154,10 @@ function renderJourneyMaterialPicker({
   selectedMaterialCount,
 }) {
   return h("section", {
-    className: "dsht-opening-materials",
+    className: "flyleaf-opening-materials",
     "aria-label": "本局世界书资料",
   },
-    h("div", { className: "dsht-opening-materials__head" },
+    h("div", { className: "flyleaf-opening-materials__head" },
       h("div", null,
         h("span", null, "本局资料"),
         h("h3", null, "人物卡与世界书"),
@@ -173,37 +173,37 @@ function renderJourneyMaterialPicker({
     ),
     loadingMaterialId
       ? h("p", {
-          className: "dsht-opening-materials__status",
+          className: "flyleaf-opening-materials__status",
           role: "status",
         }, "正在读取世界书条目…")
       : null,
     !materialCatalog
       ? h("p", {
-          className: "dsht-opening-materials__status",
+          className: "flyleaf-opening-materials__status",
           role: "status",
         }, typeof args.readMaterialCatalog === "function"
           ? "正在读取资料目录…"
           : "当前宿主没有提供世界书资料目录。")
       : null,
     materialCatalog?.worldbooks?.length
-      ? h("div", { className: "dsht-opening-material-list" },
+      ? h("div", { className: "flyleaf-opening-material-list" },
           materialCatalog.worldbooks.map(source => {
             const loaded = materialEntries[source.sourceId];
             const selectedForSource = selectedMaterials[source.sourceId] || [];
             const expanded = expandedMaterialId === source.sourceId;
             return h("article", {
               key: source.sourceId,
-              className: "dsht-opening-material",
+              className: "flyleaf-opening-material",
               "data-source-id": source.sourceId,
             },
               h("button", {
                 type: "button",
-                className: "dsht-opening-material__toggle",
+                className: "flyleaf-opening-material__toggle",
                 "aria-expanded": expanded,
                 disabled,
                 onClick: () => void loadMaterialEntries(source.sourceId),
               },
-                h("span", { className: "dsht-opening-material__identity" },
+                h("span", { className: "flyleaf-opening-material__identity" },
                   h("strong", null, source.name || "未命名世界书"),
                   h("small", null,
                     (source.currentCardEmbedded
@@ -218,14 +218,14 @@ function renderJourneyMaterialPicker({
                     + " 条启用",
                   ),
                 ),
-                h("span", { className: "dsht-opening-material__action" },
+                h("span", { className: "flyleaf-opening-material__action" },
                   selectedForSource.length
                     ? "已选 " + selectedForSource.length + " 条"
                     : expanded ? "收起" : "查看条目",
                 ),
               ),
               expanded
-                ? h("div", { className: "dsht-opening-material__entries" },
+                ? h("div", { className: "flyleaf-opening-material__entries" },
                     loadingMaterialId === source.sourceId
                       ? h("p", { role: "status" }, "正在读取这本世界书…")
                       : loaded?.entries?.length
@@ -236,7 +236,7 @@ function renderJourneyMaterialPicker({
                             return h("button", {
                               key: entry.entryId,
                               type: "button",
-                              className: "dsht-opening-material-entry",
+                              className: "flyleaf-opening-material-entry",
                               role: "checkbox",
                               "aria-checked": checked,
                               disabled: disabled || entry.enabled === false || !entry.preview,
@@ -276,7 +276,7 @@ function renderJourneyMaterialPicker({
         )
       : materialCatalog
         ? h("p", {
-            className: "dsht-opening-materials__status",
+            className: "flyleaf-opening-materials__status",
           }, "宿主目前没有可列入本局的世界书。")
         : null,
   );
@@ -607,24 +607,24 @@ export function renderTestProfileDraftWorkspace(args) {
   };
 
   const worldPanel = h("section", {
-    className: "dsht-workspace__panel",
+    className: "flyleaf-workspace__panel",
     "data-opening-entry-panel": "world",
   },
-    h("div", { className: "dsht-workspace__section-head" },
+    h("div", { className: "flyleaf-workspace__section-head" },
       h("span", null, "世界来源"),
       h("p", null,
         "这里列出当前卡和已注册世界包提供的能力。题材分类与显示名称来自各自定义，产品二不内置固定清单。",
       ),
     ),
     h("div", {
-      className: "dsht-workspace__presets",
+      className: "flyleaf-workspace__presets",
       role: "radiogroup",
       "aria-label": "选择世界来源",
     }, availableWorldSources.map(source => h("button", {
       key: source.id,
       type: "button",
       role: "radio",
-      className: "dsht-workspace__preset",
+      className: "flyleaf-workspace__preset",
       "aria-checked": selectedWorldSource?.id === source.id,
       "aria-pressed": selectedWorldSource?.id === source.id,
       "data-world-source-id": source.id,
@@ -632,13 +632,13 @@ export function renderTestProfileDraftWorkspace(args) {
       onClick: () => setWorldSourceId(source.id),
     },
       h("span", {
-        className: "dsht-workspace__preset-icon",
+        className: "flyleaf-workspace__preset-icon",
         "aria-hidden": "true",
       }, source.kind === "target-card" ? "卡" : "包"),
       h("strong", null, source.label),
       h("small", null, source.description),
     ))),
-    h("div", { className: "dsht-opening-entry__notice" },
+    h("div", { className: "flyleaf-opening-entry__notice" },
       h("strong", null, "当前世界来源"),
       h("p", null,
         selectedWorldSource?.description
@@ -648,21 +648,21 @@ export function renderTestProfileDraftWorkspace(args) {
   );
 
   const depthPanel = h("section", {
-    className: "dsht-workspace__panel",
+    className: "flyleaf-workspace__panel",
     "data-opening-entry-panel": "depth",
   },
-    h("div", { className: "dsht-workspace__presets" },
+    h("div", { className: "flyleaf-workspace__presets" },
       Object.values(OPENING_DEPTH_OPTIONS).map(option => h("button", {
         key: option.id,
         type: "button",
-        className: "dsht-workspace__preset",
+        className: "flyleaf-workspace__preset",
         "aria-pressed": configurationDepth === option.id,
         "data-configuration-depth": option.id,
         disabled,
         onClick: () => setConfigurationDepth(option.id),
       },
         h("span", {
-          className: "dsht-workspace__preset-icon",
+          className: "flyleaf-workspace__preset-icon",
           "aria-hidden": "true",
         }, option.id === "quick"
           ? "↗"
@@ -675,7 +675,7 @@ export function renderTestProfileDraftWorkspace(args) {
         h("small", null, option.description),
       )),
     ),
-    h("div", { className: "dsht-opening-entry__modules" },
+    h("div", { className: "flyleaf-opening-entry__modules" },
       h("span", null,
         configurationDepth === "custom" ? "选择启用的开局模块" : "本次预计启用",
       ),
@@ -695,12 +695,12 @@ export function renderTestProfileDraftWorkspace(args) {
               .map(option => h("em", { key: option.id }, option.label)),
       ),
     ),
-    h("div", { className: "dsht-opening-entry__content-preference" },
+    h("div", { className: "flyleaf-opening-entry__content-preference" },
       h("div", null,
         h("strong", null, "内容偏好"),
         h("p", null, "成人内容是独立开关，不改变世界来源和填写范围。"),
       ),
-      h("label", { className: "dsht-opening-entry__switch" },
+      h("label", { className: "flyleaf-opening-entry__switch" },
         h("input", {
           type: "checkbox",
           checked: contentPreference === "adult",
@@ -714,7 +714,7 @@ export function renderTestProfileDraftWorkspace(args) {
         ),
       ),
     ),
-    h("div", { className: "dsht-opening-entry__notice" },
+    h("div", { className: "flyleaf-opening-entry__notice" },
       h("strong", null, "字段来源"),
       h("p", null,
         "人物卡中已经存在的开场、简介和世界书标题会自动读取；其余字段由你填写。随机补全尚不进入本局 Draft。",
@@ -724,20 +724,20 @@ export function renderTestProfileDraftWorkspace(args) {
 
   const openingControls = openingOptions.length
     ? h("div", {
-        className: "dsht-opening-options",
+        className: "flyleaf-opening-options",
         role: "radiogroup",
         "aria-label": "选择开场段落",
       }, openingOptions.map((option, index) => h("button", {
         key: option.id,
         type: "button",
         role: "radio",
-        className: "dsht-opening-option",
+        className: "flyleaf-opening-option",
         "aria-checked": selectedOpening?.id === option.id,
         "data-opening-option-id": option.id,
         disabled,
         onClick: () => setOpeningId(option.id),
       },
-        h("span", { className: "dsht-opening-option__index" },
+        h("span", { className: "flyleaf-opening-option__index" },
           String(index + 1).padStart(2, "0"),
         ),
         h("strong", null, option.label),
@@ -746,7 +746,7 @@ export function renderTestProfileDraftWorkspace(args) {
           selectedOpening?.id === option.id ? "已选择这一段" : "选择从这里开始",
         ),
       )))
-    : h("div", { className: "dsht-opening-option-empty" },
+    : h("div", { className: "flyleaf-opening-option-empty" },
         h("strong", null, "这张人物卡没有可读取的开场段落"),
         h("p", null, "仍可继续，但运行时会使用原卡的默认开场。"),
       );
@@ -788,15 +788,15 @@ export function renderTestProfileDraftWorkspace(args) {
   ];
 
   const scenePanel = h("section", {
-    className: "dsht-workspace__panel",
+    className: "flyleaf-workspace__panel",
     "data-opening-entry-panel": "scene",
   },
-    h("div", { className: "dsht-opening-choice-layout" },
+    h("div", { className: "flyleaf-opening-choice-layout" },
       h("section", {
-        className: "dsht-opening-choice-main",
+        className: "flyleaf-opening-choice-main",
         "aria-label": "原卡开场段落",
       },
-        h("div", { className: "dsht-workspace__section-head" },
+        h("div", { className: "flyleaf-workspace__section-head" },
           h("span", null, "开局情境"),
           h("p", null,
             "开场文字直接来自当前人物卡，并成为这一局的第一段叙事上下文。",
@@ -804,10 +804,10 @@ export function renderTestProfileDraftWorkspace(args) {
         ),
         openingControls,
         h("div", {
-          className: "dsht-opening-advanced__fields dsht-opening-entry__player-fields",
+          className: "flyleaf-opening-advanced__fields flyleaf-opening-entry__player-fields",
         }, playerFields),
         selectedModules.includes("notes")
-          ? h("label", { className: "dsht-opening-entry__note-field" },
+          ? h("label", { className: "flyleaf-opening-entry__note-field" },
               h("span", null, "希望叙事额外注意什么（选填）"),
               h("textarea", {
                 value: openingNote,
@@ -821,10 +821,10 @@ export function renderTestProfileDraftWorkspace(args) {
           : null,
       ),
       h("aside", {
-        className: "dsht-opening-summary",
+        className: "flyleaf-opening-summary",
         "aria-label": "本局开场摘要",
       },
-        h("span", { className: "dsht-opening-summary__kicker" }, "SCENE PREVIEW"),
+        h("span", { className: "flyleaf-opening-summary__kicker" }, "SCENE PREVIEW"),
         h("h3", null, selectedOpening?.label || "原卡默认开场"),
         h("p", null,
           selectedOpening?.preview
@@ -860,7 +860,7 @@ export function renderTestProfileDraftWorkspace(args) {
           toggleMaterialEntry,
           selectedMaterialCount,
         })
-      : h("div", { className: "dsht-opening-entry__notice" },
+      : h("div", { className: "flyleaf-opening-entry__notice" },
           h("strong", null, "本局资料"),
           h("p", null,
             "快速开始不在本局内单独重选世界书，继续使用宿主当前设置。",
@@ -869,10 +869,10 @@ export function renderTestProfileDraftWorkspace(args) {
   );
 
   const reviewPanel = h("section", {
-    className: "dsht-workspace__panel",
+    className: "flyleaf-workspace__panel",
     "data-opening-entry-panel": "review",
   },
-    h("div", { className: "dsht-workspace__review-grid" },
+    h("div", { className: "flyleaf-workspace__review-grid" },
       h("article", null,
         h("span", null, "世界来源"),
         h("strong", null, selectedWorldSource?.label || "当前人物卡世界"),
@@ -920,7 +920,7 @@ export function renderTestProfileDraftWorkspace(args) {
         ),
       ),
     ),
-    h("div", { className: "dsht-workspace__validation" },
+    h("div", { className: "flyleaf-workspace__validation" },
       h("p", null, "✓ 世界来源来自当前卡或已注册世界包"),
       h("p", null, "✓ 未启用模块不会进入本局资料"),
       h("p", null, "✓ 成人内容是独立偏好，并沿用同一份人物资料"),
@@ -928,18 +928,18 @@ export function renderTestProfileDraftWorkspace(args) {
   );
 
   return h("section", {
-    className: "dsht-workspace dsht-opening-entry-workspace",
+    className: "flyleaf-workspace flyleaf-opening-entry-workspace",
     "aria-label": "通用开局入口",
     "data-opening-workspace": "journey-minimal",
     "data-opening-entry-step": stepDefinition.id,
   },
-    h("aside", { className: "dsht-workspace__rail" },
-      h("span", { className: "dsht-workspace__rail-kicker" }, "OPENING ENTRY"),
+    h("aside", { className: "flyleaf-workspace__rail" },
+      h("span", { className: "flyleaf-workspace__rail-kicker" }, "OPENING ENTRY"),
       h("nav", { "aria-label": "开局步骤" },
         OPENING_STEPS.map((item, index) => h("button", {
           key: item.id,
           type: "button",
-          className: "dsht-workspace__step",
+          className: "flyleaf-workspace__step",
           "aria-current": index === step ? "step" : undefined,
           disabled,
           onClick: () => setStep(index),
@@ -948,15 +948,15 @@ export function renderTestProfileDraftWorkspace(args) {
           h("strong", null, item.label),
         )),
       ),
-      h("div", { className: "dsht-workspace__rail-note" },
+      h("div", { className: "flyleaf-workspace__rail-note" },
         h("strong", null, "产品二入口"),
         h("p", null,
           "先确认世界与填写范围，再编辑真正会进入运行期的开局内容。",
         ),
       ),
     ),
-    h("main", { className: "dsht-workspace__main" },
-      h("header", { className: "dsht-workspace__content-head" },
+    h("main", { className: "flyleaf-workspace__main" },
+      h("header", { className: "flyleaf-workspace__content-head" },
         h("div", null,
           h("span", null,
             "STEP " + String(step + 1).padStart(2, "0") + " / " +
@@ -965,39 +965,39 @@ export function renderTestProfileDraftWorkspace(args) {
           h("h2", null, stepDefinition.title),
           h("p", null, stepDefinition.description),
         ),
-        h("span", { className: "dsht-workspace__state" },
+        h("span", { className: "flyleaf-workspace__state" },
           draft ? "已有草稿" : "新开局",
         ),
       ),
-      h("div", { className: "dsht-workspace__content-card" },
+      h("div", { className: "flyleaf-workspace__content-card" },
         [worldPanel, depthPanel, scenePanel, reviewPanel][step],
         error
-          ? h("p", { className: "dsht-opening-error", role: "alert" }, error)
+          ? h("p", { className: "flyleaf-opening-error", role: "alert" }, error)
           : null,
-        h("footer", { className: "dsht-workspace__actions" },
+        h("footer", { className: "flyleaf-workspace__actions" },
           h("button", {
             type: "button",
-            className: "dsht-workspace__button is-quiet",
+            className: "flyleaf-workspace__button is-quiet",
             disabled: disabled || step === 0,
             onClick: () => setStep(current => Math.max(0, current - 1)),
           }, "上一步"),
-          h("div", { className: "dsht-workspace__action-group" },
+          h("div", { className: "flyleaf-workspace__action-group" },
             h("button", {
               type: "button",
-              className: "dsht-workspace__button is-secondary",
+              className: "flyleaf-workspace__button is-secondary",
               disabled,
               onClick: () => void save(),
             }, pending ? "处理中…" : "保存草稿"),
             step === OPENING_STEPS.length - 1
               ? h("button", {
                   type: "button",
-                  className: "dsht-workspace__button is-primary",
+                  className: "flyleaf-workspace__button is-primary",
                   disabled,
                   onClick: () => void start(),
                 }, pending ? "处理中…" : "进入故事")
               : h("button", {
                   type: "button",
-                  className: "dsht-workspace__button is-primary",
+                  className: "flyleaf-workspace__button is-primary",
                   disabled,
                   onClick: () => setStep(current =>
                     Math.min(OPENING_STEPS.length - 1, current + 1)),
@@ -1007,23 +1007,23 @@ export function renderTestProfileDraftWorkspace(args) {
       ),
     ),
     h("aside", {
-      className: "dsht-workspace__preview",
+      className: "flyleaf-workspace__preview",
       "aria-label": "本局摘要",
     },
-      h("section", { className: "dsht-workspace__preview-card" },
-        h("div", { className: "dsht-workspace__preview-head" },
+      h("section", { className: "flyleaf-workspace__preview-card" },
+        h("div", { className: "flyleaf-workspace__preview-head" },
           h("span", null, "THIS OPENING"),
           h("small", null, "实时摘要"),
         ),
-        h("div", { className: "dsht-workspace__person" },
+        h("div", { className: "flyleaf-workspace__person" },
           h("span", {
-            className: "dsht-workspace__avatar",
+            className: "flyleaf-workspace__avatar",
             "aria-hidden": "true",
           }, Array.from(displayName || "你")[0]),
           h("strong", null, displayName || "你"),
           h("small", null, playerRole || "身份保持未定"),
         ),
-        h("dl", { className: "dsht-workspace__summary-list" },
+        h("dl", { className: "flyleaf-workspace__summary-list" },
           h("div", null,
             h("dt", null, "世界"),
             h("dd", null, selectedWorldSource?.label || "当前人物卡世界"),
@@ -1045,32 +1045,32 @@ export function renderTestProfileDraftWorkspace(args) {
             h("dd", null, companionRelationship || "沿用原卡"),
           ),
         ),
-        h("div", { className: "dsht-workspace__pills" },
+        h("div", { className: "flyleaf-workspace__pills" },
           selectedModules.map(moduleId => h("span", { key: moduleId },
             OPENING_MODULE_OPTIONS.find(option => option.id === moduleId)?.label
               || moduleId,
           )),
         ),
         description
-          ? h("p", { className: "dsht-opening-entry__description" }, description)
+          ? h("p", { className: "flyleaf-opening-entry__description" }, description)
           : null,
       ),
-      h("section", { className: "dsht-workspace__preview-card" },
-        h("div", { className: "dsht-workspace__progress-head" },
+      h("section", { className: "flyleaf-workspace__preview-card" },
+        h("div", { className: "flyleaf-workspace__progress-head" },
           h("span", null, "CONFIGURATION"),
           h("small", null,
             "步骤 " + String(step + 1).padStart(2, "0") + " / " +
             String(OPENING_STEPS.length).padStart(2, "0"),
           ),
         ),
-        h("div", { className: "dsht-workspace__progress" },
+        h("div", { className: "flyleaf-workspace__progress" },
           h("span", {
             style: {
               width: ((step + 1) / OPENING_STEPS.length * 100) + "%",
             },
           }),
         ),
-        h("p", { className: "dsht-workspace__hint" },
+        h("p", { className: "flyleaf-workspace__hint" },
           step === OPENING_STEPS.length - 1
             ? "内容已准备好，可以保存并开始。"
             : "可以先完成当前步骤，再继续补充。",
@@ -1177,31 +1177,31 @@ export function renderTestProfilePlayableView(args) {
   };
 
   return h("section", {
-    className: "dsht-journey",
+    className: "flyleaf-journey",
     "data-profile": JOURNEY_PROFILE_ID,
     style: {
-      "--dsht-journey-aside-width": asideWidth + "px",
+      "--flyleaf-journey-aside-width": asideWidth + "px",
     },
   },
   h("main", {
-    className: "dsht-journey__stage",
+    className: "flyleaf-journey__stage",
     "aria-label": "旅程正文与行动",
   },
-    h("header", { className: "dsht-journey__header" },
+    h("header", { className: "flyleaf-journey__header" },
       h("div", null,
-        h("span", { className: "dsht-journey__eyebrow" },
+        h("span", { className: "flyleaf-journey__eyebrow" },
           "人物卡 · " + journey.stage),
         h("h1", null, journey.place),
         h("p", null,
           "人物卡、世界书与此刻的程序状态，共同决定这段旅程接下来会发生什么。"),
       ),
-      h("div", { className: "dsht-journey__chapter" },
+      h("div", { className: "flyleaf-journey__chapter" },
         h("span", null, "故事内时间"),
         h("strong", null, "第 " + journey.day + " 天"),
       ),
     ),
     h("div", {
-      className: "dsht-journey__feed",
+      className: "flyleaf-journey__feed",
       role: "log",
       "aria-live": "polite",
       "aria-label": "剧情历史",
@@ -1209,37 +1209,37 @@ export function renderTestProfilePlayableView(args) {
       history.length
         ? history.map((entry, index) => h("article", {
             key: entry.id || index,
-            className: "dsht-journey__record "
+            className: "flyleaf-journey__record "
               + (entry.kind === "opening" ? "is-opening " : "")
               + (entry.kind === "chat" || entry.kind === "action" ? "is-turn" : ""),
           },
             entry.kind === "opening"
-              ? h("span", { className: "dsht-journey__record-label" }, "原卡开场")
+              ? h("span", { className: "flyleaf-journey__record-label" }, "原卡开场")
               : null,
             entry.playerText
-              ? h("p", { className: "dsht-journey__player" }, entry.playerText)
+              ? h("p", { className: "flyleaf-journey__player" }, entry.playerText)
               : null,
             entry.narration
-              ? h("p", { className: "dsht-journey__narration" }, entry.narration)
+              ? h("p", { className: "flyleaf-journey__narration" }, entry.narration)
               : null,
             Array.isArray(entry.executed) && entry.executed.length
-              ? h("details", { className: "dsht-journey__ledger" },
+              ? h("details", { className: "flyleaf-journey__ledger" },
                   h("summary", null, "查看这一步的程序记录"),
                   h("ul", null, entry.executed.map((item, itemIndex) =>
                     h("li", { key: itemIndex }, item))),
                 )
               : null,
           ))
-        : h("p", { className: "dsht-journey__empty" },
+        : h("p", { className: "flyleaf-journey__empty" },
             "故事正在建立开场。稍后可以在这里继续对话与行动。"),
       pending === "send"
-        ? h("p", { className: "dsht-journey__pending", role: "status" },
+        ? h("p", { className: "flyleaf-journey__pending", role: "status" },
             "正在把这次行动交给人物与场景……")
         : null,
       h("div", { ref: endRef, "aria-hidden": "true" }),
     ),
-    h("footer", { className: "dsht-journey__composer" },
-      h("div", { className: "dsht-journey__suggestion-bar" },
+    h("footer", { className: "flyleaf-journey__composer" },
+      h("div", { className: "flyleaf-journey__suggestion-bar" },
         h("div", null,
           h("strong", null, "贴着此刻往下走"),
           h("span", null, choices.length
@@ -1248,7 +1248,7 @@ export function renderTestProfilePlayableView(args) {
         ),
         h("button", {
           type: "button",
-          className: "dsht-journey__suggest",
+          className: "flyleaf-journey__suggest",
           disabled,
           onClick: () => void run(
             "choices",
@@ -1261,7 +1261,7 @@ export function renderTestProfilePlayableView(args) {
       ),
       choices.length
         ? h("div", {
-            className: "dsht-journey__choices",
+            className: "flyleaf-journey__choices",
             "aria-label": "根据当前剧情生成的下一步建议",
           },
             choices.map(choice => h("button", {
@@ -1277,9 +1277,9 @@ export function renderTestProfilePlayableView(args) {
           )
         : null,
       programActions.length
-        ? h("details", { className: "dsht-journey__precise" },
+        ? h("details", { className: "flyleaf-journey__precise" },
             h("summary", null, "需要精确操作时展开程序动作"),
-            h("div", { className: "dsht-journey__precise-list" },
+            h("div", { className: "flyleaf-journey__precise-list" },
               programActions.map(action => h("button", {
                 key: action.id,
                 type: "button",
@@ -1297,7 +1297,7 @@ export function renderTestProfilePlayableView(args) {
           )
         : null,
       selectedChoice?.kind === "action"
-        ? h("div", { className: "dsht-journey__staged" },
+        ? h("div", { className: "flyleaf-journey__staged" },
             h("span", null, "已选定",
               h("strong", null, selectedChoice.label)),
             h("button", {
@@ -1307,7 +1307,7 @@ export function renderTestProfilePlayableView(args) {
             }, "取消"),
           )
         : null,
-      h("div", { className: "dsht-journey__input-row" },
+      h("div", { className: "flyleaf-journey__input-row" },
         h("textarea", {
           value: draft,
           rows: 2,
@@ -1329,39 +1329,39 @@ export function renderTestProfilePlayableView(args) {
         }),
         h("button", {
           type: "button",
-          className: "dsht-journey__send",
+          className: "flyleaf-journey__send",
           disabled: disabled || (!draft.trim() && !selectedChoice),
           onClick: send,
         }, pending === "send" ? "行进中…" : "发送"),
       ),
       error ? h("p", {
-        className: "dsht-journey__error",
+        className: "flyleaf-journey__error",
         role: "alert",
       }, error) : null,
     ),
   ),
   h("div", {
-    className: "dsht-journey__resizer",
+    className: "flyleaf-journey__resizer",
     role: "separator",
     "aria-label": "调整右侧状态栏宽度",
     "aria-orientation": "vertical",
     onPointerDown: beginResize,
   }),
   h("aside", {
-    className: "dsht-journey__aside",
+    className: "flyleaf-journey__aside",
     "aria-label": "本局状态与叙事依据",
   },
-    h("section", { className: "dsht-journey__aside-card is-primary" },
-      h("span", { className: "dsht-journey__aside-kicker" }, "当前人物"),
+    h("section", { className: "flyleaf-journey__aside-card is-primary" },
+      h("span", { className: "flyleaf-journey__aside-kicker" }, "当前人物"),
       h("strong", null, identity.cardName || journey.place),
       h("p", null, "第 " + journey.day + " 天 · " + journey.stage),
-      h("div", { className: "dsht-journey__relation" },
+      h("div", { className: "flyleaf-journey__relation" },
         h("span", null, "关系走向"),
         h("strong", null, journey.relationship),
       ),
     ),
     h("nav", {
-      className: "dsht-journey__aside-tabs",
+      className: "flyleaf-journey__aside-tabs",
       "aria-label": "本局信息分页",
     },
       h("button", {
@@ -1384,14 +1384,14 @@ export function renderTestProfilePlayableView(args) {
       }, "开局注记"),
     ),
     h("section", {
-      className: "dsht-journey__aside-card dsht-journey__aside-panel",
+      className: "flyleaf-journey__aside-card flyleaf-journey__aside-panel",
       role: "tabpanel",
     },
       asideTab === "now"
         ? h(React.Fragment || "div", null,
             h("h3", null, journey.place),
             h("p", null, identity.scenario || "故事正在这张人物卡当前的场景中继续。"),
-            h("div", { className: "dsht-journey__relation" },
+            h("div", { className: "flyleaf-journey__relation" },
               h("span", null, "你在这里"),
               h("strong", null,
                 (journey.displayName || "你")
@@ -1401,14 +1401,14 @@ export function renderTestProfilePlayableView(args) {
               ),
             ),
             journey.openingPlan?.companionRelationship
-              ? h("div", { className: "dsht-journey__relation" },
+              ? h("div", { className: "flyleaf-journey__relation" },
                   h("span", null, "你的关系设定"),
                   h("strong", null, journey.openingPlan.companionRelationship),
                 )
               : null,
           )
         : asideTab === "identity"
-          ? h("div", { className: "dsht-journey__identity-grid" },
+          ? h("div", { className: "flyleaf-journey__identity-grid" },
               h("article", null,
                 h("span", null, "人物卡"),
                 h("p", null, identity.cardName || journey.place),
@@ -1427,7 +1427,7 @@ export function renderTestProfilePlayableView(args) {
                 : null,
               h("article", null,
                 h("span", null, "世界书 · " + (journey.narrativeSources || []).length),
-                h("div", { className: "dsht-journey__sources" },
+                h("div", { className: "flyleaf-journey__sources" },
                   (journey.narrativeSources || []).length
                     ? journey.narrativeSources.map(title =>
                         h("span", { key: title }, title))

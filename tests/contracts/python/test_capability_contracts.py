@@ -1,4 +1,4 @@
-"""Executable reference tests for DSHT capability-contract v1.
+"""Executable reference tests for Flyleaf capability-contract v1.
 
 The resolver below is intentionally test-only. It is not production plugin
 code and must not be imported by a runtime implementation.
@@ -16,9 +16,9 @@ from jsonschema import Draft202012Validator
 REPO_ROOT = Path(__file__).resolve().parents[3]
 SCHEMA_DIR = REPO_ROOT / "schemas"
 SCHEMA_FILES = {
-    "card": SCHEMA_DIR / "dsht-program-card-capability-v1.schema.json",
-    "catalog": SCHEMA_DIR / "dsht-profile-catalog-v1.schema.json",
-    "manifest": SCHEMA_DIR / "dsht-adapter-capability-manifest-v1.schema.json",
+    "card": SCHEMA_DIR / "flyleaf-workbench-capability-v1.schema.json",
+    "catalog": SCHEMA_DIR / "flyleaf-profile-catalog-v1.schema.json",
+    "manifest": SCHEMA_DIR / "flyleaf-adapter-capability-manifest-v1.schema.json",
 }
 
 
@@ -245,7 +245,7 @@ def card_profile(
             "world-state", "character-state", "relationship"
         ]),
         "initialization": {
-            "contractId": "dsht.opening-config",
+            "contractId": "flyleaf.opening-config",
             "contractVersion": 1,
         },
     }
@@ -258,8 +258,8 @@ def base_card() -> dict[str, Any]:
         "profiles": [card_profile()],
         "runtime": {
             "kind": "dsh-game-mode",
-            "providerKey": "dsht-program:life-simulation",
-            "adapterContract": {"id": "dsht.runtime-adapter", "version": 1},
+            "providerKey": "flyleaf-program:life-simulation",
+            "adapterContract": {"id": "flyleaf.runtime-adapter", "version": 1},
         },
     }
 
@@ -267,7 +267,7 @@ def base_card() -> dict[str, Any]:
 def base_catalog() -> dict[str, Any]:
     return {
         "schemaVersion": 1,
-        "catalogId": "dsht.profile-catalog",
+        "catalogId": "flyleaf.profile-catalog",
         "catalogVersion": "1.0.0",
         "profiles": [{
             "id": "life-simulation",
@@ -275,7 +275,7 @@ def base_catalog() -> dict[str, Any]:
             "requiredModules": ["world-state", "character-state"],
             "optionalModules": ["relationship", "economy"],
             "initialization": {
-                "contractId": "dsht.opening-config",
+                "contractId": "flyleaf.opening-config",
                 "contractVersion": 1,
             },
         }],
@@ -285,17 +285,17 @@ def base_catalog() -> dict[str, Any]:
 def base_manifest() -> dict[str, Any]:
     return {
         "schemaVersion": 1,
-        "manifestId": "dsht.adapter-capabilities",
+        "manifestId": "flyleaf.adapter-capabilities",
         "manifestVersion": "1.0.0",
         "runtime": "dsh-game-mode",
-        "providerKey": "dsht-program:life-simulation",
-        "adapterContract": {"id": "dsht.runtime-adapter", "version": 1},
+        "providerKey": "flyleaf-program:life-simulation",
+        "adapterContract": {"id": "flyleaf.runtime-adapter", "version": 1},
         "profiles": [{
             "id": "life-simulation",
             "version": "1.0.0",
             "modules": ["world-state", "character-state", "relationship"],
             "initialization": {
-                "contractId": "dsht.opening-config",
+                "contractId": "flyleaf.opening-config",
                 "contractVersion": 1,
             },
         }],
@@ -306,7 +306,7 @@ def registered_provider() -> dict[str, Any]:
     return {
         "registered": True,
         "runtime": "dsh-game-mode",
-        "providerKey": "dsht-program:life-simulation",
+        "providerKey": "flyleaf-program:life-simulation",
     }
 
 
@@ -406,14 +406,14 @@ class CapabilityContractTests(unittest.TestCase):
             "id": "sandbox", "version": "1.0.0",
             "requiredModules": ["character-state"], "optionalModules": [],
             "initialization": {
-                "contractId": "dsht.opening-config", "contractVersion": 1
+                "contractId": "flyleaf.opening-config", "contractVersion": 1
             },
         })
         self.manifest["profiles"].append({
             "id": "sandbox", "version": "2.0.0",
             "modules": ["character-state"],
             "initialization": {
-                "contractId": "dsht.opening-config", "contractVersion": 1
+                "contractId": "flyleaf.opening-config", "contractVersion": 1
             },
         })
         result = self.resolve()
@@ -433,14 +433,14 @@ class CapabilityContractTests(unittest.TestCase):
             "id": "sandbox", "version": "1.0.0",
             "requiredModules": ["character-state"], "optionalModules": [],
             "initialization": {
-                "contractId": "dsht.opening-config", "contractVersion": 1
+                "contractId": "flyleaf.opening-config", "contractVersion": 1
             },
         })
         self.manifest["profiles"].append({
             "id": "sandbox", "version": "1.0.0",
             "modules": ["character-state"],
             "initialization": {
-                "contractId": "dsht.opening-config", "contractVersion": 1
+                "contractId": "flyleaf.opening-config", "contractVersion": 1
             },
         })
         result = self.resolve()
@@ -550,7 +550,7 @@ class CapabilityContractTests(unittest.TestCase):
             "version": "1.0.0",
             "modules": ["character-state"],
             "initialization": {
-                "contractId": "dsht.opening-config",
+                "contractId": "flyleaf.opening-config",
                 "contractVersion": 1,
             },
         }]
@@ -587,14 +587,14 @@ class CapabilityContractTests(unittest.TestCase):
             "id": "sandbox", "version": "1.0.0",
             "requiredModules": ["character-state"], "optionalModules": [],
             "initialization": {
-                "contractId": "dsht.opening-config", "contractVersion": 1
+                "contractId": "flyleaf.opening-config", "contractVersion": 1
             },
         })
         self.manifest["profiles"].append({
             "id": "sandbox", "version": "2.0.0",
             "modules": ["character-state"],
             "initialization": {
-                "contractId": "dsht.opening-config", "contractVersion": 1
+                "contractId": "flyleaf.opening-config", "contractVersion": 1
             },
         })
         result = self.resolve()
@@ -649,7 +649,7 @@ class CapabilityContractTests(unittest.TestCase):
         for field, changed_value in (
             ("catalogVersion", "1.0.1"),
             ("manifestVersion", "1.0.1"),
-            ("providerKey", "dsht-program:other-mode"),
+            ("providerKey", "flyleaf-program:other-mode"),
         ):
             current = dict(result["snapshot"])
             current[field] = changed_value

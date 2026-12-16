@@ -5,7 +5,7 @@
 当前内容：
 
 ```text
-schema/dsht-life-simulation-sample-profile-v1.schema.json
+schema/flyleaf-life-simulation-sample-profile-v1.schema.json
 profile/constants.mjs
 profile/configuration-validator.mjs
 profile/profile-data.mjs
