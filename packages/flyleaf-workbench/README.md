@@ -1,84 +1,42 @@
-# 扉页 / Flyleaf 包
+# 扉页 / Flyleaf 插件包
 
-本目录是最终插件包 `flyleaf-workbench` 的生产代码路径。当前同时保留旧 v1 运行期和新的 4B–4E 声明式开局运行期；Page 3 已支持沙盘 Starting Package v2，场景路径继续使用 v1 兼容草稿；不包含获批生产 Profile 或测试夹具。
+本目录是 `flyleaf-workbench@0.1.0` 的生产代码路径。当前为 `technical-preview` / `invited-internal-beta`，不是 production，也不包含获批生产 Profile 或测试夹具。
 
-当前模块：
+## 入口
 
-```text
-src/services/
-  adapter-capability-registry.mjs
-  initialization-decision.mjs
-  initialization-receipt-validation.mjs
-  opening-ai-candidates.mjs
-  opening-candidate-recall.mjs
-  opening-engine-handoff.mjs
-  opening-extraction.mjs
-  opening-package-review.mjs
-  opening-presets.mjs
-  opening-review.mjs
-  opening-session-client-projection.mjs
-  opening-session-initialization-preparation.mjs
-  opening-session-lifecycle-service.mjs
-  program-studio.mjs
-  program-studio-host-handlers.mjs
-  profile-compatibility-resolver.mjs
-  profile-runtime-builder-registry.mjs
-  resolved-opening-configuration-builder.mjs
-  resolved-opening-configuration-resolver.mjs
-  scene-runtime.mjs
-  scene-runtime-host-handlers.mjs
-  starting-package-draft.mjs
-  target-capability-registry.mjs
-  ...
-src/client/
-  opening-analysis-view.mjs
-  opening-flow-view.mjs
-  opening-scene-view.mjs
-  opening-workspace-client.mjs
-  opening-workspace-controller.mjs
-  opening-workspace-view.mjs
-  opening-session-stage1-controller.mjs
-  opening-session-stage1-view.mjs
-  opening-setup-gate-view.mjs
-src/contracts/
-  program-studio-host-methods.mjs
-  scene-runtime-host-methods.mjs
-  opening-session-host-methods.mjs
-  opening-workspace-host-methods.mjs
-src/opening/
-  card-reader.mjs
-  completion.mjs
-  consumer.mjs
-  declaration.mjs
-  field-engine.mjs
-  gate.mjs
-  host-handlers.mjs
-  json-value.mjs
-  materials.mjs
-  module-catalog.mjs
-  provider.mjs
-  runtime.mjs
-  session-service.mjs
-src/storage/
-  opening-session-repository.mjs
-  program-studio-repository.mjs
-src/declarative-opening-plugin.mjs
-index.mjs
-client.js
-```
+- `index.mjs`：默认导出声明式开局插件定义，同时导出 `createFlyleafWorkbenchPluginDefinition` 与 Runtime Profile Pack 入口；
+- `client.js`：由 `build-client.mjs` 从 `src/client/` 生成的浏览器客户端，不手工编辑；
+- `src/services/`：解析、Studio、生命周期、Adapter、Runtime 与服务端逻辑；
+- `src/opening/`：卡片读取、声明式 Profile、Opening Session、Consumer 与交接协议；
+- `src/contracts/`：Host RPC 方法契约；
+- `src/storage/`：单局与卡片级 Repository；
+- `tests/`：Node 核心、前端、协议与候选包回归测试。
 
 ## 边界
 
-- 不依赖 `fixtures/`、`test-plugin/` 或真实 DSH；浏览器兼容逻辑由独立生成入口承载；
-- 默认关闭时不注册 GameMode、RPC 或浏览器专用页面；
-- 不包含任何 Profile 定义；
-- 声明式运行期通过 `createDeclarativeOpeningPluginDefinition` 提供；技术预览候选构建以它作为默认运行期，包根开发入口仍保留旧 v1 运行期；
-- 不因本包测试通过而声称产品可安装或已完成。
+- 不依赖 `fixtures/`、`test-plugin/` 或真实 DSH 实例；
+- 默认关闭时不注册 GameMode、Host RPC 或浏览器专用页面；
+- 不捆绑生产 Profile，不把 test-only fixture 打入候选包；
+- `scene-core` 只作为最小参考 Consumer，不代表宿主或第三方引擎兼容；
+- 外部卡片、世界书与开场白由宿主管理，插件只读使用，不复制为内容库；
+- 没有显式 Adapter、能力不足或服务端读回失败时保持 `unavailable`，不伪造 Receipt。
 
-## 验证
+## 构建与验证
 
 ```bash
+# 重新生成浏览器客户端
+npm --prefix packages/flyleaf-workbench run build:client
+
+# 运行插件包核心与前端测试
 npm run test:core
+
+# 运行仓库完整校验
+npm run check
+
+# 在仓库外构建候选包；版本号必须显式指定
+npm run build:candidate -- \
+  --output=/tmp/flyleaf-workbench-candidate \
+  --version=0.1.0
 ```
 
-当前 Node 测试为 797 项；两个 test-only fixture 共 51 项测试，由根目录 `npm run test:fixtures` 执行。交付用 `client.js` 由 `npm --prefix packages/flyleaf-workbench run build:client` 从连续开局客户端源文件生成。`build:opening-client` 生成独立命名的声明式客户端文件；`build:legacy-client` 只用于保留旧 v1 回归，不作为候选包默认产物。6C 已通过本地真实候选验收，6D 已验证 AI provenance 和冻结；6E 的显式适配器和无适配器失败关闭已完成。7B–7E 已实现按局 Starting Package、目标能力、沙盘 B1、v2 冻结和字段级交接；7F 已实现解除关联提醒和宿主删除墓碑。8A–8F 已实现 Opening Preset v1、最多 256 个开场的本地索引、A2–A3 预检、B1 选中开场绑定、B2 开场白投影和 Repository v3。9A.1 已完成 A2–A3 唯一开场选择、B2 绑定来源和自定义正文隔离。9B 新增卡片级 Studio、最小 Program Model、确定性 Build、不可变 Release 和 Binding。9C 新增自有 `scene-core` Runtime、D1 最小游玩页和 Program Session sidecar。9D 已接入宿主受控 handoff、真实卡质量矩阵、同卡双 Session 隔离，以及纯 JS 候选召回/高精度解析 v4 与字段级门禁；补充多开场多视角主角识别、禁用世界书过滤、状态块当前地点/在场人物/情境锚定、叙事时钟冲突歧义化，以及 Studio 显式开场参数校验与作用域默认模板。9E 已实现显式 Binding/回滚、Archive/Revoke、冻结锁定 Release、UsageLedger 和扉页配置导入/导出。9F 已落地 Runtime 书脊工作台、受控终端投影、受控展示/目标能力与独立全屏 Studio。9G 已完成极小范围内部公测发版底座；真实第三方 Adapter、Release 物理删除和正式公开发布仍未完成。
+`client.js`、生产源文件与入口文件的摘要由 `source-lock.json` 锁定。修改 `src/` 或 `build-client.mjs` 后，需要重建客户端并同步锁文件。

@@ -1,7 +1,9 @@
 # 9X：统一生命周期、Studio 上游与 Runtime 下游
 
 - 状态：9A、9A.1、9B、9C、9D 已完成技术预览验收；9E 核心不变量与扉页配置导入/导出已完成，仅 Release 物理删除后置；9F 已完成 Runtime 书脊工作台、受控终端通讯投影契约、受控展示槽位、目标能力/模块契约和完整独立 Studio 工作区，真实第三方 Adapter 仍待后续；9G 极小范围内部公测发版底座已完成（`rc.65`）；保持 `technical-preview`
-- 当前源码身份：产品 **扉页 / Flyleaf**，package identity `flyleaf-workbench`；隔离 `3382` 的旧身份候选与数据不自动迁移，详见 [`0018-flyleaf-identity.md`](./decisions/0018-flyleaf-identity.md)
+- 当前版本：`0.1.0`
+- 说明：文中的隔离宿主、端口和 `rc.*` 候选均为当时验收记录；当前仓库不保留本地隔离宿主。
+- 当前源码身份：产品 **扉页 / Flyleaf**，package identity `flyleaf-workbench`；历史隔离环境中的旧身份候选与数据不自动迁移，详见 [`0018-flyleaf-identity.md`](./decisions/0018-flyleaf-identity.md)
 - 更新日期：2026-12-16
 - 前置基线：8A–8G 已完成；Page 1–6、起始包、开场预设、审核冻结和生命周期清理已通过隔离环境技术验收
 - 现有产品状态：`technical-preview`，不是 production，不宣称已经具备持续游玩能力

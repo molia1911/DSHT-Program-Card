@@ -11,7 +11,7 @@
 - 默认分支：`main`。
 - 运行时：Node.js 24 或更高版本。
 - 契约测试运行时：Python 3.13，依赖固定于 `requirements-test.txt`。
-- 生产入口：可以生成隔离验收候选包，但当前版本是 `technical-preview`、`publishable: false`，不得描述为 production；真实第三方 Adapter、完整终端通讯投影、正式发布和 License 状态以 `STATUS.md` 与路线文档为准。
+- 生产入口：可以生成隔离验收候选包；当前版本 `0.1.0` 属于 `technical-preview`、`publishable: false`，不得描述为 production；真实第三方 Adapter、完整终端通讯投影、正式发布和 License 状态以 `STATUS.md` 与路线文档为准。
 - test-only Profile：不得进入生产包，不得作为生产 Catalog 发布。
 - 入口准入：默认不自动接管任何卡片。玩家主动选择是否需要开局设定后，才检索、抓取和解析明确选中的内容。
 - 内容边界：人物卡、世界书、开场白和宿主 revision 由 DSH-Tavern 持有。不得复制为第二套人物卡库、世界书库或完整开局内容库。

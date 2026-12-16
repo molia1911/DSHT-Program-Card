@@ -13,6 +13,7 @@
 - [`../decisions/0014-runtime-book-workspace.md`](../decisions/0014-runtime-book-workspace.md)：Runtime 书脊工作台与受控终端
 - [`../decisions/0016-studio-workspace.md`](../decisions/0016-studio-workspace.md)：独立 Studio 工作区
 - [`../decisions/0017-config-import-export-and-issue-process.md`](../decisions/0017-config-import-export-and-issue-process.md)：配置交换与宿主职责修订
+- [`../decisions/0018-flyleaf-identity.md`](../decisions/0018-flyleaf-identity.md)：扉页 / Flyleaf 显示名与 `flyleaf-workbench` 包身份
 - [`../guides/adapter-authoring-v1.md`](../guides/adapter-authoring-v1.md)：显式 Adapter 接入说明
 
 ## 历史架构归档

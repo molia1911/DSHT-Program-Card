@@ -1,6 +1,6 @@
 # 扉页 / Flyleaf 插件生命周期运行手册
 
-- 适用范围：`flyleaf-workbench` 的极小范围内部公测与隔离验收
+- 适用范围：`flyleaf-workbench@0.1.0` 的极小范围内部公测与隔离验收
 - 当前判定：`technical-preview`、`invited-internal-beta`；不是 production
 - 相关记录：[`0015-9g-internal-beta.md`](../decisions/0015-9g-internal-beta.md)、
   [`9g-internal-beta-readiness.md`](../acceptance/9g-internal-beta-readiness.md)

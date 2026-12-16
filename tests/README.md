@@ -4,10 +4,10 @@
 
 当前内容：
 
-- `contracts/python/`：7 个 Python 契约参考测试，共 229 项；
-- `packages/flyleaf-workbench/tests/`：633 项 Node 核心、宿主适配、声明式开局、开场索引、候选包与客户端测试；
+- `contracts/python/`：7 个 Python 契约测试文件，共 263 项；
+- `packages/flyleaf-workbench/tests/`：797 项 Node 核心、宿主适配、声明式开局、开场索引、候选包与客户端测试；
 - `fixtures/ordinary-life/tests/` 与 `fixtures/journey-minimal/tests/`：51 项 test-only Profile 与视图测试；
-- 根目录规则、Schema、fixture 来源和 Markdown 校验由 `npm test` 执行。
+- 根目录规则、Schema、fixture 来源、生产包边界和 Markdown 链接由 `npm test` 执行。
 
 Python 测试需要：
 
@@ -22,7 +22,7 @@ npm run test:python
 npm run check
 ```
 
-后续迁入代码时，应分别记录：
+验证应分别记录：
 
 - 单元测试；
 - Schema 与契约测试；

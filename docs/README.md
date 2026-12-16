@@ -2,6 +2,8 @@
 
 本目录保留当前规范、当前指南与近期验收证据。历史路线图、阶段架构、阶段验收、迁移、研究、交接与已关闭 Issue 已统一移入 [`archive/`](./archive/README.md)，不再作为当前规范或完成度依据。
 
+当前源码版本：`0.1.0`（`technical-preview` / `invited-internal-beta`）。
+
 ## 当前入口
 
 - [`../README.md`](../README.md)：产品定位、核心功能、技术设计、已知缺陷

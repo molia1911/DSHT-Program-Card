@@ -19,7 +19,7 @@
 
 ## 验收包
 
-3A 可以把生产源码、本目录 Profile、生成客户端和合成 V3 测试卡组合到仓库外：
+验收包可以把生产源码、本目录 Profile、生成客户端和合成 V3 测试卡组合到仓库外：
 
 ```bash
 npm run build:acceptance -- \
@@ -27,7 +27,7 @@ npm run build:acceptance -- \
   --force
 ```
 
-输出包名固定为 `flyleaf-workbench`，版本为 `0.0.0-test.1`，标记 `private: true`。3B 起验收包只声明并打包唯一基线 Profile `journey-minimal@1.2.0`。合成卡 `acceptance-card.json` 只包含显式 fixture 文本，不是真实人物卡。
+输出包名固定为 `flyleaf-workbench`，仅用于 test-only 验收的版本为 `0.0.0-test.1`，标记 `private: true`；验收包只声明并打包唯一基线 Profile `journey-minimal@1.2.0`。合成卡 `acceptance-card.json` 只包含显式 fixture 文本，不是真实人物卡。
 
 ## 来源
 

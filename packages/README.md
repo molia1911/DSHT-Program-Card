@@ -4,7 +4,7 @@
 
 当前内容：
 
-- `flyleaf-workbench/`：最终插件包路径；当前包含决策、解析、会话核心、GameMode、Host RPC、Runtime Pack、服务端入口和浏览器管理客户端。
+- `flyleaf-workbench/`：当前插件包路径（`0.1.0`）；包含解析、Studio、Opening、Runtime、GameMode、Host RPC、服务端入口和浏览器客户端。
 
 当前入口默认关闭，且没有获批 Profile。后续必须保证：
 

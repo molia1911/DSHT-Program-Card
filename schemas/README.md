@@ -1,6 +1,6 @@
 # Schema 目录
 
-本目录是机器可验证协议的单一来源。当前包含六个从旧仓库精确迁移的 v1 Schema、四个 4A 新定义的通用开局第一阶段 Schema、一个 7A Starting Package v2 Schema、一个 7C Target Capability v1 Schema、一个 8A Opening Preset v1 Schema，以及十二个 9A–9F 生命周期、配置交换与受控投影 Schema（含 Program Model v1 兼容基线与 v2、Runtime Presentation v1、Program Config v1 和 Runtime Terminal Projection v1）。来源、生成方式与摘要记录在 [`source-lock.json`](./source-lock.json)。
+本目录是机器可验证协议的单一来源，当前包含 25 个生产 Schema。来源、迁移模式与摘要记录在 [`source-lock.json`](./source-lock.json)。
 
 | Schema | 用途 |
 |---|---|

@@ -2,7 +2,7 @@
 
 **运行在 DSH-Tavern 内的卡片开局与运行工作台。**
 
-> 当前阶段：`technical-preview` / `invited-internal-beta`。尚未正式发行，License 未定；本项目不提供可直接公开分发的安装包。
+> 当前版本：`0.1.0`（`technical-preview` / `invited-internal-beta`）。尚未正式发行，License 未定；本项目不提供可直接公开分发的安装包。
 
 ## 产品定位
 
@@ -172,7 +172,7 @@ npm run test:python
 # 在仓库外生成内部候选包；必须显式指定精确语义化版本
 npm run build:candidate -- \
   --output=/tmp/flyleaf-workbench-candidate \
-  --version=<exact-semver>
+  --version=0.1.0
 ```
 
 候选构建、运行与回滚流程见 [`docs/guides/plugin-lifecycle.md`](./docs/guides/plugin-lifecycle.md)。

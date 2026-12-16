@@ -1,15 +1,15 @@
 # 项目状态
 
-> 当前判定：`technical-preview` / `invited-internal-beta`，不是 production，也不是公开发行版。
+> 当前版本：`0.1.0`（`technical-preview` / `invited-internal-beta`），不是 production，也不是公开发行版。
 > 完整过程记录与历史候选已归档到 [`docs/archive/status-history.md`](./docs/archive/status-history.md)。
 
 ## 当前基线
 
-- 当前源码身份：产品 **扉页 / Flyleaf**，插件 package identity **`flyleaf-workbench`**；已完成源码、Schema、浏览器客户端与文档切换
-- 隔离宿主现有候选：DSH-Tavern 隔离环境 `3382` 仍运行上一验收候选 `dsht-program-card@0.1.0-rc.66`，插件状态为 `loaded`、`enabled: true`，`.tavern-status.json` 为 `ok: true`；本轮未重装新身份包
-- 当前候选元数据：`technical-preview`、`invited-internal-beta`、`private: true`、`publishable: false`、`publicRelease: false`、`licenseStatus: unresolved`
+- 当前版本：产品 **扉页 / Flyleaf**，插件 package identity **`flyleaf-workbench`**，根工作区与插件包版本均为 `0.1.0`
+- 当前交付形态：源码与可复现的仓库外候选构建；本地隔离宿主已清理，仓库不附带运行中的宿主、候选 ZIP 或真实卡数据
+- 发布边界：`technical-preview`、`invited-internal-beta`、`private: true`、`publishable: false`、`publicRelease: false`、`licenseStatus: unresolved`
 - 完整检查：797 项 Node 核心测试、51 项 fixture 测试、263 项 Python 契约测试；25 个生产 Schema、83 个生产源文件与 3 个入口文件
-- 真实卡保护：隔离宿主中的 16 张卡片文件在安装前后哈希保持不变；真实卡正文、世界书与开场正文不进入仓库
+- 内容保护：仓库仅包含合成 fixture 与脱敏说明；真实卡正文、世界书、开场正文、模型日志与截图不进入仓库
 
 ## 已实现能力
 
@@ -25,7 +25,7 @@
 - 9D 使用 54 开场真实卡完成 `Studio → Release → Binding → Opening → Session → 宿主交接 → 读回 → 恢复`；通过隔离 test-only 目标完成 7/7 字段读回，重启后仍可恢复。
 - 解析 v4：主卡库 17/17、隔离 4E 16/16 张卡分析成功；102/102 与 96/96 字段证据 grounding 通过，Schema 失败 0，默认链路不调用模型；解析结果仍需要人工审核。
 - 9E/9F：同卡双 Session 隔离、冻结快照、Runtime sidecar、Release 回滚只影响新局、扉页配置导入/导出、终端只读投影及 1440/390 视口验收均已通过。
-- 9G：`rc.65`/`rc.66` 内部公测候选与运行文档已交付；未创建 Git tag 或 GitHub Release，未公开分发候选包。
+- 版本与打包：候选构建、元数据、生命周期手册与 Adapter 作者文档已实现；`0.1.0` 仍为技术预览，不附带公开安装包或正式发布流程。
 
 ## 当前限制
 
@@ -39,7 +39,7 @@
 
 ## 待执行事项
 
-- 新身份候选的隔离安装与实机复验：当前 `3382` 仍是旧身份内部候选；按内部预览策略不做双身份兼容或旧测试数据自动迁移，后续如需替换，应显式构建并安装 `flyleaf-workbench` 新候选。
+- `0.1.0` 隔离实机复验：当前不保留隔离宿主；如需实机检查，按 [`docs/guides/plugin-lifecycle.md`](./docs/guides/plugin-lifecycle.md) 新建临时隔离宿主，完成后清理。
 - 历史归档与 9D–9G 验收保留旧名用于审计；身份切换边界见 [`docs/decisions/0018-flyleaf-identity.md`](./docs/decisions/0018-flyleaf-identity.md)。
 
 ## 当前真相来源
