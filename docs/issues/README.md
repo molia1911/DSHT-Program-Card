@@ -1,7 +1,7 @@
 # 宿主 Issue 记录与提交流程
 
-本目录保存在向 DSH-Tavern 等上游提交前编写的本地 Issue 草稿，以及已提交 Issue 的历史记录。
-已提交的 Issue 保留当时的正文和结论，后续规划变化不回写成虚假历史；当前规划以
+本目录保存向 DSH-Tavern 等上游提交 Issue 的流程与审批规则，以及待提交的本地草稿。
+已关闭的历史 Issue 记录统一归档到 [`../archive/issues/`](../archive/issues/)；当前规划以
 `STATUS.md`、`docs/roadmap-9x.md` 和 `docs/decisions/` 为准。
 
 ## 强制流程
@@ -69,11 +69,11 @@ Issue 文件应包含：
 提交前由项目所有者审阅并明确批准；批准后把“上游状态”更新为“已批准（待提交）”，
 提交后再补充真实 Issue 链接和关闭状态。
 
-## 当前记录
+## 历史归档记录
 
-- [`dsh-tavern-gamemode-handoff-api.md`](./dsh-tavern-gamemode-handoff-api.md)：历史功能需求，
+- [`dsh-tavern-gamemode-handoff-api.md`](../archive/issues/dsh-tavern-gamemode-handoff-api.md)：历史功能需求，
   对应已实现并关闭的宿主 `gameModeHandoff` v1（#1960）。
-- [`dsh-tavern-3.7-handoff-window.md`](./dsh-tavern-3.7-handoff-window.md)：历史 Bug 反馈，
+- [`dsh-tavern-3.7-handoff-window.md`](../archive/issues/dsh-tavern-3.7-handoff-window.md)：历史 Bug 反馈，
   对应已修复并关闭的宿主 3.7 长局读回问题（#1989）。
 - 原 `createPlayConversation` 宿主接口草案已按决策 `0017` 撤回，不再保留为待提交 Issue；
   对局新建、分支和完整存档由 DSH-Tavern 负责，DSHT 只规划自己的配置导入/导出；

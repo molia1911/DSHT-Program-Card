@@ -224,9 +224,11 @@ docs/
   architecture/     当前架构与边界
   contracts/        生命周期、目标能力、开场预设等协议说明
   decisions/        已确认的产品与技术决策
-  acceptance/       自动化、隔离宿主与真实卡验收记录
+  acceptance/       当前 9D–9G 验收证据与通用 UI 门禁
   guides/           插件生命周期与 Adapter 作者指南
-  research/         外部比较与设计调研
+  issues/           上游 Issue 流程；已关闭记录在 archive/issues/
+  archive/          历史路线、阶段架构/验收、迁移、研究、交接与旧 Issue
+  assets/           README 图示
 fixtures/           test-only Profile、合成卡与假宿主，不进入生产包
 tests/contracts/    Python 契约测试
 scripts/            校验、质量矩阵与候选包构建脚本
@@ -234,6 +236,7 @@ scripts/            校验、质量矩阵与候选包构建脚本
 
 ### 文档导航
 
+- **文档总索引与历史归档**：[`docs/README.md`](./docs/README.md)、[`docs/archive/README.md`](./docs/archive/README.md)
 - **状态与路线**：[`STATUS.md`](./STATUS.md)、[`CHANGELOG.md`](./CHANGELOG.md)、[`docs/roadmap-9x.md`](./docs/roadmap-9x.md)
 - **产品与职责边界**：[`docs/architecture/product-boundaries.md`](./docs/architecture/product-boundaries.md)、[`docs/decisions/0013-confirmed-9d-9f-scope.md`](./docs/decisions/0013-confirmed-9d-9f-scope.md)
 - **版本、Studio 与 Runtime 决策**：[`docs/decisions/0014-runtime-book-workspace.md`](./docs/decisions/0014-runtime-book-workspace.md)、[`docs/decisions/0016-studio-workspace.md`](./docs/decisions/0016-studio-workspace.md)、[`docs/decisions/0017-config-import-export-and-issue-process.md`](./docs/decisions/0017-config-import-export-and-issue-process.md)

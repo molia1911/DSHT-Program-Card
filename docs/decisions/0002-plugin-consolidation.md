@@ -37,9 +37,9 @@
 
 ## 执行结果
 
-2026-12-11 的 3C 已在隔离 DSH 克隆中执行该门禁：13 个旧插件或历史目录、原 `plugin-backups` 和三份配置快照已归档；活动插件目录最终只保留 `dsht-program-card`。归档清单、归档包摘要、干净重启和退役后重入证据见 [`../migrations/0003c-plugin-retirement.md`](../migrations/0003c-plugin-retirement.md)。
+2026-12-11 的 3C 已在隔离 DSH 克隆中执行该门禁：13 个旧插件或历史目录、原 `plugin-backups` 和三份配置快照已归档；活动插件目录最终只保留 `dsht-program-card`。归档清单、归档包摘要、干净重启和退役后重入证据见 [`../migrations/0003c-plugin-retirement.md`](../archive/migrations/0003c-plugin-retirement.md)。
 
-同日的 3D 随后对主隔离 DSH 执行冷备份和同样的旧插件归档，并从端口 `3182` 的活动中移除全部旧 DSHT 插件。证据见 [`../migrations/0003d-production-retirement.md`](../migrations/0003d-production-retirement.md)。
+同日的 3D 随后对主隔离 DSH 执行冷备份和同样的旧插件归档，并从端口 `3182` 的活动中移除全部旧 DSHT 插件。证据见 [`../migrations/0003d-production-retirement.md`](../archive/migrations/0003d-production-retirement.md)。
 
 两次清理都只处理活动插件目录，没有主动删除卡片、世界书、会话、存档或 `plugin-data` 中的历史引用。
 

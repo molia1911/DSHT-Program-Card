@@ -68,16 +68,21 @@ npm run validate:package
 
 | 路径 | 职责 |
 |---|---|
-| `docs/architecture/` | 现行架构说明、带阶段标记的历史设计记录和决策索引 |
+| `docs/architecture/` | 当前有效的架构说明与职责边界 |
 | `docs/contracts/` | 跨组件契约和协议说明 |
 | `docs/codex-rules/` | Codex 规则来源与不可变快照 |
 | `docs/decisions/` | 已确认的仓库与架构决策记录 |
-| `docs/migrations/` | 已执行迁移的来源、映射和验证记录 |
+| `docs/guides/` | 插件生命周期与 Adapter 作者指南 |
+| `docs/acceptance/` | 当前验收矩阵与近期验收证据 |
+| `docs/issues/` | 上游 Issue 流程与待提交草稿 |
+| `docs/archive/` | 历史路线图、阶段架构、阶段验收、迁移、研究与交接快照 |
 | `schemas/` | JSON Schema 等机器可验证协议的单一来源 |
 | `packages/` | 生产插件及可交付代码 |
 | `fixtures/` | test-only Profile、测试卡和假宿主 |
 | `tests/` | 跨包测试及仓库级验证 |
 | `scripts/` | 仓库级只读校验和维护脚本 |
+
+历史过程文档只进入 `docs/archive/`，不得覆盖或冒充当前规范；当前事实以 `README.md`、`STATUS.md`、`docs/roadmap-9x.md` 和当前契约/验收文档为准。
 
 ## 架构边界
 

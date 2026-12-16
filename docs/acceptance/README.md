@@ -1,46 +1,37 @@
 # 验收矩阵
 
-- `ui-quality-gate.md`：所有开局页通用的色彩语义、可读性、键盘、触控、状态恢复和 AI 人工控制门禁。
-- `4a-opening-acceptance-matrix.md`：通用开局第一阶段的入口、字段、资料、Draft、冻结、消费和安全验收矩阵。
-- `4e-isolated-acceptance.md`：技术预览候选包、隔离宿主安装/卸载/重入、真实卡冒烟和发布判定记录。
-- `5a-experience-acceptance.md`：技术预览的视觉、交互、真实游玩和问题分级记录。
-- `5a-link-gate-acceptance.md`：逐卡关联、未关联原流程、取消关联和重启持久化的隔离验收记录。
-- `5b-opening-flow-design.md`：5X 六阶段开局流程、页面职责、技术/叙事分级和关联边界的设计验收矩阵。
-- `5c-opening-entry.md`：关联即管理、三选一、原生退出、场景恢复和按局持久化的自动化与隔离宿主验收记录。
-- `5d-page-2-analysis.md`：Page 2 世界风格、资料范围、证据上限和跨普通卡/程序卡入口的自动化验收记录。
-- `5d-page-3-scene-draft.md`：Page 3 场景最小槽位、草稿持久化、revision 冲突、刷新/重启恢复和隔离宿主验收记录。
-- `5d-stage4-opening-text.md`：Page 4 独立开场白、原开场/改写/自定义、草稿 revision、重入刷新、刷新/重启和隔离宿主验收记录。
-- `5d-continuous-opening-workspace.md`：Page 1–4 连续工作台、阶段返回、未保存保护、桌面/窄屏和隔离宿主验收记录。
-- `6a-local-extraction.md`：6A 本地字段、关键词、证据、冲突、确定性和 AI 待补计划门禁。
-- `6b-local-extraction-ui.md`：6B Page 2–4 覆盖度、预填、候选选择、草稿保护和页面无 AI 调用门禁。
-- `6c-ai-residual-candidates.md`：6C 请求预算、证据绑定、候选解析、取消和已接受候选 provenance。
-- `6d-opening-review-freeze.md`：6D 技术阻断、叙事提示、冻结幂等和 Page 5 定向修改门禁。
-- `6e-engine-handoff.md`：6E 显式适配器、伪造读回、部分字段、Receipt 幂等和宿主缺口门禁。
-- `7a-starting-package-contract.md`：7A Starting Package v2 Schema、目标绑定、模块、provenance 和 v1 映射门禁。
-- `7b-starting-package-repository.md`：7B 按局 Repository、v1 只读映射、revision/卡片冲突和 core-only RPC 门禁。
-- `7c-target-capability.md`：7C 目标卡能力描述、精确卡绑定、模块校验、多适配器后端失败关闭和沙盘 RPC 门禁。
-- `7d-page-3-v2-ui.md`：7D 沙盘 Page 3、自动目标绑定、动态模块、失败关闭和场景 v1 兼容门禁。
-- `7e-sandbox-freeze-handoff.md`：7E 沙盘 v2 审核、冻结、target 交接、字段级读回和失败关闭门禁。
-- `7f-lifecycle-cleanup.md`：7F 解除关联确认、原生返回提醒、重新关联、归档、删除事件和墓碑门禁。
-- `7g-isolated-acceptance.md`：7G `rc.28` 候选包安装、解除关联、归档/删除、删卡后清理、真实 Gemma 长响应取消、390px 和重启持久性记录。
-- `8a-opening-preset-contract.md`：8A Opening Preset Schema、扁平状态种子、影响等级和失败关闭门禁。
-- `8b-opening-index.md`：8B 完整开场索引、分类、`initvar`、禁用世界书依赖和确定性门禁。
-- `8c-page-2-opening-catalog.md`：8C Stage 2 开场搜索、筛选、详情切换和零 Host RPC 门禁。
-- `8d-8g-selected-opening.md`：8D–8G 选中开场事实源、Page 3 绑定、Page 4/5 叙事提示、Repository v3 和隔离宿主验收记录。
-- `9a-9a1-lifecycle-opening.md`：9A 生命周期契约、9A.1 单一开场事实源、`rc.46` 页面细节和完整校验记录。
-- `9b-minimal-studio.md`：9B 卡片级 Program Model、Build、不可变 Release、Studio RPC、真实卡上游验收和多卡抽检记录。
-- `9c-scene-runtime.md`：9C 冻结 Session 消费、真实模型回合、刷新/重启恢复、关联/删除生命周期、390px 和 `rc.52` 隔离宿主验收记录。
-- `9d-real-card-host-handoff.md`：9D 真实卡首尾 handoff、宿主读回、解析质量矩阵、同卡双 Session 隔离、三态失败关闭和 `rc.56` 隔离宿主验收记录。
-- `9d-parsing-quality-regression.md`：状态块/叙事分离、跨句时间禁止拼接、玩家条目与身份宏去污、字符边界和真实卡质量矩阵修正。
-- `9d-lexical-recall-and-field-gate.md`：纯 JS 候选句召回、显式主角/人物枚举规则、字段级 P/R/F1、证据 grounding 与 Schema 门禁。
-- `9d-multiview-current-anchor.md`：多开场多视角主角识别、禁用世界书过滤、当前状态/地点/在场人物锚定、叙事时钟冲突和 Studio 显式开场参数验收。
-- `9e-release-lifecycle.md`：显式 Binding、回滚、Archive/Revoke、冻结锁、UsageLedger、fork 隔离和 `rc.62` 升级恢复验收。
-- `9e-config-import-export.md`：DSHT 自有卡片级配置的只读预览、显式保存、白名单导出与 `rc.65` 目标能力往返验收。
-- `9f-runtime-book-workspace.md`：9F Runtime 书脊双栏工作台、五页签、右缘入口、受控拟物终端、装饰/真实投影分层和 `rc.58` 实机验收记录。
-- `9f-opening-identity-macros.md`：开场 `{{user}}`/`{{char}}` 身份宏投影、Stage 4 草稿/冻结、原始卡只读边界和 `rc.60` 实机验收记录。
-- `9f-terminal-projection.md`：终端通讯只读投影 Schema、服务端注入点、三态失败关闭、无发送入口和 `rc.65` 校验记录。
-- `9f-presentation-and-target-contracts.md`：受控主题/背景/立绘槽位、宿主资产解析、目标能力模块契约，以及后续 Studio 合稿前的三份静态方案记录。
-- `9f-studio-workspace.md`：9F 完整独立 Studio 工作区、浅色五步流程、目标能力只读解析、只读试读、发布/版本管理、`rc.64` 隔离宿主和 1440/390 浏览器验收记录。
-- `9g-internal-beta-readiness.md`：9G 极小范围内部公测发版底座、候选元数据、安装/升级/回滚/卸载运行手册、Adapter 作者指南和兼容矩阵验收记录。
+本目录保留通用 UI 门禁和当前技术预览阶段（9D–9G）的验收证据。4A–9C 的阶段验收以及被规则 v4 取代的 v3 解析回归已归档到 [`../archive/acceptance/`](../archive/acceptance/)。
 
-验收矩阵描述必须覆盖的场景；是否通过以对应执行记录和仓库校验结果为准。
+## 通用门禁
+
+- [`ui-quality-gate.md`](./ui-quality-gate.md)：视觉、键盘、触控、状态恢复与人工控制门禁
+
+## 9D：真实卡首尾闭环与解析质量
+
+- [`9d-real-card-host-handoff.md`](./9d-real-card-host-handoff.md)：54 开场真实卡首尾切片、宿主读回、双 Session 隔离与三态失败关闭
+- [`9d-lexical-recall-and-field-gate.md`](./9d-lexical-recall-and-field-gate.md)：纯 JS 候选召回、高精度字段规则与字段级 P/R/F1/grounding 门禁
+- [`9d-multiview-current-anchor.md`](./9d-multiview-current-anchor.md)：多开场多视角主角、禁用世界书过滤、末尾状态块锚定与冲突时钟歧义化
+- 历史 v3 回归：[`9d-parsing-quality-regression.md`](../archive/acceptance/9d-parsing-quality-regression.md)（已归档）
+
+## 9E：生命周期与配置交换
+
+- [`9e-release-lifecycle.md`](./9e-release-lifecycle.md)：Binding 选择/回滚、Archive/Revoke、冻结锁 Release、UsageLedger、fork 隔离
+- [`9e-config-import-export.md`](./9e-config-import-export.md)：卡片级 Program Model 配置导入/导出与白名单校验
+
+## 9F：Runtime、展示与 Studio
+
+- [`9f-opening-identity-macros.md`](./9f-opening-identity-macros.md)：`{{user}}` / `{{char}}` 身份宏投影与原始卡只读边界
+- [`9f-presentation-and-target-contracts.md`](./9f-presentation-and-target-contracts.md)：受控主题/背景/立绘槽位与目标能力契约
+- [`9f-runtime-book-workspace.md`](./9f-runtime-book-workspace.md)：书脊/手稿/五页签 Runtime 工作台与拟物终端
+- [`9f-terminal-projection.md`](./9f-terminal-projection.md)：受控终端通讯只读投影与三态失败关闭
+- [`9f-studio-workspace.md`](./9f-studio-workspace.md)：浅色独立 Studio、五步流程、只读试读与发布管理
+
+## 9G：内部公测底座
+
+- [`9g-internal-beta-readiness.md`](./9g-internal-beta-readiness.md)：候选元数据、安装/升级/回滚/卸载、Adapter 作者文档与兼容矩阵
+
+## 历史归档
+
+- [`../archive/acceptance/`](../archive/acceptance/)：4A–9C 阶段验收记录
+
+验收结论必须与实际执行记录一致；历史阶段验收不再作为当前完成度依据。

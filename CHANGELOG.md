@@ -1,326 +1,60 @@
 # 变更记录
 
+本文件只保留当前技术预览阶段的关键版本记录；逐条开发与验收流水已归档到 [`docs/archive/changelog-history.md`](./docs/archive/changelog-history.md)。
+
 ## Unreleased
 
-- 9D 解析 v4：新增纯 JS `opening-candidate-recall.mjs`（标点/引号感知切句与原文 span、Aho-Corasick 实体词典、字段 BM25、有界 top-K、可选 `semanticScores` 接口），不引入模型、embedding 或第三方依赖；`opening-extraction.mjs` 升级为 `opening-extraction-rules-v4`，强化显式开局句、`作为「身份」的<称呼>，你...`、在场人物枚举与玩家指向关系，未解析身份宏不冒充称呼，开局设定句不进入情境摘要。
-- 9D 字段级质量门禁：`acceptance-9d-quality.mjs` 增加每字段 P/R/F1、候选命中率、状态分布、证据 grounding、Schema 校验失败率与 `fieldGate`；主卡库 17/17、隔离 4E 16/16 分析成功，102/102 与 96/96 字段 grounding 通过，0 Schema 失败；主卡库仅“灰轮行会”主角称呼与身份由 missing 变 ready，其余字段状态无变化。当前无人工真值文件，不更新也不伪造准确率结论。
-- 9D 多开场多视角与当前状态锚定：禁用世界书过滤并保留人物/时间线核心条目；按开场识别第二人称直接称呼与第三人称限知主角；从末尾状态块确定当前地点，情境取当前末尾；在场人物限于末尾窗口和状态块；引号/动作地点清洗与叙事时钟冲突歧义化；修正“男朋友”子串关系误报；Studio 显式校验 `openingId`/`openingDigest` 并只在显式选择时填充作用域默认模板。
-- 最新完整检查通过：797 项 Node 核心测试、51 项 fixture 测试、263 项 Python 契约测试、25 个生产 Schema、83 个生产源文件与 3 个入口文件；`git diff --check` 通过。
-- 9E 配置导入/导出：新增 `dsht-program-config-v1` Schema 与 Studio 的 `export-config / preview-config-import / apply-config-import`；只交换卡片级 Program Model 与有界来源引用，不含卡片/世界书/开场正文、Release、Binding、Session 或运行状态；预览不落库，显式保存才创建新草稿，不创建宿主对局、不改旧 Release 引用或已有 Session。
-- 9E 目标兼容：导入重新解析当前卡 revision、来源 Digest、Engine Profile 与目标 Adapter 能力，拒绝文件中的完整 `targetCapability`；目标能力 Digest、模块或派生状态字段不匹配均失败关闭。
-- 9F 终端投影：新增 `dsht-runtime-terminal-projection-v1` Schema 与 `runtime-terminal-projection.mjs`；`scene-runtime` 接入可选受信任 `terminalProjector`，支持 `initialize/read/advance` 只读投影；无投影显示未声明空态，失败降级 `unavailable`，不写入 Release、Session、sidecar、Digest 或 Prompt。
-- 9F 终端 UI：通讯页区分未声明/不可用/空记录/真实消息，按白名单渲染联系人与消息，不展示 HTML/脚本，不提供输入框或发送入口。
-- 9G 候选元数据修正：宿主最低要求改为 DSH Tavern `3.7.0+`（含持久化 `gameModeHandoff` 读回修复）；已知限制更新为“终端契约完成但候选无第三方数据源、配置导入/导出仅卡片级草稿、Release 物理删除待后续”，不再写已撤回的宿主新局复制。
-- 本轮完整检查通过：780 项 Node 核心测试、51 项 fixture 测试、263 项 Python 契约测试、25 个生产 Schema、82 个生产源文件与 3 个入口文件；`git diff --check` 通过。
-- 9G 生成仓库外内部候选 `dsht-program-card@0.1.0-rc.65`（来自干净提交 `fc2c148412d2aa99b08497229b8bc97a94804a54`，`dirty: false`）：Package Digest `sha256:1a2cbc1acec702c6a9faadd6e2c9989e7efd3b383dce2ab194288d4f5116f07e`，ZIP SHA-256 `a74f898dc5e438b4d60be6a8182d4668a51bb4477df941d5bd80b45c8a17f8ba`；未替换隔离 3382 的前序安装，未创建 tag/Release。
-- 9D 生成并安装 `dsht-program-card@0.1.0-rc.66`（来源 HEAD `be8894e`，`dirty: true`）：Package Digest `sha256:e1782937cf023ce50f35fa0aae35ec6cbe4ac473b29951a4aeef2b0d373f4ff0`，ZIP SHA-256 `3037be654b204b44f295f604821e81d8e3c8f2aa1d798122f504347970a27646`；通过隔离宿主安装器升级 3382 并重启，`listUserPlugins` 为 `loaded`、`enabled: true`，`.tavern-status.json` 为 `ok: true`；16 张卡哈希不变。详见 `docs/acceptance/9d-multiview-current-anchor.md`。
-- 规划修订：撤回“宿主提供新建游玩对话接口”方向；DSH-Tavern 继续负责新建对局、分支和完整存档，DSHT 不新增插件内新建对局入口，复用配置并微调由 DSHT 自有配置导入/导出生成新草稿。新增决策 `0017` 与宿主 Issue 类型/变更级别/所有者审批流程，撤下未提交的 `createPlayConversation` 草稿。
-- 解析规则升级为 `opening-extraction-rules-v3`：识别 `{{user}}`/`{user}`/`<user>` 玩家条目并优先保留主玩家条目；拒绝把未解析身份宏当称呼；解析玩家条目结构化 `身份/职业/角色定位`；分离叙事正文与 `UpdateVariable`/`JSONPatch`/状态块，结构化当前地点/时间优先；时间只在同句内近邻组合并忽略引号对话；地点与情境同源；缺失字段的 UI 摘要改为“待确认”，不再伪造“你/某个时刻”。
-- 保留 12k 开场正文、2 MiB 总文本、256 开场与字段上限等安全边界，并为超长开场增加首 48k + 尾 16k 的有界状态/状态种子扫描；新增 `opening-state-hints.mjs` 只保存有界结构化 hints，不复制完整正文。
-- 真实卡质量矩阵更新：16/16 可分析；10 卡人工真值 60 字段自动准确 21→24（35.0%→40.0%）、精确匹配 22→25（36.7%→41.7%）、误报 35→22、歧义 17→7、需关注 81→70；人工补全仍为 54/60，不宣称无人审核。
-- 9E：`publishRelease` 不再自动绑定；新增 `select-binding`、`archive-release`、`revoke-release`；Archived 旧局可读、Revoked 失败关闭；Release 历史不再被 10 个上限静默裁剪；Binding 回滚只影响新局。
-- 9E：冻结时写入 frozen Program Session 并提前锁定精确 Release + reserve UsageLedger；首次 Runtime 初始化使用冻结 Release 并 confirm live；`onGameRemoved` 标记 removed；fork 异主 sidecar 被忽略/清除，不串用源局状态；同卡不同 Session 可锁定不同 Release。
-- 9F：新增 `dsht-runtime-presentation-v1` Schema 与 `runtime-presentation.mjs`；Runtime 接受白名单主题、宿主卡片封面背景和宿主 `cast-asset` 立绘槽位；服务端与客户端二次过滤内部资产 URL，缺失保持 `unavailable`；展示投影不进入 Session/State Digest/Prompt；Runtime 增加受控主题覆盖与只读立绘槽位。
-- 9F：Program Model v2 增加显式 `targetCapability` 快照；Studio 新增 `select-target` 窄 RPC，只接受注册的 Target Capability，校验必需/可选模块、字段 Schema 与 readback 声明；目标 Release 写入目标 `runtimeContractRef`；`scene-core` 拒绝冒充目标 Adapter；生产组装沙盘无能力时失败关闭。
-- 9F 完整 Studio 工作区：先提供三栏工坊 / 卷宗工作流 / 舞台与控台三份静态草稿，经所有者评审后选定浅色 B 五步流程为主壳、吸收 A 的审阅/发布检查器与 C 的 Runtime 只读试读；随后落地独立全屏工作区。
-- 9F Studio 入口：右侧“通用开局”面板的 Studio 按钮通过宿主 `openOverlay({ dismissible: false })` 打开独立浅色全屏工作区；重复打开关闭旧层，关闭/卸载释放 overlay，旧内嵌模态框不再作为活动入口。
-- 9F Studio 前端：五步流程覆盖卡片与来源、程序模型默认模板/行动与限制、目标能力与字段契约、受控外观与只读试读、Build/Publish/Binding/Archive/Revoke；不声称自动保存，未保存修改与显式保存 revision 清楚可见。
-- 9F Studio 服务端：新增只读 `read-targets` 与 `preview` RPC；只读试读不创建 Session、不写 Runtime sidecar、不调用模型、不生成 Receipt；`preview` 校验 `gameId` 绑定的卡片后再解析宿主资产，只允许宿主内部 URL；无匹配资产时保持 `unavailable`。
-- 9F Studio 修正：保存空展示配置可清除旧受控主题/背景/立绘；目标模型保存时校验 `stateVariables` 与启用模块派生字段一致；构建前重新验证目标 `capabilityDigest`，失效则失败关闭；`readStudio` 增加不暴露身份的 `usageSummary`。
-- 9F Studio 验收：`rc.64` 装入隔离 3382，真实浏览器打开全屏 Studio 并切换第 3–5 步；1440×900 与 390×844 无横向溢出、无 Studio 相关页面错误，卡片与 plugin-data 哈希不变。
-- 9G：候选构建强制显式语义化版本；新增 `invited-internal-beta`、`publicRelease=false`、`licenseStatus=unresolved`、要求、兼容范围、已知限制与 Digest 范围元数据；包内 README 与 `docs/guides/plugin-lifecycle.md` 覆盖备份/安装/升级/回滚/卸载；新增 `docs/guides/adapter-authoring-v1.md` 汇合 Target Capability、Engine Adapter、宿主 handoff 和兼容矩阵。
-- 9G 生成并安装 `dsht-program-card@0.1.0-rc.62`：Package Digest `sha256:f34146a4baf751a71fff44f5ecede0071891d8a7f7942413a918fa2e2e726f66`，ZIP SHA-256 `155ec68b4c422e85912b2215cabf2cdc9472046a153995f215f6531c6ff64497`；隔离 3382 重启后 `loaded` / `ok: true`，16 个卡片与 52 个 plugin-data 文件哈希不变，5 个旧 Session 可读，根页面 0 浏览器错误。
-- 9G 生成并安装 `dsht-program-card@0.1.0-rc.64`：Package Digest `sha256:d91ed33fefb9162d21b85bcc258e22ef22c050a14623447ec65640fafda20ec1`，ZIP SHA-256 `7d2a59f0e838a22a06365ba41a9ff2873012bc687c04138d6f23109e125f09a4`；隔离 3382 重启后 `loaded` / `ok: true`、PID `1182638`，16 个卡片与 52 个 plugin-data 文件哈希不变；Studio 当前候选已更新为完整独立工作区。
-- 本轮完整检查通过：752 项 Node 核心测试、51 项 fixture 测试、263 项 Python 契约测试、23 个生产 Schema、80 个生产源文件与 3 个入口文件；`git diff --check` 通过。
-- Studio 完整检查通过：765 项 Node 核心测试、51 项 fixture 测试、263 项 Python 契约测试、23 个生产 Schema、81 个生产源文件与 3 个入口文件；`git diff --check` 通过。
-- 修复开场身份宏残留：`opening-analysis.mjs` 使用宿主 `getPlayerName({ gameId })` / 默认玩家称呼，在开场目录、Stage 4 草稿与冻结前解析 `{{user}}`、`{{char}}`、`<user>`、`<char>`；回退顺序为当前局玩家名、默认玩家名、`你`。
-- 身份宏投影保持原始卡只读与 revision/sourceRef 不变；单花括号 `{user}`、`{user}…{/user}` 包裹标签、`{{PERSON_*}}`、`{{ADDRESS_*}}` 及其他未知宏不替换；已有冻结快照不原地改写。
-- 新增 `docs/acceptance/9f-opening-identity-macros.md`，补充 4 项自动化测试并更新 8D 架构说明。
-- 生成并安装 `dsht-program-card@0.1.0-rc.60`：Package Digest `sha256:da610db661650ca740e76ea5b3dd78390656449adfce43b66682bf9b629de2e4`，ZIP SHA-256 `4f6462fa3a36e609d22888c2cdd821bef393b5850281f9ec3d936830eba98ef0`；3382 重启后 `loaded` 且 `ok: true`，真实卡 Stage 02 的 3 个开场候选无身份宏残留，卡片与 plugin-data 哈希不变。
-- 身份宏修正检查通过：722 项 Node 核心测试、51 项 fixture、263 项 Python、22 个 Schema、78/3 生产边界；`npm run check` 与 `git diff --check` 通过。
-- 9F Runtime D1 按已批准的 1+3 方向重构：左侧书脊、居中手稿正文、默认收起的右侧工作台、右缘快捷入口，以及书页/舞台双模式保持。
-- 工作台扩展为“世界 / 人物 / 状态 / 脉络 / 终端”五页签；桌面支持拖拽和左右方向键在 360–560px 间调宽，≤960px 改为带焦点陷阱的抽屉，390px 下正文与右缘入口不重叠且无横向溢出。
-- 终端页新增受控拟物手机：主屏、手记和版本只展示服务端读回的真实投影；没有通讯投影时显示明确空态，不伪造消息或发送入口。
-- 明确装饰文案与游玩上下文分层：书脊与背景纯装饰不进入 Session、冻结快照、Runtime state/Digest、回合历史或 Prompt；像事实的卡名、地点、人物、状态和消息只取服务端校验投影。
-- 独立只读审查修正：终端版本页 Digest 在窄屏内断行且无横向溢出；窄屏从右缘入口打开抽屉后，Escape/关闭会把焦点归还触发按钮；桌面打开面板聚焦关闭按钮；长地点/时间/情境在顶栏、手稿摘要和手机头部限制行数并保留完整投影。
-- 新增 `docs/decisions/0014-runtime-book-workspace.md`、`docs/acceptance/9f-runtime-book-workspace.md`，同步 D1 架构与 9X 路线状态；9E/完整 Studio/沙盘与 9G 仍按原门禁处理，9G 暂缓。
-- 生成并安装 `dsht-program-card@0.1.0-rc.59`：Package Digest `sha256:8d9a57ada963e00761a5128b9b307aeb010f311d03410d62efc8cde2911a5cc4`，ZIP SHA-256 `e6bcfac5b8fc949ddfd20dcb1b627f4d4467c743c41f46e5dff7fe9e43959c5f`；3382 重启后 `loaded` 且 `ok: true`，16 个卡片与 51 个 plugin-data 文件哈希一致。
-- 9F Runtime 验证：10 项 Runtime 专项与 718 项 Node 核心测试通过；Playwright 复验 1440/1024/961/960/390、拖拽调宽、页签/终端空态与版本页、焦点归还、长字段边界、双模式和刷新恢复；`npm run check` 与 `git diff --check` 通过。
-- 9D 新增 `tavern-game-mode-handoff-adapter.mjs`：接入 DSH Tavern `a540d11` 的受控 `gameModeHandoff` v1（`resolve / initialize / readback / reserve`），映射显式 Engine Adapter、稳定 Request ID、目标身份和 `hostProof` 校验。
-- 9D 失败关闭加固：显式目标未声明 handoff、缺失或停用时的阻断结果不可被后续 `scene-core` Adapter 绕过；自动启动抑制在交接、切原生、停用、清空关联、删除对局和卸载时释放；`openingEntry` 与模式选择串行化。
-- 9D 恢复期校验：宿主对局重开时重新调用只读 `readback`，目标失效或 Digest/槽位不一致时返回 `unavailable` 并隐藏历史成功，不伪造 Receipt；分析失败时进入独立恢复错误层，不退回 Stage 02。
-- 9D 原生入口区分“继续开局设定”与“继续游玩”，第三方 C2 成功显示“进入宿主玩法”，关闭覆层后回到宿主对局入口；自有 Runtime 保持独立工作区与状态台。
-- 9D 真实 54 开场卡宿主切片完成：冻结快照 `sha256:7edc031eb1bb19831fd3ab14ccc519479386b5cf625a91541cebee0197f077e8`、Receipt `opening-handoff:d99564aaa12c684c94271907`、目标 `dsht-9d-target-adapter:life-sim`，7/7 字段读回；目标推进至 revision 2 / turns 1，宿主重启与页面刷新后仍恢复。
-- 9D 验收用的 test-only 目标插件只存在于隔离 4E Profile，验收完成后已卸载并保留备份；它不是 DSHT Program Card 的产品页面，验收完成当时 3382 只加载 `dsht-program-card@0.1.0-rc.56`；后续 `rc.59` 加入 Runtime 前端预览，`rc.60` 修复开场身份宏投影。
-- `rc.56` 9D 真实卡质量矩阵基线：主目录 16/16 分析成功；最终样本特征覆盖计数以本轮质量矩阵更新为准。
-- `rc.56` 10 卡人工真值子集基线：60 字段中自动准确 21（35.0%）、精确匹配 22（36.7%）、误报 35、漏报 39、歧义 17、需关注 81/96、人工补全 54/60；规则 v3 更新后指标见上方。
-- 9D 同卡双 Session 隔离：自动化覆盖自有 Runtime 与宿主 GameMode 各两个 Session、不同起始包和互不串值；隔离 4E 同卡 4 个已完成 Session 的 Snapshot/Receipt 均不同；Studio/Runtime 前后旧 `extraction.fields` 不变，未建立插件级全局对局索引。
-- 9D 生成并安装 `dsht-program-card@0.1.0-rc.56`：Package Digest `sha256:d517b852836b6bb77e958c27a65e24ceef2bb66c21354de9f71357106cefc703`，ZIP SHA-256 `4d1d84d6d50adec070be5f772f9b7240790afaf128793d020a70065ee5b506c9`；隔离宿主 `3382` 重启后 `loaded` 且 `ok: true`，卡片与原 51 个 plugin-data 文件哈希一致。
-- 9D 完整检查通过：714 项 Node 核心测试、51 项 fixture 测试、263 项 Python 契约测试、22 个生产 Schema、78 个生产源文件和 3 个入口文件；新增 `docs/acceptance/9d-real-card-host-handoff.md` 与决策 `0013`，明确 9E/9F 已确认口径与 9G 暂缓。
-- 9C 新增最小场景 Runtime：消费冻结 Session，锁定精确 Release，接收行动并调用宿主模型，保存有界回合、场景状态和 Program Session sidecar。
-- 新增 D1 最小游玩页和 `scene-runtime.mjs`、`scene-runtime-host-handlers.mjs`、`scene-runtime-host-methods.mjs`；初始化、行动、读回和取消操作均经过服务端校验，浏览器不能自行声明 Runtime 成功。
-- Runtime 只接受与冻结快照、卡片 revision 和 Release 一致的 Session；stale 数据、模型异常、空响应和取消不会写入虚假回合。
-- 真实卡《猎笼计划 0.9》完成 `Program Model → Build → Release → Binding → Opening → Session → Runtime`；连接本机 Gemma 模型完成一回合，Runtime revision `1 → 2`，`scene.turn` `0 → 1`，叙事、行动和时间同步写入。
-- 刷新页面和重启宿主后恢复同一 Session、Release、冻结开场和第 1 回合历史；取消关联回到宿主原生输入区但不删除 Runtime sidecar、冻结快照和回合，重新关联后恢复。
-- 宿主删除对局时取消在途模型响应，单局数据跟随宿主生命周期清理；过期对局提醒不再阻断重新关联。
-- D1 在 390px 下 `bodyScrollWidth`、`documentScrollWidth` 和 `innerWidth` 均为 `390`，没有页面级横向溢出。
-- 生成并安装 `dsht-program-card@0.1.0-rc.52`：Package Digest `sha256:86093efc816ff3108e326ee36ae01115e2271c52656ab0336002b6db3f9e0037`，ZIP SHA-256 `c26013530d106e88ad9d1e85cb77c4220b40193d8bbd07088ba4c4f496ac1a37`，隔离 DSH `3382` 重启后正常。
-- 完整检查通过：686 项 Node 核心测试、51 项 fixture 测试、263 项 Python 契约测试、22 个生产 Schema、77 个生产源文件和 3 个入口文件。
-- 9B 新增卡片级 Studio：右侧“通用开局”面板的每张可见卡可读取当前卡和受限世界书，生成最小场景 Program Model，玩家修改关键事实后执行确定性 Build 和最小模拟，并发布不可变 Release。
-- 新增 `program-studio.mjs`、卡片级插件数据 Repository 和 `dsht-program-card/studio` 窄 RPC；支持 `read / generate / save / build / publish / read-release`。
-- Program Model 复用 A2–A3 卡片分析，优先选择正式叙事开场；模型包含玩家、场景、人物、关系、基础状态、允许行动、最小规则、限制和证据引用。
-- Build 对必填字段、模块、状态变量和 Digest 做确定性校验，并执行一次 `observe` 最小模拟；失败 Build 不能发布。
-- Release 记录精确卡片、模型、Build、来源、Runtime 契约和 artifact；模型变化后旧 Release 保留，Binding 进入 `needs_review`。
-- Studio 只保存有界模型和 manifest，不复制完整人物卡或世界书；真实卡《妓院窑姐儿v1.3》原卡 1,063,138 bytes，插件数据约 14 KiB。
-- 真实卡《妓院窑姐儿v1.3》完成 `Program Model → Build → Release 0.1.0 → Binding active`；多卡抽检中，缺少玩家称呼或没有正式叙事开场的卡按预期 Build 失败，不静默转换。
-- 修复 `dsht-program-model-v1` 的 `stateVariables.path` 模式，使其接受正常点分路径并更新 Schema 来源锁。
-- 新增 `scripts/acceptance-9b-real-card.mjs`，可在不复制卡正文的情况下执行真实卡上游验收。
-- 生成并安装 `dsht-program-card@0.1.0-rc.49`：Package Digest `sha256:9a6c739aa4872a92b6456d30bdfb908c1f48c1c79bf5e3d9e2527d6d19875a45`，ZIP SHA-256 `d32bea9ce125c00c1d2353dd5eb4ee31cc2da0c614ecd2812daed9ee735e54ac`。
-- 修复 Studio Build/Publish 服务端返回结构与客户端顶层读取不一致：`rc.48` 的真实页面点击 Build 会读取不存在的 `revision`；`rc.49` 改为稳定扁平返回并保留客户端兼容读取。
-- 完整检查通过：670 项 Node 核心测试、51 项 fixture 测试、262 项 Python 契约测试，以及 74 个生产源文件和 3 个入口文件边界。
-- 完成 8G 真实卡验收：13 张真实卡覆盖问询/工坊、MVU、加密开场器、多开场、超长世界书和同卡双局；所有分析链路无崩溃，缺失字段保持空白或候选。
-- 修复证据摘要在 120 字截断后留下尾空格导致的校验失败，`未婚妻的旅行` 两份资产恢复可分析。
-- 清洗 `【名称】角色档案` / `名称_角色档案` 人物标题；问句、第一人称片段和关系称谓不再成为玩家身份。
-- 加密 `{{//...}}` 占位不再成为开场情境；明确封面/问询/工坊/空开场不生成舞台事实。
-- 扩充学校、教室、办公室、走廊、分局等地点识别，并过滤身体部位、动作从句、元数据、导语和伪地点。
-- 同卡双局验证：默认开场局与第 6 开场局的情境、地点、在场人物和关系数量不同，保存 revision 1 后刷新未串值。
-- `rc.41` 在隔离 DSH 完成 13 张真实卡 Stage 2–3 抽检和 54 开场卡 Stage 4–6：冻结 revision 1，Stage 6 无适配器 unavailable；390px 无页面级横向溢出。
-- 生成并安装 `dsht-program-card@0.1.0-rc.41`：Package Digest `sha256:d21a5060141b246113c9e4992566a968c52b5a9f1b4f3e040bb221c71cf320cb`，ZIP SHA-256 `5d78d6c739083cb293a156079051185b0a3d7d2ba2004114d1d9995ff769ee4e`，重启后 `.tavern-status.json` 为 `ok: true`。
-- 完整检查通过：650 项 Node 核心测试、51 项 fixture 测试、229 项 Python 契约测试，以及 70 个生产源文件和 3 个入口文件边界。
-- 完成 8D–8G 主链路：Stage 2 选中开场后，服务端将 `presetId` 和 `contentDigest` 绑定到 Stage 3 分析；Stage 4 只保存最终开场，Stage 5 冻结 revision，Stage 6 继续对真实目标引擎失败关闭。
-- 修复长篇叙事下 Page 2 地点预检被“大厅 / 房间”等泛化词覆盖的问题；具体建筑和地点优先，默认正式叙事详情显示“凤来楼 / 正午”。
-- 修复人物背景传记被当成玩家初始关系的问题；关系短语必须同时包含玩家指向和明确亲属或角色关系，当前真实卡输出“亲生母亲、姐姐、贴身丫鬟、姐姐”。
-- 长正文世界书继续保留短公开证据；`{{PERSON_*}}` / `{{CHAR_*}}` 能绑定到命中人物条目，伪地点、HTML 封面和问询文本不产生舞台事实。
-- `rc.38` 在隔离 DSH 用 54 开场真实卡完成 Stage 2–6 验收：第 6 个正式叙事开场解析出天赐、凤来楼、晚上和前两短句情境；Stage 4 沿用卡内原开场，Stage 5 冻结 revision 1，Stage 6 unavailable；刷新后入口保留，390px 无页面级横向溢出。
-- 生成并安装 `dsht-program-card@0.1.0-rc.38`：Package Digest `sha256:2e9ee20491665274025643e1e4ae57401ecf306cb0d78118422a9b8b1c45a91a`，ZIP SHA-256 `8cffe1dec7e2d194e0a575bf21d33d6ea279b5997b5d7536e77e27c2f18cee4d`，重启后 `.tavern-status.json` 为 `ok: true`。
-- 完整检查通过：648 项 Node 核心测试、51 项 fixture 测试、229 项 Python 契约测试，以及 70 个生产源文件和 3 个入口文件边界。
-- 新增 8A `dsht-opening-preset-v1` Schema、Opening Preset v1 契约和决策 `0009`：作者开场包含分类、影响等级、隐含绑定、状态种子、世界书依赖和新局资格。
-- 新增 8B `opening-presets.mjs`：纯本地索引最多 256 个开场，单篇正文 12,000 字、预览 320 字、状态种子 128 路径，并生成稳定预设与目录 Digest。
-- 8B 识别封面、建档问询、开局工坊、正式叙事、中途场景和未知开场；影响等级覆盖 A–D，并给出 `eligible/review/ineligible/unknown` 新局资格。
-- 8B 支持 `<initvar>`、`<stat_data>`、`<opening_state>` 和纯文本状态线索；非法 JSON 保留 `review`，不丢弃开场。
-- 8B 将开场与受限世界书条目联动，命中禁用条目时标记 C 级并提示复查；不会自动修改世界书。
-- 真实卡只读验证：`脂粉丛中养玉郎` 的 54 个开场全部索引，`岁岁年年` 的 6 个备选均解析 `initvar`，`鹿知予` 的 3 个阶段开场均携带 `initvar`。
-- 新增 8C Stage 2 作者开场预检：搜索、五类筛选、紧凑可滚动列表、独立详情、隐含绑定、状态种子和 D 级风险提示；页面交互不发起新的 Host RPC。
-- 8C 复用共享开场展示模块，连续工作台和旧分析视图均可使用；正式选中与绑定仍保留到 8D。
-- 修复开场证据标签 `160` 与校验上限 `120`、开场候选预览 `320` 与校验上限 `220` 不一致导致的复杂卡阻断。
-- 修复整段 fenced HTML `first_mes` 被误判为正式叙事并显示 CSS 的问题；现在归类为“封面 / 展示”，并使用安全预览。
-- `rc.32` 在隔离 DSH 用 54 开场真实卡验证 Page 2：48 个可新开、6 个需复查；搜索“白露珠”得到 `7 / 54`，叠加“需复查”得到 `1 / 54`；390px 下页面宽度、`scrollWidth` 和 `clientWidth` 均为 `390`。
-- 新增 8A/8B/8C 架构与验收文档；生产 Schema 增至 13 个，生产源文件增至 69 个，Node 核心测试增至 633 项，Python 契约测试增至 229 项。
-- 生成并安装 `dsht-program-card@0.1.0-rc.32`；ZIP SHA-256 为 `79a646137afb1e22c61566d73b8bd2dba20317bd2d52b33feebeb2ddf4e280ae`，Package Digest 为 `sha256:a213574dd62bb96b4006d1544e7266d2b1c9d7c33f7e8b49df2a3cb0e6ef610a`；宿主重启后 `.tavern-status.json` 为 `ok: true`。
-- 新增决策 `0008`：沙盘开局按目标引擎的持久可变状态判定，不按开放世界、题材、资料规模或阶段文本推断；同步更新 Starting Package 契约和项目规则。
-- 生成并安装 `dsht-program-card@0.1.0-rc.28`；ZIP SHA-256 为 `123e9af09c3fb6af98b1e0e2218c05714cbf443fd1f63e010ac49ec697fc2e54`，Package Digest 为 `sha256:3276d1186f91c113a1adaef81765b2e7a01157cc5707bfbfc525b8552c793eca`。
-- 在隔离 DSH `3382` 完成取消关联、草稿提醒、关闭提醒、查看保留数据、重新关联和入口恢复验收。
-- 完成归档/恢复和彻底删除对局实测；归档前后 plugin-data 字节、mtime 和 revision 不变，删除后 chat 与 plugin-data 均移除且刷新/重启不复活。
-- 完成删卡后的宿主语义验证：删卡只删除卡片文件，不自动删除历史对局；随后批量彻底删除对局时产品二数据跟随清理。
-- 390px 下宿主、管理页和提醒条无页面级横向溢出；最终宿主重启后 `rc.28` 与 `ok: true` 保持。
-- 在 `127.0.0.1:8190` 的真实 Gemma4-26B 上完成长响应取消：请求运行 `62,362 ms`，取消后宿主约 `372 ms` 标记 `MODEL_STREAM_ABORTED`。
-- 取消后等待 `221 s`，plugin-data 摘要、mtime、`repositoryRevision`、`aiCandidates` 和 `sceneDraft.revision` 均未变化，迟到结果没有写回。
-- 活动请求期间彻底删除会被宿主以 `workspace/session-active` 和活动子代理拒绝；取消后删除成功，chat、plugin-data 和 model-request 均移除。
-- 新增 `7g-isolated-acceptance.md` 并记录真实模型终止、宿主并发边界和最终清理结果。
-- 新增 7F 解除关联确认：首次点击只展开数据保留说明，确认后才移除卡片关联。
-- 当前局解除关联会释放产品二覆层并回到宿主原生流程；`unlinkReminder` 按 `gameId` 记录 `none/draft/frozen/running` 阶段。
-- 注册状态页提醒，支持重新关联、查看管理页和关闭；重新关联清提醒但保留草稿、冻结和 Receipt。
-- 注册 `tavern.onGameRemoved`：取消在途 AI、在按局队列建立墓碑，删除后的读写返回 `GAME_REMOVED`。
-- 宿主彻底删除后不写空 Game Data；归档不触发删除，产品二数据保持不变。
-- 删除事件幂等，插件卸载时注销监听；新增 7F 架构/验收文档，Node 核心测试增至 618 项。
-- 新增 7E 沙盘 v2 审核、冻结与交接：Page 5 重新校验 target、模块和必需字段，技术错误阻止冻结，叙事提示不阻止。
-- 新增 `opening-package-review.mjs` 与 `frozenStartingPackage v2`；快照保存 core、modules、target、provenance、opening、handoff 字段声明和 `snapshotDigest`。
-- 沙盘 `openingDraft` 复用共用开场白页并绑定 v2 起始包；草稿、开场、卡片、来源或 capability 变化会使旧快照 stale。
-- 新增 `handoffFrozenStartingPackage` 和 Receipt v2：按冻结 target 解析显式适配器，记录 `appliedFieldPaths` 和 `unsupportedFields.path`，必需字段未读回时失败关闭。
-- Page 6 已兼容 v2 target 和字段级读回；无真实适配器时继续明确 unavailable，不伪造 Receipt。
-- 新增 7E 架构/验收文档；Node 核心测试增至 613 项，生产源文件增至 67 个。
-- 新增 7D 沙盘 Page 3 v2：目标由服务端自动只读绑定，不提供适配器选择；多目标或只有核心时失败关闭。
-- 共同核心拆为 `PROTAGONIST / SCENE / CAST / RELATIONSHIPS` 四个可折叠分节，动态模块只显示目标卡变量 Schema 声明的字段。
-- 沙盘保存只提交 `core`、`modules` 和 `expectedRevision`，不提交 `target`；打开、折叠和保存不调用 AI。
-- 场景 Page 3 继续使用 `sceneDraft v1`，既有 Stage 4 和草稿保护回归测试继续通过。
-- 新增 7D 架构/验收文档；Node 核心测试增至 605 项，生产源文件仍为 66 个。
-- 新增 7C Target Capability v1：按精确 `cardId` 声明目标变量 Schema、模块、字段类型和读回字段。
-- 新增 `target-capability-registry.mjs`：单适配器唯一绑定、多适配器显式选择、能力摘要、target 生成和模块值校验。
-- 新增 `readStartingPackageTargets`；`readStartingPackageDraft` 同时返回能力候选。
-- 沙盘 `saveStartingPackageDraft` 改为服务端生成 target；浏览器不能提交 target，只能提交 `selectedAdapterId` 和模块值。
-- 场景开局提交 target/modules 失败关闭；沙盘未知模块、版本不匹配、未知字段、类型/范围错误失败关闭，必需项缺失写入 `validation.missing`。
-- 新增 `dsht-target-capability-v1` 生产 Schema；生产 Schema 增至 12 个，生产源文件增至 66 个。
-- Node 核心测试增至 603 项；7C 未修改 Page 3 前端，未生成新候选包，也未执行隔离宿主沙盘验收。
-- 新增 7B Starting Package Repository：单局信封增加 `startingPackageDraft`，复用按局队列、revision CAS、写入读回和字节上限。
-- 新增 v2 严格规范化、core/target/modules/provenance/validation 校验、服务端 provenance 和 stale 判定。
-- 新增 v1 `sceneDraft` 到 v2 core 的只读映射；首次保存 v2 生成独立 `draftId` 和 revision 1。
-- 新增 `readStartingPackageDraft` / `saveStartingPackageDraft` 窄 RPC；7B 只开放共同核心，非空 target/modules 在 7C 前失败关闭。
-- 新增 Repository、服务端和 Page 3 RPC 专项测试；Node 核心测试增至 594 项，生产源文件为 65 个。
-- 7B 未修改 Page 3 前端，未生成新候选包，也未执行隔离宿主 v2 交互验收。
-- 新增 7A `dsht-starting-package-draft-v2` Schema、Starting Package v2 契约和验收矩阵。
-- 7A 明确 Page 3 按 `gameId` 保存共同核心、目标卡模块、目标绑定和字段 provenance，不建立开局历史或 Opening Profile 库。
-- 7A 记录 v1 `sceneDraft` 到 v2 共同核心的只读映射，并保持运行时未修改。
-- 创建独立仓库 `DSHT-Program-Card`。
-- 部署 `codex-rules@v1.0.0` 不可变快照。
-- 新增项目级 `AGENTS.md`、迁移状态和目录职责。
-- 新增规则快照、Markdown 链接和基础敏感信息自动校验。
-- 新仓库转为公开；旧仓库及其公开 Fork 转为私密。
-- 记录不继承旧 Git 历史、package identity 迁移时机和 fixture 保留原则。
-- 重写 AIRP、两条产品线职责边界和跨产品接入规范。
-- 逐字节迁入六个生产 JSON Schema，并新增来源锁和完整性校验。
-- 新增迁移批次记录，明确正文重写、协议迁移和历史保留的边界。
-- 确认最终插件 package identity 为 `dsht-program-card`。
-- 逐字节迁入 `ordinary-life` test-only Profile Schema。
-- 迁入 5 个 Python 契约测试和 188 项测试基线，并接入独立 Python CI。
-- 新增 test-only fixture 来源锁、完整性校验和 `npm run check`。
-- 建立最终包 `packages/dsht-program-card/`，使用 package identity `dsht-program-card`。
-- 逐字节迁入 8 个纯决策、解析和兼容核心模块，并新增源码摘要锁。
-- 迁入 128 项 Node 核心测试，并新增生产包边界 CI。
-- 逐字节迁入 Opening Session Repository、Lifecycle Service 和初始化准备模块。
-- 新增 80 项包内核测试与 3 项 test-only fixture 集成测试。
-- 将最小 `ordinary-life` 常量、配置校验器和测试移入 fixtures，保持生产包边界。
-- 迁入 GameMode、初始化 Adapter、Host RPC、Runtime Pack、插件入口和浏览器管理客户端。
-- 完成 `dsht-program-card` 身份、Host 方法、设置 handler、Provider key 和生成客户端的全量替换。
-- 恢复 Adapter Registry 的 3 项宿主集成测试，Node 核心测试达到 442 项。
-- 生产入口保持默认关闭，无获批 Profile 时 fail closed。
-- 迁入 `ordinary-life` 完整 Profile Pack、Runtime Builder、Playable Engine、Projector、视图和回归测试。
-- 迁入 `journey-minimal` 脱敏 Profile、叙事上下文读取器、视图和确定性逻辑测试。
-- 将 fixture 来源锁升级为逐文件摘要与迁移模式，并动态校验所有 fixture 目录。
-- fixture 测试达到 48 项；完整浏览器旅程仍只允许在隔离 DSH 中手工执行。
-- 清除生产测试中遗留的旧卡名、开场和备用开场示例，统一改为合成 fixture 文本。
-- 新增仓库外验收包生成器，封闭生产源码与 test-only Profile 的 workspace 相对导入。
-- 验收包使用最终 `dsht-program-card` identity，并生成合成 V3 测试卡、卡片声明和验收元数据。
-- 确认单产品插件与探针归档路线；旧插件清理以隔离 DSH 克隆验收为门禁。
-- fixture 测试达到 51 项；3A 收尾时验收包尚未在 DSH 中安装。
-- 隔离 DSH 安装验收通过：单 Profile、真实模型普通回合、刷新重入和进程重启重入均恢复同一状态。
-- 验收包收窄为唯一基线 `journey-minimal@1.2.0`，修复双 Profile 声明与单 Profile 浏览器视图不一致。
-- 在隔离 DSH 克隆中归档 13 个旧插件或历史目录、旧插件缓存和配置快照，保留可恢复归档包与摘要清单。
-- 活动插件目录最终只保留 `dsht-program-card`；干净重启、同局显式重入和退役后真实模型推进均通过。
-- 对主隔离 DSH 执行停止后的整目录冷备份，确认关键配置摘要一致后才移动插件。
-- 从 `3182` 环境归档 13 个旧插件或历史目录，清除旧激活项；干净重启、设置页和浏览器刷新通过。
-- 新增 4A 第一阶段边界决策、共享开局契约和多卡验收矩阵。
-- 新增 `dsht-opening-card-declaration-v2`、`dsht-opening-configuration-v2`、`dsht-opening-request-v1` 和 `dsht-opening-receipt-v1` 四个生产 Schema。
-- 新增 34 项 Python 契约测试，覆盖声明式 Profile、选项与默认值、binding、冻结配置、最小消费请求和 `opening_ready` Receipt。
-- 批准 4A，并新增声明式共享入口、Card Declaration v2 语义校验、受信任模块目录和通用字段引擎。
-- 新增共享 `opening` GameMode、全局启停、三个窄 Host RPC、Opening Session 和 Draft 保存/恢复。
-- 新增无 Profile 专属代码的通用 Schema UI、声明式浏览器 bundle 生成器和双卡同入口测试。
-- Node 测试增至 481 项，全部通过。
-- 新增卡内嵌与宿主绑定世界书目录，以及来源和条目选择界面。
-- 浏览器只提交来源 ID、条目 ID、字段值和可选模块；服务端重新读取世界书并生成 revision、摘要和权威来源证据。
-- 新增填写设定、基础资料和审核三个页内步骤，必需资料缺失时阻止保存。
-- 新增资料目录、条目读取、来源证据和客户端窄 RPC 测试。
-- Node 测试增至 489 项，全部通过。
-- 新增服务端冻结流程：严格重建配置、复核世界书证据、计算 Digest 并持久化 Snapshot。
-- 新增最小 Consumer、持久化 Request 和 `opening_ready` Receipt。
-- 新增冻结、消费 Host RPC，以及“保存并完成开局”和回执页。
-- 新增 `outcome_unknown` 原 Request 重试、重复消费幂等和进程重启读取测试。
-- 浏览器不能提交配置、Digest、Snapshot、Request 或 Receipt。
-- Node 测试增至 497 项，全部通过。
-- 新增 4E 双卡合成夹具、技术预览候选包构建和安装回归测试。
-- 生成 `dsht-program-card@0.1.0-rc.1` 候选包，固定 ZIP、package Digest、来源提交、`technical-preview` 和 `publishable: false`。
-- 在 DSH Tavern 3.6.0 / DSH 0.2.2-rc.5 隔离宿主完成 Web UI 安装、刷新、重启、禁用、卸载和重装。
-- Card A 通过条件字段、Draft、审核、冻结、消费、`opening_ready` Receipt 和重启保留全路径。
-- Card B 通过必需世界书、条目选择、Draft 恢复，以及卡片变化和世界书变化失败关闭。
-- 脱敏真实卡结构冒烟通过；旧卡无 v2 声明时改为中文失败关闭，并补充运行时测试。
-- 默认关闭、显式启用、设置持久化和共享入口恢复通过。
-- Node 测试增至 505 项；完整检查同时通过 51 项 fixture 和 222 项 Python 契约测试。
-- 第一阶段发布判定为 `technical-preview`，不宣称 production、持续游玩或逐卡独立世界书完整支持。
-- 恢复逐卡关联作为单卡总入口：只保存 `cardId / name / revision`，未关联卡继续走宿主原流程。
-- “通用开局”归入宿主侧栏“插件”分组，不再注册独立启动分组。
-- 修复声明式运行期误用旧 gate 导致 `opening-settings` 处理器缺失的问题，并允许通用开局显式支持 v2 卡片声明。
-- 新增 Provider 刚注册后的首次页面加载自动重试，首次关联后无需手动刷新。
-- 生成 `dsht-program-card@0.1.0-rc.4` 隔离技术预览包，并完成未关联、关联、取消关联和重启持久化验收。
-- Node 核心测试增至 506 项；完整 `npm run check` 通过。
-- 记录 8 类世界基底骨架，并新增 DSH、人物卡规范、AI 叙事平台和世界构建平台的世界分类比较调研。
-- 新增 RimWorld、Dwarf Fortress、Bannerlord、Kenshi、The Sims 4、Project Zomboid 及四个公开程序式卡的沙盘开局比较调研，提出世界条件、起始包、角色、落点、资源与叙事入口分层模型。
-- 新增 5X 产品化路线和“关联即管理、六阶段开局流程”决策草案，重新收口入口生命周期、世界风格检测、起始包、开场白、审核冻结与技术/叙事分级。
-- 完成 5B 设计收口：批准 `0005` 进入设计执行，新增页面数据模型、5B 验收矩阵和宿主能力可行性检查；确认可读取卡片/世界书，但不能通过当前公开 API 枚举任意 GameMode 能力。
-- 修订 5X 设计基线：程序式引擎由 `.dshcard` 卡内 GameMode 提供；产品二输出目标是引擎状态及扩展变量，不写 MVU；通用游玩前端可完全自定义但不能修改引擎；首版先完成场景开局，再扩展最小沙盘。
-- 批准 5B 设计，并完成 5C 基础入口：关联任意可读卡，不再以旧 marker 作为关联前提。
-- 新增按 `gameId` 持久化的宿主原生、场景和沙盘开局决定；原生选择写入 `native-opt-out` 并隐藏当前局入口。
-- 直接关闭三选一不写决定；场景决定支持刷新、重启和重入恢复；沙盘选项保留但禁用并显示原因。
-- 开局决定纳入插件单局 Game Data 信封并兼容无该字段的旧存档，避免再建第二份争写存储。
-- 普通卡选择场景时不会启动仍要求旧声明的旧技术预览页，明确提示 Page 2–5 将在 5D 接通。
-- 场景和沙盘决定绑定卡片 revision；卡片更新并重新关联后，旧决定失效并要求重新选择。
-- 新增 5C 自动化验收记录并补充入口、退出、恢复、旧存档迁移和按局隔离测试。
-- 完整 `npm run check` 通过：514 项 Node 核心测试、51 项 fixture 测试和 222 项 Python 契约测试。
-- 生成 `dsht-program-card@0.1.0-rc.5`，备份后安装到隔离 DSH `3382`；插件状态正常。
-- 隔离宿主通过三选一、直接关闭、场景决定、刷新恢复和进程重启恢复，5C 基础验收完成。
-- 新增 5D Page 2 泛化分析服务和独立覆层，普通可读卡不再依赖程序卡 marker。
-- 场景开局决定保存后直接打开 Page 2；关闭覆层后可从“继续场景开局”恢复。
-- Page 2 首屏展示世界基底、世界特征、叙事语气和玩法重心，再展示资料范围、短证据和开局线索。
-- 世界题材只用于检索与提示，不自动开放沙盘；普通叙事卡和程序式卡共享同一 Page 2。
-- `analyzeOpening` 只接受 `gameId` 和受限来源 ID；默认读取 4 个来源、总上限 6 个、每来源最多 120 个条目、输出最多 8 个相关条目。
-- 玩家可取消世界书来源并重新检测；空选择降级到卡内元数据与开场。
-- 卡片 revision 变化、来源身份不符和未知来源均失败关闭；结果不持久化，也不复制完整卡片或世界书。
-- 新增 Page 2 数据边界、客户端覆层和服务端分析测试；Node 核心测试增至 526 项，生产包边界校验通过 56 个生产源文件和 3 个入口文件。
-- 新增 [`docs/acceptance/5d-page-2-analysis.md`](./docs/acceptance/5d-page-2-analysis.md)，明确 Page 3–6 与真实宿主体验仍未完成。
-- 生成并安装 `dsht-program-card@0.1.0-rc.7` 到隔离 DSH `3382`；Page 2 打开、来源开关、空来源重检、关闭恢复、刷新和进程重启通过。
-- 新增 Page 3 场景起始包：玩家可在 Page 2 后继续填写称呼、身份、地点、时间、情境摘要、在场人物和初始关系。
-- 新增 `readSceneDraft` / `saveSceneDraft` 窄 RPC；服务端重新读取卡和来源，并校验 `analysisId`、卡 revision、来源摘要和草稿 revision。
-- 场景草稿作为单局信封的独立 `sceneDraft` 保存，旧存档自动补空值，不改写或复用已有 Opening Session Draft。
-- Page 3 不出现开场白编辑器，不复制世界书正文，也不为未证明支持的目标引擎生成程序变量。
-- 新增 Page 3 服务端、仓储、页面和 Page 2 同覆层切换测试；Node 核心测试增至 533 项，生产包边界为 58 个源文件和 3 个入口文件。
-- 新增 [`docs/acceptance/5d-page-3-scene-draft.md`](./docs/acceptance/5d-page-3-scene-draft.md)，记录最小槽位、revision 冲突、stale 判断和隔离宿主验收。
-- 生成并安装 `dsht-program-card@0.1.0-rc.9` 到隔离 DSH `3382`；Page 3 保存 revision 1、刷新/重启恢复、revision 2 递增、`analysisId` 读取绑定和 `ok: true` 均通过。
-- 完整 `npm run check` 通过：533 项 Node 核心测试、51 项 fixture 测试和 222 项 Python 契约测试。
-- 将 Page 1–3 收口为同一个全屏故事工作台：五阶段轨道、Stage 2 世界检测 Bento 面板、Stage 3 起始包实时摘要和渐进式编辑卡片。
-- 返回 Stage 2 或通过阶段轨道重入 Stage 3 时保留检测结果和编辑状态，不重复读取卡片或草稿。
-- 新增起始包未保存保护：返回、切换阶段或关闭工作台前确认；继续编辑保留输入，放弃修改后恢复上次保存值。
-- 完成桌面与 390px 窄屏布局验收，表单单列且无横向溢出。
-- 新增连续开局工作台组件测试和 [`docs/acceptance/5d-continuous-opening-workspace.md`](./docs/acceptance/5d-continuous-opening-workspace.md)。
-- 新增 [`docs/acceptance/ui-quality-gate.md`](./docs/acceptance/ui-quality-gate.md)，从通用 UI 资料中提炼仓库专用视觉、键盘、触控、状态恢复和 AI 人工控制门禁；极光玻璃专项补充后共 29 条。
-- 将品牌强调色与错误色分离，冰蓝到暮紫用于主操作和阶段焦点，红色只表达错误；两套主题分别保留可读的文字与状态对比度。
-- 确认层新增焦点陷阱、Escape 关闭和焦点归还；所有点击热区不小于 `44×44px`，并补充 `prefers-reduced-motion` 降级。
-- 完整 `npm run check` 通过：539 项 Node 核心测试、51 项 fixture 测试、222 项 Python 契约测试，以及 59 个生产源文件和 3 个入口文件边界校验。
-- 生成并安装 `dsht-program-card@0.1.0-rc.10` 至 `0.1.0-rc.14` 到隔离 DSH `3382`；`rc.14` 完成色彩、对比度、键盘、触控、390px 和 `ok: true` 宿主验收。
-- 将纸感编辑式视觉替换为深海/晨雾双主题极光玻璃：极光背景、单层玻璃卡、主题切换、刷新持久化、无 `backdrop-filter` 回退和减弱动效支持。
-- 390px 窄屏保留阶段名称，阶段轨道改为内部横向滚动，页面宽度与滚动宽度均为 `390px`；补充滚动条样式避免遮挡内容。
-- 新增主题恢复与持久化测试；完整 `npm run check` 通过 541 项 Node 核心测试、51 项 fixture 测试、222 项 Python 契约测试，以及 59 个生产源文件和 3 个入口文件边界校验。
-- 生成并安装 `dsht-program-card@0.1.0-rc.17` 到隔离 DSH `3382`；深海/晨雾切换、刷新保持、Stage 2–3 返回、确认层键盘路径、390px 无页面横向溢出和 `ok: true` 通过。
-- 实机色值复核发现晨雾主题的辅助文字在浅色背景仅约 `4.00:1`，将 `--flow-faint` 调整为 `#5b6d7f`；最终背景对比度约 `4.69:1`，玻璃表面约 `5.08:1`。
-- 生成并安装最终候选 `dsht-program-card@0.1.0-rc.18` 到隔离 DSH `3382`；双主题、刷新保持、Stage 2–3 返回、确认层键盘路径、390px 无页面横向溢出和 `ok: true` 通过。
-- 将 Stage 3 的人物、场景和关系改为注册式分节元数据，页面按节定义渲染；每节显示完成状态、实时摘要和独立折叠控制。
-- 多节可以同时展开；默认打开第一个缺失必填节，返回 Stage 2 再重入后保留展开状态，折叠操作不修改草稿或 dirty 状态。
-- 增加分节分组结构，后续沙盘模块只需追加节定义和字段能力，不重排基础起始包布局。
-- 新增分节状态、摘要、默认展开和阶段切换保持测试；完整 `npm run check` 通过 542 项 Node 核心测试、51 项 fixture 测试、222 项 Python 契约测试，以及 59 个生产源文件和 3 个入口文件边界校验。
-- 生成并安装 `dsht-program-card@0.1.0-rc.19` 到隔离 DSH `3382`；桌面与 390px 分节折叠、状态摘要和 Stage 切换保持通过。
-- 修正分析来源变化时分节展开状态沿用旧上下文的问题；最终候选 `dsht-program-card@0.1.0-rc.20` 安装到隔离 DSH `3382`，分节折叠、状态摘要、Stage 切换保持和 `ok: true` 通过。
-- 新增 Stage 4 独立开场白页：支持沿用卡内原开场、基于原开场改写和完全自定义，且只保存最终选择的一个开场。
-- 新增独立 `openingDraft` 信封，绑定卡 revision、`analysisId`、来源摘要、`sceneDraftRef`、模式、原开场来源、正文摘要和自身 revision。
-- 新增 `readOpeningDraft` / `saveOpeningDraft` 窄操作；服务端重新读取卡和来源，要求完整起始包，拒绝旧 opening revision、旧 `sceneDraftRef`、过期分析和伪造正文摘要。
-- Stage 4 原开场正文由服务端派生；浏览器不能替换 `card` 模式正文，改写和自定义正文限制为 12000 字。
-- 起始包更新后，Stage 4 显示“开场草稿需要复查”；复查保存后更新开场草稿并清除提示。
-- 修复 Stage 4 重入复用旧上下文的问题；底部“继续到开场白”和顶部阶段轨道现在都刷新最新起始包上下文。
-- Stage 4 增加未保存修改保护，关闭或离开前显示确认；刷新和宿主进程重启后恢复已保存开场。
-- 新增 Stage 4 服务端、仓储、页面和客户端构建测试；完整 `npm run check` 通过 549 项 Node 核心测试、51 项 fixture 测试、222 项 Python 契约测试，以及 60 个生产源文件和 3 个入口文件边界校验。
-- 新增 [`docs/acceptance/5d-stage4-opening-text.md`](./docs/acceptance/5d-stage4-opening-text.md)，记录三种模式、草稿边界、重入刷新、刷新/重启和隔离宿主验收。
-- 生成并安装 `dsht-program-card@0.1.0-rc.22` 到隔离 DSH `3382`；Stage 4 三种模式、保存、刷新恢复、进程重启恢复、stale 提示、阶段轨道重入、深海/晨雾主题和 390px 无页面横向溢出均通过，插件状态为 `ok: true`。
-- 新增 6X 决策 `0006`：通用字段、关键词和本地规则解析先于 AI；AI 只处理 missing/ambiguous 槽位的残差候选。
-- 明确 AI 候选默认输入 `6000` 字符、输出 `3000` 字符、最多 `8` 个槽位和 `12` 个候选；同一输入摘要与草稿 revision 使用缓存，不自动重试。
-- 新增 6X 路线：6A 本地解析契约、6B Page 2–4 接入、6C AI 残差候选、6D Page 5 审核冻结、6E Page 6 引擎交接与 Receipt。
-- 明确 Page 5 冻结的是产品二 `frozenOpening` 快照，不启动目标引擎、不生成 Receipt；技术错误阻止冻结，叙事提示不阻止。
-- 新增 [`docs/decisions/0006-local-extraction-ai-residual-and-freeze.md`](./docs/decisions/0006-local-extraction-ai-residual-and-freeze.md) 和 [`docs/roadmap-6x.md`](./docs/roadmap-6x.md)；该步骤先记录路线，后续条目记录 6A 实现。
-- 新增 `opening-extraction.mjs`：实现版本化 `openingExtraction`、9 个通用槽位、候选证据、四态覆盖度和 AI 待补计划。
-- 本地抽取复用卡片显式字段、受限世界书条目和开场引用，支持中英文身份、地点、时间、人物与关系规则，不对模型或网络发起调用。
-- 相同卡片、来源摘要、开场和规则版本得到完全确定的 `sourceDigest`、`extractionId`、字段与 AI 计划。
-- 新增候选 ID、origin、槽位值、证据来源、Coverage、AI 计划和诊断的失败关闭校验；未知槽位、伪造来源和超长值均拒绝。
-- `analyzeOpening` 新增 `analysis.extraction`，现有 Page 2–4 字段和页面投影保持兼容；6A 不写草稿、不冻结、不启动引擎。
-- 新增 6A 架构契约与验收记录；Node 核心测试增至 556 项，生产包边界通过 61 个生产源文件和 3 个入口文件。
-- 6B 将本地 `openingExtraction` 接入连续开局工作台：Page 2 显示已解析、待确认、需要 AI、未支持和必填缺口。
-- Page 2 的字段证据展开显示候选摘要、origin、置信度和最多一条短证据；无新抽取结果时回退旧 `slotCandidates`。
-- Page 3 新草稿只预填 `ready` 且单一候选字段，不自动选择 `ambiguous` 或伪造缺失值；已有草稿不被覆盖。
-- Page 3 支持显式选择本地候选和填充空缺字段，所有修改仍需玩家保存，服务端继续记录玩家确认 origin。
-- Page 4 的开场候选显示本地来源与置信度，仍只保存最终选中的一个开场；页面打开、重入和候选点击不调用 AI。
-- 新增 6B 架构与验收记录；连续工作台专项测试增至 16 项，Node 核心测试增至 560 项，完整检查通过。
-- 生成并安装 `dsht-program-card@0.1.0-rc.23` 到隔离 DSH `3382`；Page 2 本地覆盖度卡、Page 3 候选面板、已有 revision 7 草稿恢复、深海/晨雾主题和 390px 无页面横向溢出均通过。
-- 6C 新增宿主后台任务 AI 残差候选：只处理 `requiresAi=true` 槽位，强制 `6000/3000` 字符预算、`8` 槽位上限、`12` 候选上限和同局单请求。
-- AI 候选严格校验槽位、证据子集、置信度、长度和数量；取消后迟到结果不写入；接受候选只填入编辑器，仍需手动保存。
-- AI 候选绑定分析、卡 revision、草稿 revision、抽取摘要和提示词版本；已接受且值仍匹配的候选可在最终冻结构成 provenance。
-- 6D 新增 Page 5 服务端审核和冻结：技术阻断阻止冻结，叙事提示不阻止；只保存一个最终开场和唯一 `frozenOpening` 快照。
-- 冻结、草稿、开场、卡 revision、来源或 AI 接受状态变化会触发 stale；重复冻结保持幂等。
-- 6E 新增显式目标引擎适配器、读回 Digest/必需字段校验、持久化 Receipt 和 Page 6；无适配器时明确失败关闭，不生成假 Receipt。
-- 新增 6C–6E 架构与验收文档；Node 核心测试增至 `583` 项，生产包边界通过 `64` 个生产源文件和 `3` 个入口文件。
-- 生成并安装 `dsht-program-card@0.1.0-rc.24` 到隔离 DSH `3382`；ZIP SHA-256 为 `41786eafe8678c004b39e0fe0a605779524d44d95eadfe75cbf1db01947a4a11`，插件状态为 `ok: true`。
-- 6C 实际 AI 任务因本地端点 `127.0.0.1:18080` 未监听而失败；页面按失败关闭恢复，未写入候选，真实模型返回与长响应取消仍未证明。
-- 6D 实际冻结 revision `1`，Digest 为 `sha256:45922b581fa6c622c508968d2aabfb55d84ed1fbb8d5bd55831a5e18711f300c`；刷新重入后快照保留，技术检查通过且只有 1 条叙事提示。
-- 6E 在隔离宿主显示 0 个适配器、“当前无法交接”和无伪造 Receipt；刷新重入后冻结 revision `1` 保留，结论不变。
-- 390px 复验 `documentElement.scrollWidth` 与 `clientWidth` 均为 `390px`，没有页面级横向溢出；阶段轨道在自身容器内滚动。
-- 当前公开宿主 API 不能跨插件枚举、调用或读回任意 GameMode，真实 `.dshcard` 初始化闭环仍阻塞。
-- 6C 真实模型适配升级：请求显式提供每槽位 `allowedEvidenceRefIds` 和 `valueShape`，禁止跨槽位借证据或用字符串替代数组。
-- 候选解析兼容标准 `candidates[]` 与模型常见的 `slotId → candidate[]` 映射，但仍逐项执行未知槽位、证据、类型、长度、置信度和数量校验。
-- 使用本地 Gemma4-26B 完成真实闭环：返回 `3` 个候选，接受 `1` 个后未自动保存；再次请求命中缓存。
-- 生成并安装 `dsht-program-card@0.1.0-rc.27` 到隔离 DSH `3382`，插件状态为 `ok: true`。
-- Page 5 冻结 revision `2`，Digest 为 `sha256:a6ae8822b5cdd19055dbe9c0b2c78ef9c1cf6a1ebf38ef700f5e169d0327166b`，采用 AI 候选 `1` 个；Page 6 保持 unavailable，未生成 Receipt。
-- Node 核心测试增至 `584` 项，fixture 与 Python 契约测试继续全部通过。
-- 在全新临时局补验 6C 真实 cache miss 取消：宿主约 `46 ms` 停止请求，等待 `190` 秒后候选集仍为空、草稿 revision 未变化，迟到结果未写入。
+- 重写根 [`README.md`](./README.md)，增加产品定位、核心功能、技术设计、已知缺陷与两幅 SVG 图示。
+- 将 4X–9C 阶段路线图、架构说明、验收记录、迁移记录、研究资料、交接文档与已关闭 Issue 归档到 [`docs/archive/`](./docs/archive/README.md)。
+- 将 `STATUS.md` 与 `CHANGELOG.md` 收口为当前态摘要，完整历史流水保留在归档中。
+
+## 0.1.0-rc.66
+
+- 9D 多视角提取与当前状态锚定：按开场区分主角，过滤禁用世界书并保留核心人物/时间线条目，锚定末尾 `〔状态〕` 块的地点、时间与在场人物，清理地点候选中的对话/动作片段，冲突时钟降级为 `ambiguous`。
+- Studio `generateModel` 显式校验并传递 `openingId` / `openingDigest`；仅显式选择时生成作用域默认模板。
+- 全套真实卡质量矩阵与隔离宿主复验通过；最新候选装入隔离 `3382`。
+
+## 0.1.0-rc.65
+
+- 9E 配置导入/导出：仅交换卡片级 Program Model 草稿，预览不落库，显式保存才生成新草稿，不创建宿主对局、不改旧 Release/Binding/Session。
+- 9F 受控终端通讯投影契约：只读白名单投影，无内置第三方数据源，无发送入口，区分未声明/不可用/空记录/真实消息。
+
+## 0.1.0-rc.64
+
+- 9F 完整独立 Studio 工作区：浅色五步流程、只读目标解析、只读试读、受控展示、显式 Build/Publish/Binding/Archive/Revoke。
+- 9F 受控展示与目标能力：主题/背景/立绘白名单槽位、Target Capability 快照、目标能力过期失败关闭。
+
+## 0.1.0-rc.62
+
+- 9E 生命周期：发布不自动改 Binding、显式选择/回滚、Archive/Revoke、冻结锁定 Release、UsageLedger 引用保护、fork 异主 sidecar 清理。
+- 9E 同卡双 Session 与旧数据升级恢复验证通过。
+
+## 0.1.0-rc.60
+
+- 修复开场 `{{user}}` / `{{char}}` 身份宏投影；原始卡与 revision 保持不变，未知宏不替换，旧冻结快照不原地改写。
+
+## 0.1.0-rc.59
+
+- 9F Runtime 书脊双栏工作台：书脊、手稿正文、默认收起工作台、世界/人物/状态/脉络/终端五页签与受控拟物终端。
+- 装饰文案与真实服务端投影分层；桌面拖拽/键盘调宽、窄屏抽屉与焦点归还通过验收。
+
+## 0.1.0-rc.56
+
+- 9D 真实卡首尾纵向切片：`Studio → Release → Binding → Opening → Session → 宿主交接 → 读回 → 恢复`。
+- 真实卡质量矩阵、显式 handoff 适配器、三态失败关闭与同卡双 Session 隔离门禁。
+
+## 0.1.0-rc.52
+
+- 9C 自有 `scene-core` 最小参考 Runtime、Program Session sidecar、有界回合、D1 游玩页、刷新/重启恢复与宿主生命周期处理。
+
+## 0.1.0-rc.49
+
+- 9B 最小 Studio：卡片级 Program Model、确定性 Build、不可变 Release、Binding 与卡片级插件存储。
+
+## 0.1.0-rc.41
+
+- 8G 真实卡与 54 开场复杂卡隔离验收；Opening Preset、状态种子、开场目录、起始包与开场白主链路收口。
+
+## 更早记录
+
+- [`docs/archive/changelog-history.md`](./docs/archive/changelog-history.md)

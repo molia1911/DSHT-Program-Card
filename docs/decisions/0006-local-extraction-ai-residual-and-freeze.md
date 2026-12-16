@@ -4,7 +4,7 @@
 - 日期：2026-12-12
 - 影响范围：Page 2–6、通用字段解析、关键词与语义规则、AI 候选、Token 预算、审核冻结和目标引擎交接
 - 前置决策：[`0005-associated-card-opening-flow.md`](./0005-associated-card-opening-flow.md)
-- 对应路线：[`roadmap-6x.md`](../roadmap-6x.md)
+- 对应路线：[`roadmap-6x.md`](../archive/roadmaps/roadmap-6x.md)
 
 项目所有者确认：在接入 AI 候选之前，先完成产品二的通用字段、关键词和规则语义解析，尽可能在本地解决可确定内容，减少模型上下文和 Token 消耗。
 

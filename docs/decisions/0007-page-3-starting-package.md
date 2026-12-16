@@ -4,7 +4,7 @@
 - 日期：2026-12-13
 - 影响范围：Page 3 数据模型、场景/沙盘扩展、目标引擎绑定、字段 provenance、Page 5 冻结和 Page 6 交接
 - 前置决策：[`0005-associated-card-opening-flow.md`](./0005-associated-card-opening-flow.md)、[`0006-local-extraction-ai-residual-and-freeze.md`](./0006-local-extraction-ai-residual-and-freeze.md)
-- 审查依据：[`6X 开局后端边界审查`](../architecture/6x-backend-review.md)、[`同类项目后端调研`](../research/0003-backend-data-ownership.md)
+- 审查依据：[`6X 开局后端边界审查`](../archive/architecture/6x-backend-review.md)、[`同类项目后端调研`](../archive/research/0003-backend-data-ownership.md)
 
 本记录只定义 Page 3 应保存什么、由谁拥有、如何扩展和如何交接。它不表示新的 Page 3 Schema 或代码已经实现。
 

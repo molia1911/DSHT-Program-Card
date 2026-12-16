@@ -343,7 +343,7 @@ C. 审核与开始
 - 顶部阶段条改为两行布局，Page 4 绑定卡片不再重复正文；
 - 开场或资料变化会同步未人工修改的来源字段，并保留人工值；
 - 相对日期和时段组合、角色短语候选、群像未定义关系入口已加入；
-- 实现记录见 [`9a1-opening-source-unification.md`](./architecture/9a1-opening-source-unification.md)。
+- 实现记录见 [`9a1-opening-source-unification.md`](./archive/architecture/9a1-opening-source-unification.md)。
 
 9A.1 的语义闭环和 `rc.46` 基础视觉修复已通过；完整视觉密度和移动端体验延期到 9F。A2–A3 的轻量 `scanOpening`、换源差异预览和 B3 共享视图属于后续优化，不阻塞 9B。
 
@@ -380,7 +380,7 @@ C. 审核与开始
 - Build 包含确定性校验、最小 `observe` 模拟和 `scene-only` 警告；
 - 真实卡《妓院窑姐儿v1.3》完成 `Program Model → Build → Release 0.1.0 → Binding active`；
 - 插件数据约 14 KiB，不复制 1 MiB 原卡正文；
-- 详见 [`9b-minimal-studio.md`](./acceptance/9b-minimal-studio.md) 和 [`9b-minimal-studio.md`](./architecture/9b-minimal-studio.md)。
+- 详见 [`9b-minimal-studio.md`](./archive/acceptance/9b-minimal-studio.md) 和 [`9b-minimal-studio.md`](./archive/architecture/9b-minimal-studio.md)。
 
 ### 9C：最小 Runtime 下游（已完成）
 
@@ -422,7 +422,7 @@ C. 审核与开始
 - 取消关联回到宿主原生流程，重新关联后恢复同一 Release、冻结开场和回合；删除对局跟随宿主生命周期清理；
 - 390px 下 D1 无页面级横向溢出；
 - `rc.52` 已通过隔离宿主安装、重启和生命周期复验；
-- 详见 [`9c-scene-runtime.md`](./acceptance/9c-scene-runtime.md) 和 [`9c-scene-runtime.md`](./architecture/9c-scene-runtime.md)。
+- 详见 [`9c-scene-runtime.md`](./archive/acceptance/9c-scene-runtime.md) 和 [`9c-scene-runtime.md`](./archive/architecture/9c-scene-runtime.md)。
 
 9C 只闭合自有 `scene-core` Release 的下游，不代表第三方 GameMode、完整沙盘或正式发布已经完成。
 

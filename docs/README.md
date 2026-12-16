@@ -1,42 +1,44 @@
 # 文档目录
 
-本目录只保存当前有效的项目文档。
+本目录保留当前规范、当前指南与近期验收证据。历史路线图、阶段架构、阶段验收、迁移、研究、交接与已关闭 Issue 已统一移入 [`archive/`](./archive/README.md)，不再作为当前规范或完成度依据。
 
-- `architecture/`：当前架构、边界和决策。
-- `acceptance/`：各阶段的必测场景和验收矩阵。
-- `contracts/`：跨组件协议、数据模型和兼容规则。
-- `codex-rules/`：Codex 规则的来源、版本和部署说明。
-- `decisions/`：已经确认、需要长期追溯的仓库和架构决策。
-- `migrations/`：已执行迁移的来源、路径映射和验证记录。
-- `research/`：影响设计取舍的外部比较和调研，不直接构成规范。
-- `roadmap.md`：通用开局设定第一阶段的 4A–4E 路线、门禁和完成状态。
-- `roadmap-5x.md`：5A 之后的 5X 产品化路线，覆盖设计收口、基础入口、场景开局、沙盘开局和发布验收。
-- `roadmap-6x.md`：本地确定性解析、AI 残差候选、Page 5 审核冻结和 Page 6 引擎交接路线。
-- `roadmap-7x.md`：Page 3 Starting Package v2、目标卡变量 Schema、适配器能力和生命周期闭环路线。
-- `roadmap-8x.md`：作者开场预设、状态种子、完整开场索引和单局装配路线。
-- `roadmap-9x.md`：统一生命周期规划，覆盖旧新规划冲突原则、Opening 信息架构 v2、Studio 上游、Opening 中游、Runtime 下游、8X 遗留对照、真实卡质量门禁、版本治理和正式发布/第三方兼容。
-- `acceptance/ui-quality-gate.md`：项目通用的视觉、键盘、触控、状态恢复和 AI 人工控制 UI 门禁。
+## 当前入口
 
-4A 已批准。4B 已实现声明式共享入口、Card Declaration v2 语义校验、通用字段 UI、Opening Session 和 Draft 保存/恢复。4C 已接入世界书来源与条目选择、审核页和服务端来源证据重建。4D 已实现冻结 Snapshot、最小 Consumer、`opening_ready` Receipt、幂等和重入。4E 已完成隔离宿主安装、交互、卸载/重装和发布判定，结论为 `technical-preview`。六个旧 v1 Schema、旧运行期和两个 test-only fixture 继续作为迁移基线与回归材料保留。
+- [`../README.md`](../README.md)：产品定位、核心功能、技术设计、已知缺陷
+- [`../STATUS.md`](../STATUS.md)：当前状态与限制摘要
+- [`../CHANGELOG.md`](../CHANGELOG.md)：关键版本变更
+- [`roadmap-9x.md`](./roadmap-9x.md)：当前 9X 主线与剩余门禁
 
-5B 设计已批准。5C 已实现关联任意可读卡、按局三选一、原生退出、场景决定恢复和旧存档迁移，并在隔离 DSH `3382` 通过基础交互、刷新和进程重启验收。5D 已完成 Page 2 世界风格与资料范围检测、Page 3 场景起始包与草稿持久化、Page 4 独立开场白，并把 Page 1–4 收口到同一个连续工作台：阶段递进、允许返回、检测结果和编辑状态保持挂载，未保存修改在关闭或切换阶段前要求确认。工作台使用深海/晨雾双主题极光玻璃，主题选择可持久化；Stage 3 使用注册式分节折叠，Stage 4 使用独立 `openingDraft` 并支持原开场、改写和自定义。桌面和 390px 窄屏已通过隔离宿主验收。
+## 当前规范与实现文档
 
-6A 已实现通用字段、关键词和本地规则语义的 `openingExtraction` 契约；6B 已把它接入 Page 2–4。6C 新增宿主后台任务调用、`6000/3000` 字符预算、单局单请求、缓存、中止和 AI 候选审核；本地 Gemma4-26B 已真实返回通过校验的候选，接受候选只填入编辑器，仍需手动保存。6D 新增 Page 5 服务端审核、技术阻断、叙事提示、唯一冻结快照和 stale 判定；AI provenance 已实际进入冻结 revision `2`。6E 新增显式目标引擎适配器、服务端读回校验、持久化 Receipt 和无适配器失败关闭；隔离宿主的 unavailable 状态已通过，但当前公开宿主 API 不能跨插件调用或读回任意 GameMode，真实程序式卡闭环仍阻塞。
+| 目录 | 内容 |
+|---|---|
+| [`architecture/`](./architecture/README.md) | 当前产品与职责边界 |
+| [`contracts/`](./contracts/README.md) | 跨组件协议、数据模型与兼容规则 |
+| [`decisions/`](./decisions/README.md) | 已确认决策及修订关系；历史决策保留追溯 |
+| [`guides/`](./guides/) | 插件生命周期运行手册与 Adapter 作者指南 |
+| [`acceptance/`](./acceptance/README.md) | 通用 UI 门禁与 9D–9G 当前验收证据 |
+| [`issues/`](./issues/README.md) | 上游 Issue 分类、审批与提交流程 |
+| [`codex-rules/`](./codex-rules/README.md) | Codex 规则来源与不可变快照 |
+| [`assets/`](./assets/) | README 使用的架构图与生命周期图 |
 
-7A 已冻结 Starting Package v2 契约和 Schema。7B 已在现有单局 Repository 中实现 `startingPackageDraft`、v1 `sceneDraft` 只读映射、按局 revision CAS、target/modules 存储和 core-only 窄 RPC；7C 已扩展沙盘目标能力、服务端 target 绑定和模块校验；7D 已把沙盘 Page 3 接到 v2 草稿、自动目标绑定和动态模块，场景 Page 3 继续使用 v1 兼容流程。
+## 历史归档
 
-7C 已新增 Target Capability v1：适配器按精确 `cardId` 声明目标变量 Schema、可写模块、字段类型和读回字段。服务端生成 target 绑定，场景开局仍只保存共同核心；7D 的沙盘 Page 3 不提供适配器选择，唯一目标自动只读绑定，多目标失败关闭。7E 已继续接通沙盘开场白、v2 模块冻结、target 交接和字段级读回；7F 已接通解除关联确认、原生返回提醒、归档语义和宿主删除事件清理。7G 已把 7D–7F 打入 `rc.28` 并在隔离宿主完成安装、解除关联、归档/恢复、彻底删除、删卡后的对局清理、390px 和重启验收。
+- [`archive/README.md`](./archive/README.md)：历史文档总说明
+- [`archive/roadmaps/`](./archive/roadmaps/)：4X–8X 已完成路线
+- [`archive/handoffs/`](./archive/handoffs/)：阶段交接快照
+- [`archive/architecture/`](./archive/architecture/)：阶段架构与历史审查
+- [`archive/acceptance/`](./archive/acceptance/)：4A–9C 阶段验收与旧版解析回归
+- [`archive/migrations/`](./archive/migrations/README.md)：仓库迁移记录
+- [`archive/research/`](./archive/research/README.md)：历史调研
+- [`archive/issues/`](./archive/issues/)：已关闭的上游 Issue 历史
+- [`archive/status-history.md`](./archive/status-history.md)：归档前的完整状态流水
+- [`archive/changelog-history.md`](./archive/changelog-history.md)：归档前的完整变更流水
 
-8A 已定义 Opening Preset v1、状态种子、影响等级 A–D、新局资格和世界书依赖契约；8B 已实现纯本地开场索引，支持最多 256 个开场、封面/问询/工坊/正式开场/中途场景分类、`<initvar>`/`<stat_data>` 有界状态种子、禁用世界书依赖和确定性摘要。
+## 文档规则
 
-8C 已在连续工作台 Stage 2 接通作者开场目录：紧凑可滚动列表、独立详情、人物/地点/时间/关系/世界书搜索、五类筛选和 D 级风险提示。`rc.32` 已用 54 开场真实卡完成自动化和隔离宿主技术验收：48 个可新开、6 个需复查，搜索、筛选和 390px 通过；复杂 HTML 首开场已归类为“封面 / 展示”。
-
-8D 已把 Stage 2 选择变成 `selectedOpeningId + contentDigest` 单局绑定，Stage 3 只从选中开场的完整受限正文提取事实；封面、问询、工坊和 HTML 安全占位不再生成舞台事实。玩家角色条目、命中世界书人物和地点进入候选，`资料不足` 拆分为未检测、待确认、需填写和未支持。8E 让 Page 4 默认使用绑定开场，并在 Page 5 对地点、时间和最终正文来源差异给出非阻断叙事提示。8F 新增 Scene Draft v2 / Starting Package Draft v3 的 `openingPresetRef`，v1/v2 继续可读，选中开场 Digest 变化会使旧草稿 stale。
-
-8G 已用 13 张真实卡和 54 开场复杂卡完成隔离验收：问询/工坊卡不生成伪舞台事实，加密占位不成为情境，人物档案标题和问句身份被清洗，学校/办公楼地点可识别；同一张卡的不同新局保存后互不串值。54 开场卡完成 Stage 4–6 冻结与无适配器失败关闭。9X 已整理为统一生命周期规划，明确 Opening 信息架构 v2（链式主干、本局装配复合节点和单一开场事实源）、Studio 上游、Opening 中游、Runtime 下游、Lifecycle 版本治理，并把 8X 遗留问题、真实卡质量门禁和第三方兼容拆成独立验收项。9A 的 `0010`–`0012` 决策、生命周期契约和八份机器 Schema（含 ReleaseTombstone）已落盘；33 项 9A 契约测试通过。9A.1 已实现 Page 2 唯一开场选择、Page 4 只读绑定开场、恢复 Digest 和三段式初始分组，并在 `rc.43` 隔离宿主通过。
-
-9A.1 随后由 `rc.46` 继续修正多字符阶段编号溢出、A2–A3 标题栏比例、开场列表与详情等高、Stage 2 网格空位、B2 绑定标题截断和“完全自定义”正文隔离；`rc.46` 为当前 9A.1 验收候选，完整视觉优化延期到 9F。
-
-9B 已实现卡片级 Studio：右侧“通用开局”面板的每张可见卡可读取当前卡和受限世界书，生成最小场景 Program Model，玩家修改关键事实后执行确定性 Build 和最小模拟，并发布不可变 Release。真实卡《妓院窑姐儿v1.3》已完成 `Program Model → Build → Release 0.1.0 → Binding active`；插件数据约 14 KiB，没有复制原卡正文。9B 的 `rc.49` 为当前实机候选，9C 薄 Runtime 尚未开始。
-
-文档只保存当前有效事实。迁移批次记录负责追溯来源，不反向构成规范；旧仓库链接或文件存在也不自动代表其内容仍然有效。
+1. 当前文档只描述已经实现或当前有效的设计，不继承阶段流水账。
+2. 历史材料保留原文用于审计，不因为出现在仓库中就自动成为当前规范。
+3. 历史文档中的“当前”“待完成”“受阻”等措辞只代表当时状态；判断现状以 `STATUS.md`、`roadmap-9x.md` 和当前验收文档为准。
+4. 机器协议以 [`../schemas/`](../schemas/README.md) 为单一来源；说明文档与 Schema 必须同步更新。
+5. 真实卡正文、世界书正文、模型日志、截图或人工真值样本不进入文档库。
